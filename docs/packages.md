@@ -212,7 +212,7 @@ When resolving `import "a/b";`, the compiler searches package roots in order unt
    `dir/a/b.mc`.
 
 5. **Standard library:** the installation package root (containing `str`,
-   `path`, `fs`, `os`, `tty`, `crash`), checking `MODC_PKG` first, then
+   `path`, `fs`, `os`, `tty`, `crash`, `utf8`), checking `MODC_PKG` first, then
    `$PREFIX/lib/modc/pkg` adjacent to the binary, and finally the compiler
    repository build root.
 

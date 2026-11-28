@@ -1,0 +1,121 @@
+/* utf8 package smoke tests. */
+#include <assert.h>
+
+import "utf8";
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+int test_ascii_roundtrip() {
+	char buf[4] = { 0 };
+	const char[..] s = "A";
+	auto (r, sz) = s.decode_rune(0);
+	if (r != 'A' || sz != 1) {
+		return 1;
+	}
+	if (utf8_encode_rune((uint32_t)'A', ranged(buf, 4)) != 1 || buf[0] != 'A') {
+		return 2;
+	}
+	return 0;
+}
+
+int test_multibyte() {
+	/* U+00E9 é → C3 A9; U+1F4A9 💩 → F0 9F 92 A9 */
+	const char[..] e = "\xC3\xA9";
+	const char[..] poop = "\xF0\x9F\x92\xA9";
+	char buf[4] = { 0 };
+
+	{
+		auto (r, sz) = e.decode_rune(0);
+		if (r != 0xE9 || sz != 2) {
+			return 1;
+		}
+		if (utf8_encode_rune(0xE9, ranged(buf, 4)) != 2) {
+			return 2;
+		}
+		if (buf[0] != 0xC3 || buf[1] != 0xA9) {
+			return 3;
+		}
+	}
+	{
+		auto (r, sz) = poop.decode_strict(0);
+		if (r != 0x1F4A9 || sz != 4) {
+			return 4;
+		}
+	}
+	return 0;
+}
+
+int test_nav() {
+	const char[..] s = "a\xC3\xA9b";
+	if (s.next_offset(0) != 1) {
+		return 1;
+	}
+	if (s.next_offset(1) != 3) {
+		return 2;
+	}
+	if (s.prev_offset(3) != 1) {
+		return 3;
+	}
+	if (s.prev_offset(1) != 0) {
+		return 4;
+	}
+	return 0;
+}
+
+int test_strict_reject() {
+	/* overlong 2-byte encoding of '/' */
+	const char[..] overlong = "\xC0\xAF";
+	/* truncated */
+	const char[..] trunc = "\xE2\x82";
+	auto (r0, z0) = overlong.decode_strict(0);
+	auto (r1, z1) = trunc.decode_strict(0);
+	(void)r0;
+	(void)r1;
+	if (z0 != 0 || z1 != 0) {
+		return 1;
+	}
+	if (overlong.is_utf8() || trunc.is_utf8()) {
+		return 2;
+	}
+	{
+		const char[..] ok = "ok";
+		const char[..] empty = "";
+		if (!ok.is_utf8() || !empty.is_utf8()) {
+			return 3;
+		}
+	}
+	return 0;
+}
+
+int test_width() {
+	const char[..] s = "ab\xC3\xA9";
+	if (rune_display_width((uint32_t)'A') != 1) {
+		return 1;
+	}
+	/* U+4E00 一 — CJK ideograph → 2 columns in the heuristic */
+	if (rune_display_width(0x4E00) != 2) {
+		return 2;
+	}
+	if (rune_display_width((uint32_t)'\n') != 0) {
+		return 3;
+	}
+	if (s.prefix_cols(4) != 3) {
+		return 4;
+	}
+	return 0;
+}
+
+int utf8_pkg_run() {
+	assert(test_ascii_roundtrip() == 0);
+	assert(test_multibyte() == 0);
+	assert(test_nav() == 0);
+	assert(test_strict_reject() == 0);
+	assert(test_width() == 0);
+	return 0;
+}
+
+int main() {
+	return utf8_pkg_run();
+}

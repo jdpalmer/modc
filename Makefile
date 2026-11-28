@@ -664,13 +664,14 @@ install: $(MODC)
 	rm -rf $(DESTDIR)$(MODCLIB)/pkg/str $(DESTDIR)$(MODCLIB)/pkg/arena \
 		$(DESTDIR)$(MODCLIB)/pkg/path $(DESTDIR)$(MODCLIB)/pkg/fs \
 		$(DESTDIR)$(MODCLIB)/pkg/os $(DESTDIR)$(MODCLIB)/pkg/tty \
-		$(DESTDIR)$(MODCLIB)/pkg/crash
+		$(DESTDIR)$(MODCLIB)/pkg/crash $(DESTDIR)$(MODCLIB)/pkg/utf8
 	cp -R $(ROOT)/str $(DESTDIR)$(MODCLIB)/pkg/str
 	cp -R $(ROOT)/path $(DESTDIR)$(MODCLIB)/pkg/path
 	cp -R $(ROOT)/fs $(DESTDIR)$(MODCLIB)/pkg/fs
 	cp -R $(ROOT)/os $(DESTDIR)$(MODCLIB)/pkg/os
 	cp -R $(ROOT)/tty $(DESTDIR)$(MODCLIB)/pkg/tty
 	cp -R $(ROOT)/crash $(DESTDIR)$(MODCLIB)/pkg/crash
+	cp -R $(ROOT)/utf8 $(DESTDIR)$(MODCLIB)/pkg/utf8
 	rm -rf $(DESTDIR)$(MODCLIB)/docs
 	mkdir -p $(DESTDIR)$(MODCLIB)/docs
 	cp $(ROOT)/docs/*.md $(DESTDIR)$(MODCLIB)/docs/
@@ -692,6 +693,7 @@ install: $(MODC)
 	    'import "os";' \
 	    'import "tty";' \
 	    'import "crash";' \
+	    'import "utf8";' \
 	    'int main() { return 0; }' >$$tmpdir/stamp.mc && \
 	  (cd $$tmpdir && \
 	    MODC_PKG=$(DESTDIR)$(MODCLIB)/pkg \
