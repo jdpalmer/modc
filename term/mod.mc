@@ -18,7 +18,6 @@ import "utf8";
 #include <errno.h>
 #ifndef _WIN32
 #include <unistd.h>
-#include <poll.h>
 #endif
 
 /* Key/modifier codes as uint32_t so they OR/~ with key values freely.
@@ -270,30 +269,10 @@ static void term_write_out(const char *buf, size_t n) {
 }
 
 static bool term_wait_readable(int timeout_ms) {
-#ifdef _WIN32
 	if (!g_tty_std_ok) {
 		return false;
 	}
 	return tty_wait_readable(&g_fin, timeout_ms);
-#else
-	/* Match jem.c intent: timed wait on stdin. Use poll(2) (modc parses
-	 * sys/select.h poorly across the package graph). */
-	{
-		struct pollfd pfd = {
-			0 };
-		if (!g_tty_std_ok) {
-			return false;
-		}
-		int fd = file_fd(&g_fin);
-		if (fd < 0) {
-			fd = STDIN_FILENO;
-		}
-		pfd.fd = fd;
-		pfd.events = POLLIN;
-		int ready = poll(&pfd, 1, timeout_ms < 0 ? -1 : timeout_ms);
-		return ready > 0;
-	}
-#endif
 }
 
 static bool term_query_size(int *rows, int *cols) {

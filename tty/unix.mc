@@ -7,6 +7,7 @@ import "fs";
 #include <unistd.h>
 #include <termios.h>
 #include <sys/ioctl.h>
+#include <poll.h>
 
 static enum { TtySavedMax = 8 };
 
@@ -121,5 +122,17 @@ bool tty_set_cooked(File* f) {
 // Re-apply terminal modes after ANSI output; no-op on POSIX.
 void tty_reapply_editor_mode(File* f) {
 	(void)f;
+}
+
+// Wait until f has input, or timeout. timeout_ms < 0 blocks; 0 is non-blocking.
+bool tty_wait_readable(File* f, int timeout_ms) {
+	struct pollfd pfd = { 0 };
+	int fd = file_fd(f);
+	if (fd < 0) {
+		return false;
+	}
+	pfd.fd = fd;
+	pfd.events = POLLIN;
+	return poll(&pfd, 1, timeout_ms < 0 ? -1 : timeout_ms) > 0;
 }
 #endif

@@ -264,6 +264,7 @@ bool tty_set_raw(File *f);      /* save attrs; enter raw */
 bool tty_set_cooked(File *f);   /* restore attrs from set_raw */
 void tty_reapply_editor_mode(File *f); /* Win32: restore VT/editor modes; POSIX: no-op */
 (WinSize, bool) tty_size(File *f);
+bool tty_wait_readable(File *f, int timeout_ms); /* <0 block; 0 non-block */
 (File, bool) tty_stdin();   /* borrow fd/handle 0 */
 (File, bool) tty_stdout();
 (File, bool) tty_stderr();
@@ -272,6 +273,7 @@ void tty_reapply_editor_mode(File *f); /* Win32: restore VT/editor modes; POSIX:
 - `tty_stdin` / `stdout` / `stderr` use `file_from_fd_borrow` (or Win32 handle borrow). `File.close` does not close the process stdio descriptors.
 - `set_cooked` restores the attributes saved by a prior `set_raw` on the same fd/handle; without a save it returns false.
 - `tty_reapply_editor_mode` restores Win32 console modes after a child or editor may have changed them; on POSIX it is a no-op.
+- `tty_wait_readable` waits for input on `f` (`timeout_ms < 0` blocks; `0` is non-blocking). POSIX uses `poll`; Win32 polls console input events or named-pipe availability.
 - Buffering stays in `fs`: compose with `writer_from_file` / `reader_from_file`. Flush before mode changes. `Poll` / `isatty` / `size` see the underlying `File` only.
 
 ## `crash`
