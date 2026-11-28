@@ -30,7 +30,7 @@ static const LangTopic topics[] = {
 		"\n"
 		"OK:\n"
 		"  auto n = 1;\n"
-		"  auto (ok, s) = str_dup(\"hi\");\n"
+		"  auto (s, ok) = str_dup(\"hi\");\n"
 		"\n"
 		"See also: methods, slice\n"
 	},

@@ -145,7 +145,7 @@ treat as malloc owners) — not literals, subslices, or pool views.
 char[..] name = {0};
 
 {
-    auto (ok, n) = str_dup("jem");
+    auto (n, ok) = str_dup("jem");
     if (!ok) {
         return;
     }
@@ -154,6 +154,11 @@ char[..] name = {0};
 append(&name, "!");
 release(&name);
 ```
+
+**Ok-tuple order:** factories and I/O that mint a result use `(T, bool)`
+(`str_dup`, `path_join`, `file_open`, `os_cwd`, …). Lookups / searches /
+parses that answer “present?” use `(bool, T)` (`s.find`, `os_env`,
+`s.to_long`).
 
 **Pools:** create with `pool p { … }` only (auto-freed at block end). Builtin
 `Pool` methods mint into the bump region (valid until block end / `p.free()` /

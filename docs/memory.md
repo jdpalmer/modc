@@ -383,12 +383,12 @@ the heap when the result must survive:
 ```c
 import "str";
 
-[[provides]] (bool, char[..]) process_name(const char[..] raw_input) {
+[[provides]] (char[..], bool) process_name(const char[..] raw_input) {
 	pool work_pool {
 		char[..] temp = { 0 };
 		work_pool.copy(&temp, raw_input);
 
-		/* return (true, temp);  // Error: pool view escapes */
+		/* return (temp, true);  // Error: pool view escapes */
 		return str_dup(temp); /* heap copy; caller releases with str_free */
 	}
 }

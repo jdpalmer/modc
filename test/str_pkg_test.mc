@@ -166,7 +166,7 @@ int test_subview() {
 
 int test_heap() {
 	char[..] t = { 0 };
-	auto (ok0, s) = str_dup("ab");
+	auto (s, ok0) = str_dup("ab");
 	if (!ok0 || len(s) != 2 || s[0] != 'a') {
 		str_free(&s);
 		return 1;
@@ -207,7 +207,7 @@ int test_heap() {
 	}
 	str_free(&s);
 	{
-		auto (ok, n) = str_dup(str_empty());
+		auto (n, ok) = str_dup(str_empty());
 		if (!ok || (void*)n != NULL) {
 			str_free(&n);
 			return 10;

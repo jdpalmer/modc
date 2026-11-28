@@ -78,17 +78,18 @@ char[..] str_from_cstr(const char* p) {
 // Malloc a copy of src (len == cap). Empty src → empty (no alloc).
 // Caller owns the result: str_free when done. Do not str_free views into
 // literals, stack, pool, or subslices.
-[[provides]] (bool, char[..]) str_dup(const char[..] src) {
+// Result+ok order matches path_join / file_open: (value, bool).
+[[provides]] (char[..], bool) str_dup(const char[..] src) {
 	size_t n = len(src);
 	if (n == 0) {
-		return (true, str_empty());
+		return (str_empty(), true);
 	}
 	char* p = malloc(n);
 	if (p == NULL) {
-		return (false, str_empty());
+		return (str_empty(), false);
 	}
 	memcpy(p, ptr(src), n);
-	return (true, ranged(p, n));
+	return (ranged(p, n), true);
 }
 
 // release(*s). NULL s is a no-op.

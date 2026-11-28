@@ -2,7 +2,11 @@
 
 These packages are a small standard library for paths, files, the process, and
 terminals. They are neither POSIX nor Win32. Public code sees slash paths, `File`
-handles, and `(T, bool)` results. There is no `errno` text in this cut.
+handles, and multi-return results. There is no `errno` text in this cut.
+
+**Ok-tuple order:** mint/I/O factories return `(T, bool)` (`path_join`,
+`file_open`, `os_cwd`, `str_dup`, …). Lookups and searches that answer
+“present?” return `(bool, T)` (`os_env`, `s.find`, `s.to_long`).
 
 Native OS types stay behind a package-private `static void *`. Do not copy a
 `File` by value (the same hazard as copying a `FILE*`). Pass `File *`, or call
@@ -173,7 +177,7 @@ Not in this cut: permissions, owner, atime, `lstat`, symlink kind, `fstat`, recu
 
 ## `os`
 
-- `(bool, char[..]) os_env(const char[..] key)` — view into the process environment, valid until the next `os_set_env` of that key (on Win32, until the next `os_env` or `os_set_env`). A missing key is `(false, empty)`.
+- `(bool, char[..]) os_env(const char[..] key)` — present? + view into the process environment (bool-first lookup), valid until the next `os_set_env` of that key (on Win32, until the next `os_env` or `os_set_env`). A missing key is `(false, empty)`.
 - `bool os_set_env(const char[..] key, const char[..] val)` — empty `val` unsets. False on failure, or if a NUL-terminated copy cannot be made (internal stack buffer, 4 KiB).
 - `(char[..], bool) os_temp_dir([[region]] Pool *p)` — default temporary directory as a logical slash path minted into `p` (`$TMPDIR` or `/tmp` on POSIX; `GetTempPath` on Win32). Does not create the directory. Trailing slashes are trimmed except for a root path.
 - `(char[..], bool) os_cwd([[region]] Pool *p)` — current directory as a logical slash path minted into `p`. False if the call fails or `p` is null.
