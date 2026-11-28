@@ -138,7 +138,7 @@ Result rules:
 - `write`: `(n, true)` bytes written (short writes are allowed; callers loop); `(0, false)` is an error.
 - `seek`: `(new_offset, true)` or `(0, false)` (pipes and other non-seekable files fail).
 - Flags are an `unsigned` bitmask (`OpenRead | OpenWrite`). `OpenCreate` implies write. `OpenAppend` seeks to end before each write. `OpenTrunc` truncates on open when writing.
-- `file_from_fd` / `file_from_handle` take ownership of an existing descriptor (`close` closes it). `file_from_fd_borrow` / `file_from_handle_borrow` wrap without ownership (`close` frees the blob only) — used by `tty` for stdio. There is no public `file_pipe`; `Cmd.pipe` creates pipes internally.
+- `file_from_fd` / `file_from_handle` take ownership of an existing descriptor (`close` closes it). `file_from_fd_borrow` / `file_from_handle_borrow` wrap without ownership (`close` frees the blob only) — used by `tty` for stdio. `file_from_winsock` (Win32) takes a `SOCKET` and uses `closesocket` / `recv` / `send` (used by [`net`](net.md)). There is no public `file_pipe`; `Cmd.pipe` creates pipes internally.
 
 `Writer` / `Reader` buffer on top of `File`. `writer_open` / `reader_open`
 own a new `File` (`close` flushes and closes it). `writer_from_file` /
@@ -189,6 +189,7 @@ Not in this cut: permissions, owner, atime, `lstat`, symlink kind, `fstat`, recu
 - `(char[..], bool) os_home([[region]] Pool *p)` — user home (`$HOME` / `USERPROFILE`).
 - `(char[..], bool) os_user_config_dir([[region]] Pool *p)` — `$XDG_CONFIG_HOME` or `~/.config`; `APPDATA` on Win32.
 - `(char[..], bool) os_cache_dir([[region]] Pool *p)` — `$XDG_CACHE_HOME` or `~/.cache`; `LOCALAPPDATA` on Win32.
+- `(char[..], bool) os_runtime_dir([[region]] Pool *p)` — `$XDG_RUNTIME_DIR` when absolute; else macOS `~/Library/Caches`, Win32 `LOCALAPPDATA`, or `/tmp`.
 - `(char[..], bool) os_hostname([[region]] Pool *p)` — host name (`gethostname` / `GetComputerName`).
 - `bool os_chdir(const char[..] path)` — `path` is logical; Win32 converts with `path_to_sys`.
 - `void os_sleep_ms(int64_t ms)` — `ms < 0` is treated as 0. On Win32, values

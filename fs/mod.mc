@@ -282,6 +282,27 @@ static int fs_oflags(unsigned flags) {
 #endif
 }
 
+// Take ownership of a Winsock SOCKET (Win32). close uses closesocket; I/O uses recv/send.
+[[provides]]
+(File, bool) file_from_winsock(void* s) {
+	File f = { 0 };
+#ifdef _WIN32
+	void* blob = NULL;
+	if (s == NULL || s == (void*)(intptr_t) - 1) {
+		return (f, false);
+	}
+	blob = fs_win_from_socket(s, 1);
+	if (blob == NULL) {
+		return (f, false);
+	}
+	f.native = blob;
+	return (f, true);
+#else
+	(void)s;
+	return (f, false);
+#endif
+}
+
 // Underlying fd for poll/spawn helpers. -1 if closed or not a POSIX File.
 int file_fd(File* f) {
 #ifdef _WIN32

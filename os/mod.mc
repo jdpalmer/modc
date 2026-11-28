@@ -369,6 +369,47 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 #endif
 }
 
+/*
+ * Per-user runtime directory for sockets / discovery files.
+ * Prefer $XDG_RUNTIME_DIR when set and absolute; else platform fallback
+ * (macOS: ~/Library/Caches; Win32: LOCALAPPDATA; else /tmp).
+ */
+(char[..], bool) os_runtime_dir([[region]] Pool* p) {
+	if (p == NULL) {
+		return (os_empty(), false);
+	}
+#ifdef _WIN32
+	return os_env_dir(p, "LOCALAPPDATA");
+#else
+	{
+		auto (xdg, ok) = os_env_dir(p, "XDG_RUNTIME_DIR");
+
+		if (ok && len(xdg) > 0 && xdg[0] == '/') {
+			return (xdg, true);
+		}
+	}
+#if defined(__APPLE__)
+	{
+		auto (home, ok) = os_home(p);
+
+		if (!ok) {
+			return (os_empty(), false);
+		}
+		return path_join(p, home, "Library/Caches");
+	}
+#else
+	{
+		char[..] out = { 0 };
+
+		if (!p.copy(&out, "/tmp")) {
+			return (os_empty(), false);
+		}
+		return (out, true);
+	}
+#endif
+#endif
+}
+
 /* Host name minted into p. */
 (char[..], bool) os_hostname([[region]] Pool* p) {
 	char host[OsCap] = { 0 };

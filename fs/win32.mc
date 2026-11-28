@@ -1,5 +1,7 @@
 // Win32 helpers for fs (package-internal).
 #ifdef _WIN32
+#pragma modc c_libs(ws2_32)
+#include <winsock2.h>
 #include <windows.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -21,6 +23,7 @@ static struct FsWinFile {
 	HANDLE h;
 	unsigned flags;
 	int owns;
+	int is_sock; /* Winsock SOCKET; close with closesocket, I/O with recv/send */
 };
 
 /* Same layout as WIN32_FIND_DATAA / BY_HANDLE_FILE_INFORMATION. */
@@ -89,6 +92,23 @@ static void* fs_win_from_handle(HANDLE h, int owns) {
 	blob.flags = 1 | 2;
 	/* read|write */
 	blob.owns = owns ? 1: 0;
+	blob.is_sock = 0;
+	return blob;
+}
+
+static void* fs_win_from_socket(void* s, int owns) {
+	SOCKET sock = (SOCKET)(uintptr_t)s;
+	if (sock == INVALID_SOCKET) {
+		return 0;
+	}
+	FsWinFile* blob = (FsWinFile *)malloc(sizeof(*blob));
+	if (blob == 0) {
+		return 0;
+	}
+	blob.h = (HANDLE)sock;
+	blob.flags = 1 | 2;
+	blob.owns = owns ? 1 : 0;
+	blob.is_sock = 1;
 	return blob;
 }
 
@@ -142,6 +162,7 @@ static void* fs_win_open(char* path, unsigned flags) {
 	blob.h = h;
 	blob.flags = flags;
 	blob.owns = 1;
+	blob.is_sock = 0;
 	return blob;
 }
 
@@ -151,7 +172,11 @@ static void fs_win_close(void* blob) {
 	}
 	FsWinFile* f = (FsWinFile *)blob;
 	if (f.owns && !fs_win_bad(f.h)) {
-		CloseHandle(f.h);
+		if (f.is_sock) {
+			closesocket((SOCKET)f.h);
+		} else {
+			CloseHandle(f.h);
+		}
 	}
 	free(blob);
 }
@@ -172,12 +197,22 @@ static int fs_win_read(void* blob, void* buf, size_t n, int64_t* nout) {
 		return 0;
 	}
 	unsigned ask = n > 0x7fffffffu ? 0x7fffffffu:(unsigned)n;
-	unsigned got = 0;
-	if (!ReadFile(f.h, buf, ask, &got, 0)) {
-		return 0;
+	if (f.is_sock) {
+		int got = recv((SOCKET)f.h, (char*)buf, (int)ask, 0);
+		if (got == SOCKET_ERROR) {
+			return 0;
+		}
+		*nout = got;
+		return 1;
 	}
-	*nout = got;
-	return 1;
+	{
+		unsigned got = 0;
+		if (!ReadFile(f.h, buf, ask, &got, 0)) {
+			return 0;
+		}
+		*nout = got;
+		return 1;
+	}
 }
 
 static int fs_win_write(void* blob, void* buf, size_t n, int64_t* nout) {
@@ -188,11 +223,6 @@ static int fs_win_write(void* blob, void* buf, size_t n, int64_t* nout) {
 	if (fs_win_bad(f.h)) {
 		return 0;
 	}
-	if ((f.flags & 8) != 0) {
-		if (!SetFilePointerEx(f.h, 0, 0, FILE_END)) {
-			return 0;
-		}
-	}
 	if (n == 0) {
 		*nout = 0;
 		return 1;
@@ -201,12 +231,27 @@ static int fs_win_write(void* blob, void* buf, size_t n, int64_t* nout) {
 		return 0;
 	}
 	unsigned ask = n > 0x7fffffffu ? 0x7fffffffu:(unsigned)n;
-	unsigned got = 0;
-	if (!WriteFile(f.h, buf, ask, &got, 0)) {
-		return 0;
+	if (f.is_sock) {
+		int got = send((SOCKET)f.h, (const char*)buf, (int)ask, 0);
+		if (got == SOCKET_ERROR) {
+			return 0;
+		}
+		*nout = got;
+		return 1;
 	}
-	*nout = got;
-	return 1;
+	if ((f.flags & 8) != 0) {
+		if (!SetFilePointerEx(f.h, 0, 0, FILE_END)) {
+			return 0;
+		}
+	}
+	{
+		unsigned got = 0;
+		if (!WriteFile(f.h, buf, ask, &got, 0)) {
+			return 0;
+		}
+		*nout = got;
+		return 1;
+	}
 }
 
 static int fs_win_seek(void* blob, int64_t off, int whence, int64_t* npos) {

@@ -665,7 +665,8 @@ install: $(MODC)
 		$(DESTDIR)$(MODCLIB)/pkg/path $(DESTDIR)$(MODCLIB)/pkg/fs \
 		$(DESTDIR)$(MODCLIB)/pkg/os $(DESTDIR)$(MODCLIB)/pkg/tty \
 		$(DESTDIR)$(MODCLIB)/pkg/crash $(DESTDIR)$(MODCLIB)/pkg/utf8 \
-		$(DESTDIR)$(MODCLIB)/pkg/term $(DESTDIR)$(MODCLIB)/pkg/event
+		$(DESTDIR)$(MODCLIB)/pkg/term $(DESTDIR)$(MODCLIB)/pkg/net \
+		$(DESTDIR)$(MODCLIB)/pkg/event
 	cp -R $(ROOT)/str $(DESTDIR)$(MODCLIB)/pkg/str
 	cp -R $(ROOT)/path $(DESTDIR)$(MODCLIB)/pkg/path
 	cp -R $(ROOT)/fs $(DESTDIR)$(MODCLIB)/pkg/fs
@@ -674,6 +675,7 @@ install: $(MODC)
 	cp -R $(ROOT)/crash $(DESTDIR)$(MODCLIB)/pkg/crash
 	cp -R $(ROOT)/utf8 $(DESTDIR)$(MODCLIB)/pkg/utf8
 	cp -R $(ROOT)/term $(DESTDIR)$(MODCLIB)/pkg/term
+	cp -R $(ROOT)/net $(DESTDIR)$(MODCLIB)/pkg/net
 	rm -rf $(DESTDIR)$(MODCLIB)/docs
 	mkdir -p $(DESTDIR)$(MODCLIB)/docs
 	cp $(ROOT)/docs/*.md $(DESTDIR)$(MODCLIB)/docs/
@@ -697,6 +699,7 @@ install: $(MODC)
 	    'import "crash";' \
 	    'import "utf8";' \
 	    'import "term";' \
+	    'import "net";' \
 	    'int main() { return 0; }' >$$tmpdir/stamp.mc && \
 	  (cd $$tmpdir && \
 	    MODC_PKG=$(DESTDIR)$(MODCLIB)/pkg \

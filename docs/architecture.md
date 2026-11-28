@@ -84,4 +84,4 @@ Optional host rituals live in `make check-special` (vendor, cache, format, doc,
 includes). See [modc-test.md](modc-test.md).
 
 Shipped packages include `str/`, `path/`, `fs/`, `os/`, `tty/`, `crash/`, `utf8/`,
-and `term/`. Import resolution order is documented in [packages.md](packages.md).
+`term/`, and `net/`. Import resolution order is documented in [packages.md](packages.md).

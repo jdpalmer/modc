@@ -34,6 +34,7 @@ Start with [Installation](installation.md) and the [Quickstart](quickstart.md).
 | -------- | ----------- |
 | [Packages](packages.md) | `import`, vendoring, and the build cache |
 | [path, fs, os, tty, crash](os.md) | Slash paths, file handles, Cmd/Poll, tty, and fatal/panic |
+| [net](net.md) | TCP listen / accept / dial (`fs.File` streams) |
 | [utf8](utf8.md) | Rune decode/encode, navigation, display width, validation |
 | [term](term.md) | Alternate screen, Kitty/ANSI keys, paste/resize handlers |
 | [`modc format`](modc-format.md) | Source formatting |
