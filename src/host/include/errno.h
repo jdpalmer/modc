@@ -49,7 +49,9 @@ extern int errno;
 
 #ifdef __APPLE__
 #define EAGAIN		35
+#define EINPROGRESS	36
 #else
 #define EAGAIN		11
+#define EINPROGRESS	115
 #endif
 #define EWOULDBLOCK	EAGAIN

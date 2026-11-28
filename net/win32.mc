@@ -61,6 +61,74 @@ static uint16_t net_n16(uint16_t be) {
 	return net_b16(be);
 }
 
+static bool net_set_nonblock(SOCKET fd, int on) {
+	u_long mode = on ? 1ul : 0ul;
+	return ioctlsocket(fd, FIONBIO, &mode) == 0;
+}
+
+/* timeout_ms < 0 blocks; 0 polls. want_read=1 → read set, else write set. */
+static bool net_wait_sock(SOCKET fd, int want_read, int64_t timeout_ms) {
+	fd_set fds;
+	fd_set efds;
+	struct timeval tv;
+	struct timeval* ptv = NULL;
+	int n = 0;
+
+	FD_ZERO(&fds);
+	FD_ZERO(&efds);
+	FD_SET(fd, &fds);
+	FD_SET(fd, &efds);
+	if (timeout_ms >= 0) {
+		int64_t ms = timeout_ms;
+		if (ms > 86400000) {
+			ms = 86400000;
+		}
+		tv.tv_sec = (long)(ms / 1000);
+		tv.tv_usec = (long)((ms % 1000) * 1000);
+		ptv = &tv;
+	}
+	if (want_read) {
+		n = select(0, &fds, NULL, &efds, ptv);
+	} else {
+		n = select(0, NULL, &fds, &efds, ptv);
+	}
+	if (n <= 0) {
+		return false;
+	}
+	return FD_ISSET(fd, &fds) || FD_ISSET(fd, &efds);
+}
+
+static bool net_connect_wait(SOCKET fd, const struct sockaddr* sa, int slen, int64_t timeout_ms) {
+	if (timeout_ms < 0) {
+		return connect(fd, sa, slen) == 0;
+	}
+	if (!net_set_nonblock(fd, 1)) {
+		return false;
+	}
+	if (connect(fd, sa, slen) == 0) {
+		(void)net_set_nonblock(fd, 0);
+		return true;
+	}
+	if (WSAGetLastError() != WSAEWOULDBLOCK) {
+		(void)net_set_nonblock(fd, 0);
+		return false;
+	}
+	if (!net_wait_sock(fd, 0, timeout_ms)) {
+		(void)net_set_nonblock(fd, 0);
+		return false;
+	}
+	{
+		int err = 0;
+		int elen = sizeof(err);
+		if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (char*)&err, &elen) != 0 || err != 0) {
+			(void)net_set_nonblock(fd, 0);
+			return false;
+		}
+	}
+	(void)net_set_nonblock(fd, 0);
+	return true;
+}
+
 static bool net_bind_tcp(SOCKET fd, const NetParsed* a) {
 	if (a.v6) {
 		struct sockaddr_in6 sa = { 0 };
@@ -263,7 +331,7 @@ static HANDLE net_pipe_create(const char* path) {
 }
 
 [[provides]]
-(File, bool) (Listener* ln).accept() {
+(File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms) {
 	if (ln.native == NULL) {
 		return (net_file0(), false);
 	}
@@ -275,15 +343,69 @@ static HANDLE net_pipe_create(const char* path) {
 			if (connected == INVALID_HANDLE_VALUE) {
 				return (net_file0(), false);
 			}
-			if (!ConnectNamedPipe(connected, NULL)) {
-				DWORD err = GetLastError();
-				if (err != ERROR_PIPE_CONNECTED) {
+			if (timeout_ms < 0) {
+				if (!ConnectNamedPipe(connected, NULL)) {
+					DWORD err = GetLastError();
+					if (err != ERROR_PIPE_CONNECTED) {
+						return (net_file0(), false);
+					}
+				}
+				next = net_pipe_create(blob.path);
+				blob.pipe = next;
+				return file_from_handle(connected);
+			}
+			{
+				DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT;
+				int64_t elapsed = 0;
+				if (!SetNamedPipeHandleState(connected, &mode, NULL, NULL)) {
 					return (net_file0(), false);
 				}
+				for (;;) {
+					if (ConnectNamedPipe(connected, NULL)) {
+						break;
+					}
+					{
+						DWORD err = GetLastError();
+						if (err == ERROR_PIPE_CONNECTED) {
+							break;
+						}
+						if (err != ERROR_PIPE_LISTENING && err != ERROR_NO_DATA) {
+							mode = PIPE_READMODE_BYTE | PIPE_WAIT;
+							(void)SetNamedPipeHandleState(connected, &mode, NULL, NULL);
+							return (net_file0(), false);
+						}
+					}
+					if (timeout_ms == 0 || (timeout_ms > 0 && elapsed >= timeout_ms)) {
+						mode = PIPE_READMODE_BYTE | PIPE_WAIT;
+						(void)SetNamedPipeHandleState(connected, &mode, NULL, NULL);
+						return (net_file0(), false);
+					}
+					Sleep(10);
+					elapsed += 10;
+				}
+				mode = PIPE_READMODE_BYTE | PIPE_WAIT;
+				(void)SetNamedPipeHandleState(connected, &mode, NULL, NULL);
+				next = net_pipe_create(blob.path);
+				blob.pipe = next;
+				return file_from_handle(connected);
 			}
-			next = net_pipe_create(blob.path);
-			blob.pipe = next;
-			return file_from_handle(connected);
+		}
+		if (timeout_ms >= 0) {
+			if (!net_wait_sock(blob.fd, 1, timeout_ms)) {
+				return (net_file0(), false);
+			}
+			if (!net_set_nonblock(blob.fd, 1)) {
+				return (net_file0(), false);
+			}
+			{
+				SOCKET cfd = accept(blob.fd, NULL, NULL);
+				(void)net_set_nonblock(blob.fd, 0);
+				if (cfd == INVALID_SOCKET) {
+					return (net_file0(), false);
+				}
+				(void)net_set_nonblock(cfd, 0);
+				return file_from_winsock((void*)(uintptr_t)cfd);
+			}
 		}
 		{
 			SOCKET cfd = accept(blob.fd, NULL, NULL);
@@ -293,6 +415,11 @@ static HANDLE net_pipe_create(const char* path) {
 			return file_from_winsock((void*)(uintptr_t)cfd);
 		}
 	}
+}
+
+[[provides]]
+(File, bool) (Listener* ln).accept() {
+	return ln.accept_timeout(-1);
 }
 
 void ([[releases]] Listener* ln).close() {
@@ -316,7 +443,7 @@ void ([[releases]] Listener* ln).close() {
 }
 
 [[provides]]
-(File, bool) net_dial(const char[..] network, const char[..] address) {
+(File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms) {
 	NetParsed a = { 0 };
 
 	if (!net_parse(network, address, &a)) {
@@ -327,24 +454,42 @@ void ([[releases]] Listener* ln).close() {
 	}
 	if (a.kind == NetKindPipe) {
 		char path[NetHostCap] = { 0 };
-		HANDLE h;
-		int tries;
+		int64_t elapsed = 0;
+		DWORD wait_ms = 200;
 		if (!net_pipe_fullname(a.host, path, sizeof(path))) {
 			return (net_file0(), false);
 		}
-		for (tries = 0; tries < 50; tries++) {
-			h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+		for (;;) {
+			HANDLE h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
 			if (h != INVALID_HANDLE_VALUE) {
 				return file_from_handle(h);
 			}
 			if (GetLastError() != ERROR_PIPE_BUSY) {
 				return (net_file0(), false);
 			}
-			if (!WaitNamedPipeA(path, 200)) {
+			if (timeout_ms == 0) {
 				return (net_file0(), false);
 			}
+			if (timeout_ms > 0) {
+				int64_t left = timeout_ms - elapsed;
+				if (left <= 0) {
+					return (net_file0(), false);
+				}
+				if (left < (int64_t)wait_ms) {
+					wait_ms = (DWORD)left;
+				}
+			}
+			if (!WaitNamedPipeA(path, wait_ms)) {
+				if (timeout_ms < 0) {
+					elapsed += wait_ms;
+					continue;
+				}
+				return (net_file0(), false);
+			}
+			if (timeout_ms > 0) {
+				elapsed += wait_ms;
+			}
 		}
-		return (net_file0(), false);
 	}
 	if (!a.numeric || !net_wsa_init()) {
 		return (net_file0(), false);
@@ -352,14 +497,47 @@ void ([[releases]] Listener* ln).close() {
 	{
 		int domain = a.v6 ? AF_INET6 : AF_INET;
 		SOCKET fd = socket(domain, SOCK_STREAM, IPPROTO_TCP);
+		struct sockaddr_storage ss = { 0 };
+		int slen = 0;
 		if (fd == INVALID_SOCKET) {
 			return (net_file0(), false);
 		}
-		if (!net_connect_tcp(fd, &a)) {
+		if (a.v6) {
+			struct sockaddr_in6* sa = (struct sockaddr_in6*)&ss;
+			sa.sin6_family = AF_INET6;
+			sa.sin6_port = net_b16((unsigned)a.port);
+			if (a.host[0] == 0) {
+				sa.sin6_addr = in6addr_loopback;
+			} else if (inet_pton(AF_INET6, a.host, &sa.sin6_addr) != 1) {
+				closesocket(fd);
+				return (net_file0(), false);
+			}
+			slen = sizeof(*sa);
+		} else {
+			struct sockaddr_in* sa = (struct sockaddr_in*)&ss;
+			sa.sin_family = AF_INET;
+			sa.sin_port = net_b16((unsigned)a.port);
+			if (a.host[0] == 0) {
+				if (inet_pton(AF_INET, "127.0.0.1", &sa.sin_addr) != 1) {
+					closesocket(fd);
+					return (net_file0(), false);
+				}
+			} else if (inet_pton(AF_INET, a.host, &sa.sin_addr) != 1) {
+				closesocket(fd);
+				return (net_file0(), false);
+			}
+			slen = sizeof(*sa);
+		}
+		if (!net_connect_wait(fd, (struct sockaddr*)&ss, slen, timeout_ms)) {
 			closesocket(fd);
 			return (net_file0(), false);
 		}
 		return file_from_winsock((void*)(uintptr_t)fd);
 	}
+}
+
+[[provides]]
+(File, bool) net_dial(const char[..] network, const char[..] address) {
+	return net_dial_timeout(network, address, -1);
 }
 #endif

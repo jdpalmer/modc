@@ -85,6 +85,41 @@ int test_bad_network() {
 /* Poll.add_file retains File*; keep static for the wait loop. */
 static File poll_conn;
 
+int test_accept_timeout_idle() {
+	auto (ln, ok) = net_listen("tcp", "127.0.0.1:0");
+	if (!ok) {
+		return 1;
+	}
+	{
+		auto (s, sok) = ln.accept_timeout(0);
+		defer s.close();
+		if (sok) {
+			ln.close();
+			return 2;
+		}
+	}
+	{
+		auto (s, sok) = ln.accept_timeout(30);
+		defer s.close();
+		if (sok) {
+			ln.close();
+			return 3;
+		}
+	}
+	ln.close();
+	return 0;
+}
+
+int test_dial_timeout_refused() {
+	/* Closed port: should fail fast with a short timeout (not hang). */
+	auto (c, cok) = net_dial_timeout("tcp", "127.0.0.1:1", 200);
+	defer c.close();
+	if (cok) {
+		return 1;
+	}
+	return 0;
+}
+
 int test_tcp_poll_readable() {
 	File zf = { 0 };
 	poll_conn = zf;
@@ -304,6 +339,8 @@ int net_pkg_run() {
 	assert(test_tcp_roundtrip() == 0);
 	assert(test_reject_hostname() == 0);
 	assert(test_bad_network() == 0);
+	assert(test_accept_timeout_idle() == 0);
+	assert(test_dial_timeout_refused() == 0);
 	assert(test_tcp_poll_readable() == 0);
 #ifndef _WIN32
 	assert(test_unix_roundtrip() == 0);

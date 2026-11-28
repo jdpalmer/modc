@@ -10,6 +10,7 @@ import "fs";
 #include <errno.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -100,6 +101,79 @@ static bool net_connect_tcp(int fd, const NetParsed* a) {
 		}
 		return connect(fd, (struct sockaddr*)&sa, sizeof(sa)) == 0;
 	}
+}
+
+static bool net_set_nonblock(int fd, int on) {
+	int fl = fcntl(fd, F_GETFL, 0);
+	if (fl < 0) {
+		return false;
+	}
+	if (on) {
+		fl |= O_NONBLOCK;
+	} else {
+		fl &= ~O_NONBLOCK;
+	}
+	return fcntl(fd, F_SETFL, fl) == 0;
+}
+
+/* timeout_ms < 0 blocks; 0 polls. events: POLLIN / POLLOUT. */
+static bool net_wait_fd(int fd, short events, int64_t timeout_ms) {
+	struct pollfd pfd = { 0 };
+	int t = -1;
+	pfd.fd = fd;
+	pfd.events = events;
+	if (timeout_ms == 0) {
+		t = 0;
+	} else if (timeout_ms > 0) {
+		if (timeout_ms > 86400000) {
+			t = 86400000;
+		} else {
+			t = (int)timeout_ms;
+		}
+	}
+	for (;;) {
+		int r = poll(&pfd, 1, t);
+		if (r > 0) {
+			return (pfd.revents & (events | POLLHUP | POLLERR)) != 0;
+		}
+		if (r == 0) {
+			return false;
+		}
+		if (errno != EINTR) {
+			return false;
+		}
+	}
+}
+
+static bool net_connect_wait(int fd, const struct sockaddr* sa, socklen_t slen, int64_t timeout_ms) {
+	if (timeout_ms < 0) {
+		return connect(fd, sa, slen) == 0;
+	}
+	if (!net_set_nonblock(fd, 1)) {
+		return false;
+	}
+	if (connect(fd, sa, slen) == 0) {
+		(void)net_set_nonblock(fd, 0);
+		return true;
+	}
+	if (errno != EINPROGRESS) {
+		(void)net_set_nonblock(fd, 0);
+		return false;
+	}
+	if (!net_wait_fd(fd, POLLOUT, timeout_ms)) {
+		(void)net_set_nonblock(fd, 0);
+		return false;
+	}
+	{
+		int err = 0;
+		socklen_t elen = sizeof(err);
+		if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen) != 0 || err != 0) {
+			(void)net_set_nonblock(fd, 0);
+			return false;
+		}
+	}
+	(void)net_set_nonblock(fd, 0);
+	return true;
 }
 
 static bool net_sun_fill(struct sockaddr_un* sun, const char* path) {
@@ -255,18 +329,42 @@ static bool net_sun_fill(struct sockaddr_un* sun, const char* path) {
 }
 
 [[provides]]
-(File, bool) (Listener* ln).accept() {
+(File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms) {
 	if (ln.native == NULL) {
 		return (net_file0(), false);
 	}
 	{
 		NetListen* blob = (NetListen*)ln.native;
-		int cfd = accept(blob.fd, NULL, NULL);
-		if (cfd < 0) {
-			return (net_file0(), false);
+		if (timeout_ms >= 0) {
+			if (!net_wait_fd(blob.fd, POLLIN, timeout_ms)) {
+				return (net_file0(), false);
+			}
+			if (!net_set_nonblock(blob.fd, 1)) {
+				return (net_file0(), false);
+			}
+			{
+				int cfd = accept(blob.fd, NULL, NULL);
+				(void)net_set_nonblock(blob.fd, 0);
+				if (cfd < 0) {
+					return (net_file0(), false);
+				}
+				(void)net_set_nonblock(cfd, 0);
+				return file_from_fd(cfd);
+			}
 		}
-		return file_from_fd(cfd);
+		{
+			int cfd = accept(blob.fd, NULL, NULL);
+			if (cfd < 0) {
+				return (net_file0(), false);
+			}
+			return file_from_fd(cfd);
+		}
 	}
+}
+
+[[provides]]
+(File, bool) (Listener* ln).accept() {
+	return ln.accept_timeout(-1);
 }
 
 void ([[releases]] Listener* ln).close() {
@@ -288,7 +386,7 @@ void ([[releases]] Listener* ln).close() {
 }
 
 [[provides]]
-(File, bool) net_dial(const char[..] network, const char[..] address) {
+(File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms) {
 	NetParsed a = { 0 };
 
 	if (!net_parse(network, address, &a)) {
@@ -307,7 +405,7 @@ void ([[releases]] Listener* ln).close() {
 			if (fd < 0) {
 				return (net_file0(), false);
 			}
-			if (connect(fd, (struct sockaddr*)&sun, sizeof(sun)) != 0) {
+			if (!net_connect_wait(fd, (struct sockaddr*)&sun, sizeof(sun), timeout_ms)) {
 				close(fd);
 				return (net_file0(), false);
 			}
@@ -320,14 +418,48 @@ void ([[releases]] Listener* ln).close() {
 	{
 		int domain = a.v6 ? AF_INET6 : AF_INET;
 		int fd = socket(domain, SOCK_STREAM, 0);
+		struct sockaddr_storage ss = { 0 };
 		if (fd < 0) {
 			return (net_file0(), false);
 		}
-		if (!net_connect_tcp(fd, &a)) {
-			close(fd);
-			return (net_file0(), false);
+		if (a.v6) {
+			struct sockaddr_in6* sa = (struct sockaddr_in6*)&ss;
+			sa.sin6_family = AF_INET6;
+			sa.sin6_port = net_b16((unsigned)a.port);
+			if (a.host[0] == 0) {
+				sa.sin6_addr = in6addr_loopback;
+			} else if (inet_pton(AF_INET6, a.host, &sa.sin6_addr) != 1) {
+				close(fd);
+				return (net_file0(), false);
+			}
+			if (!net_connect_wait(fd, (struct sockaddr*)&ss, sizeof(*sa), timeout_ms)) {
+				close(fd);
+				return (net_file0(), false);
+			}
+		} else {
+			struct sockaddr_in* sa = (struct sockaddr_in*)&ss;
+			sa.sin_family = AF_INET;
+			sa.sin_port = net_b16((unsigned)a.port);
+			if (a.host[0] == 0) {
+				if (inet_pton(AF_INET, "127.0.0.1", &sa.sin_addr) != 1) {
+					close(fd);
+					return (net_file0(), false);
+				}
+			} else if (inet_pton(AF_INET, a.host, &sa.sin_addr) != 1) {
+				close(fd);
+				return (net_file0(), false);
+			}
+			if (!net_connect_wait(fd, (struct sockaddr*)&ss, sizeof(*sa), timeout_ms)) {
+				close(fd);
+				return (net_file0(), false);
+			}
 		}
 		return file_from_fd(fd);
 	}
+}
+
+[[provides]]
+(File, bool) net_dial(const char[..] network, const char[..] address) {
+	return net_dial_timeout(network, address, -1);
 }
 #endif

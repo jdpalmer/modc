@@ -17,10 +17,16 @@ struct Listener { static void *native; };  /* zero = closed */
 [[provides]] (Listener, bool) net_listen(const char[..] network, const char[..] address);
 (char[..], bool) (Listener *ln).addr([[region]] Pool *p);  /* bound address string */
 [[provides]] (File, bool) (Listener *ln).accept();
+[[provides]] (File, bool) (Listener *ln).accept_timeout(int64_t timeout_ms);
 void ([[releases]] Listener *ln).close();
 
 [[provides]] (File, bool) net_dial(const char[..] network, const char[..] address);
+[[provides]] (File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms);
 ```
+
+`accept` / `net_dial` block. `accept_timeout` / `net_dial_timeout` take
+`timeout_ms`: `< 0` blocks, `0` is non-blocking, `> 0` waits up to that many
+milliseconds. Timeout returns `(zero, false)`.
 
 **Networks:** `"tcp"`, `"tcp4"`, `"tcp6"`, `"unix"` (POSIX filesystem path),
 `"pipe"` (Win32 named pipe).
@@ -39,7 +45,7 @@ listener closes the pending instance; connected clients stay open.
 
 Cross-platform note: `"unix"` fails on Win32; `"pipe"` fails on POSIX.
 
-**Not in this cut:** UDP, HTTP, DNS hostnames, accept/dial timeouts.
+**Not in this cut:** UDP, HTTP, DNS hostnames.
 
 ## Example
 
