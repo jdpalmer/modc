@@ -17,7 +17,7 @@ cfg.mouse = true;           /* mouse + bracketed paste */
 cfg.allow_non_tty = true;   /* degrade to 24×80 */
 cfg.reserve_bottom = 1;     /* hide one row (modeline) */
 cstr_write(cfg.title, "MyApp"); /* optional initial OSC title */
-cfg.on_paste = my_paste;    /* owns malloc'd bytes; optional */
+cfg.on_paste = my_paste;    /* owns malloc'd char[..]; free(ptr); optional */
 cfg.on_resize = my_resize;  /* optional */
 
 if (!term_open(cfg)) {
@@ -49,5 +49,6 @@ Host plumbing stays in `tty` (raw/cooked, size, stdio). Set `TERM_DEBUG=1` for
 a byte trace at `/tmp/term_debug.log`.
 
 Paste and resize are delivered only through `TermConfig` handlers — there is no
-stdlib event bus. Apps that want a ring queue keep a local `event` package and
+stdlib event bus. `on_paste` receives an owned `char[..]` (`free(ptr(data))`
+when finished). Apps that want a ring queue keep a local `event` package and
 wire `on_paste` / `on_resize` to `event_enqueue`.

@@ -85,8 +85,8 @@ enum {
 	TermProgMax = 32
 };
 
-/* Owns malloc'd paste bytes when non-NULL; caller must free if unused. */
-typedef void (*TermPasteHandler)(char *data, size_t n);
+/* Owns a malloc'd paste header when non-NULL; free(ptr(data)) when done. */
+typedef void (*TermPasteHandler)(char[..] data);
 typedef void (*TermResizeHandler)();
 
 // Policy for term_open / term_resume (via term_open(cfg) or term_set_config).
@@ -1064,7 +1064,7 @@ static void term_read_bracketed_paste() {
 			size_t payload_len = used - 6;
 			TermPasteHandler paste = g_cfg.on_paste;
 			if (payload_len > 0 && paste != NULL) {
-				paste(raw, payload_len);
+				paste(ranged(raw, payload_len));
 				raw = NULL;
 			}
 			free(raw);
@@ -1073,7 +1073,7 @@ static void term_read_bracketed_paste() {
 		if (used > (size_t)PasteMax) {
 			TermPasteHandler paste = g_cfg.on_paste;
 			if (paste != NULL) {
-				paste(raw, PasteMax);
+				paste(ranged(raw, (size_t)PasteMax));
 				raw = NULL;
 			} else {
 				free(raw);
