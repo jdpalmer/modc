@@ -1,9 +1,74 @@
 // Win32 helpers for os (package-internal).
 #ifdef _WIN32
+#pragma modc c_libs(ws2_32)
+#include <winsock2.h>
 #include <windows.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
+
+static int opoll_wsa_ok = 0;
+
+static int opoll_wsa_init() {
+	WSADATA wsa = { 0 };
+	if (opoll_wsa_ok) {
+		return 1;
+	}
+	if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+		return 0;
+	}
+	opoll_wsa_ok = 1;
+	return 1;
+}
+
+/* Non-blocking readiness for a Winsock SOCKET (PollIn=1, PollOut=2, PollErr=8). */
+static int opoll_sock_check(SOCKET s, unsigned events, unsigned* revents) {
+	fd_set rfds;
+	fd_set wfds;
+	fd_set efds;
+	struct timeval tv;
+	int n = 0;
+	fd_set* pr = NULL;
+	fd_set* pw = NULL;
+
+	if (revents == NULL || s == INVALID_SOCKET) {
+		return 0;
+	}
+	*revents = 0;
+	FD_ZERO(&rfds);
+	FD_ZERO(&wfds);
+	FD_ZERO(&efds);
+	if ((events & 1u) != 0) {
+		FD_SET(s, &rfds);
+		pr = &rfds;
+	}
+	if ((events & 2u) != 0) {
+		FD_SET(s, &wfds);
+		pw = &wfds;
+	}
+	FD_SET(s, &efds);
+	tv.tv_sec = 0;
+	tv.tv_usec = 0;
+	n = select(0, pr, pw, &efds, &tv);
+	if (n == SOCKET_ERROR) {
+		*revents |= 8u;
+		return 1;
+	}
+	if (n == 0) {
+		return 0;
+	}
+	if (pr != NULL && FD_ISSET(s, &rfds)) {
+		*revents |= 1u;
+	}
+	if (pw != NULL && FD_ISSET(s, &wfds)) {
+		*revents |= 2u;
+	}
+	if (FD_ISSET(s, &efds)) {
+		*revents |= 8u;
+	}
+	return *revents != 0;
+}
 
 static enum {
 	OsIoInherit = 0,
@@ -656,8 +721,9 @@ static void opoll_reset(OsPoll* p) {
 	p.nready = 0;
 }
 
-/* hs[i] = file HANDLE for file slots; ignored for cmds. */
-static int opoll_wait(OsPoll* p, HANDLE* hs, int timeout_ms) {
+/* hs[i] = file HANDLE/SOCKET for file slots; ignored for cmds.
+ * sock_mask[i] != 0 → Winsock SOCKET (use select); else named pipe (PeekNamedPipe). */
+static int opoll_wait(OsPoll* p, HANDLE* hs, const int* sock_mask, int timeout_ms) {
 	int i = 0;
 	int nready = 0;
 	int elapsed = 0;
@@ -683,11 +749,23 @@ static int opoll_wait(OsPoll* p, HANDLE* hs, int timeout_ms) {
 			} else {
 				HANDLE h = hs ? hv[i]: 0;
 				DWORD avail = 0;
+				unsigned rev = 0;
 				if (h == 0 || h == INVALID_HANDLE_VALUE) {
 					continue;
 				}
+				if (sock_mask != NULL && sock_mask[i] != 0) {
+					if (!opoll_wsa_init()) {
+						continue;
+					}
+					if (opoll_sock_check((SOCKET)(uintptr_t)h, p.slot[i].events, &rev)) {
+						p.slot[i].ready = 1;
+						p.slot[i].revents = rev;
+						p.ready_idx[nready++] = i;
+					}
+					continue;
+				}
 				if ((p.slot[i].events & 1) != 0) {
-					/* PollIn */
+					/* PollIn on pipe/handle */
 					if (PeekNamedPipe(h, 0, 0, 0, &avail, 0)) {
 						if (avail > 0) {
 							p.slot[i].ready = 1;

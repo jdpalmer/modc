@@ -82,6 +82,102 @@ int test_bad_network() {
 	return 0;
 }
 
+/* Poll.add_file retains File*; keep static for the wait loop. */
+static File poll_conn;
+
+int test_tcp_poll_readable() {
+	File zf = { 0 };
+	poll_conn = zf;
+	auto (ln, ok) = net_listen("tcp", "127.0.0.1:0");
+	if (!ok) {
+		return 1;
+	}
+	pool p {
+		auto (addr, aok) = ln.addr(&p);
+		if (!aok) {
+			ln.close();
+			return 2;
+		}
+		auto (c, cok) = net_dial("tcp", addr);
+		if (!cok) {
+			ln.close();
+			return 3;
+		}
+		auto (s, sok) = ln.accept();
+		if (!sok) {
+			c.close();
+			ln.close();
+			return 4;
+		}
+		poll_conn = s;
+		{
+			Poll pl = { 0 };
+			pl.init();
+			if (!pl.add_file(&poll_conn, PollIn)) {
+				c.close();
+				poll_conn.close();
+				ln.close();
+				pl.close();
+				return 5;
+			}
+			{
+				auto (n0, wok0) = pl.wait(0);
+				if (!wok0 || n0 != 0) {
+					c.close();
+					poll_conn.close();
+					ln.close();
+					pl.close();
+					return 6;
+				}
+			}
+			{
+				const char[..] msg = "p";
+				auto (nw, wok) = c.write(msg);
+				if (!wok || nw != 1) {
+					c.close();
+					poll_conn.close();
+					ln.close();
+					pl.close();
+					return 7;
+				}
+			}
+			{
+				int saw = 0;
+				int i = 0;
+				for (; i < 50; i++) {
+					auto (n, wok) = pl.wait(50);
+					if (!wok) {
+						c.close();
+						poll_conn.close();
+						ln.close();
+						pl.close();
+						return 8;
+					}
+					if (n > 0) {
+						auto (rf, ev) = pl.ready_file(0);
+						if (rf == &poll_conn && (ev & PollIn) != 0) {
+							saw = 1;
+							break;
+						}
+					}
+				}
+				if (!saw) {
+					c.close();
+					poll_conn.close();
+					ln.close();
+					pl.close();
+					return 9;
+				}
+			}
+			pl.close();
+		}
+		c.close();
+		poll_conn.close();
+		ln.close();
+		return 0;
+	}
+}
+
 #ifndef _WIN32
 int test_unix_roundtrip() {
 	pool p {
@@ -208,6 +304,7 @@ int net_pkg_run() {
 	assert(test_tcp_roundtrip() == 0);
 	assert(test_reject_hostname() == 0);
 	assert(test_bad_network() == 0);
+	assert(test_tcp_poll_readable() == 0);
 #ifndef _WIN32
 	assert(test_unix_roundtrip() == 0);
 	assert(test_reject_pipe_on_posix() == 0);

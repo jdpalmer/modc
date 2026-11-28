@@ -123,6 +123,14 @@ static HANDLE fs_win_handle(void* blob) {
 	return f.h;
 }
 
+static int fs_win_is_sock(void* blob) {
+	if (blob == 0) {
+		return 0;
+	}
+	FsWinFile* f = (FsWinFile *)blob;
+	return f.is_sock != 0;
+}
+
 static void* fs_win_open(char* path, unsigned flags) {
 	if (path == 0 || strlen(path) == 0) {
 		return 0;

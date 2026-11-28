@@ -138,7 +138,7 @@ Result rules:
 - `write`: `(n, true)` bytes written (short writes are allowed; callers loop); `(0, false)` is an error.
 - `seek`: `(new_offset, true)` or `(0, false)` (pipes and other non-seekable files fail).
 - Flags are an `unsigned` bitmask (`OpenRead | OpenWrite`). `OpenCreate` implies write. `OpenAppend` seeks to end before each write. `OpenTrunc` truncates on open when writing.
-- `file_from_fd` / `file_from_handle` take ownership of an existing descriptor (`close` closes it). `file_from_fd_borrow` / `file_from_handle_borrow` wrap without ownership (`close` frees the blob only) — used by `tty` for stdio. `file_from_winsock` (Win32) takes a `SOCKET` and uses `closesocket` / `recv` / `send` (used by [`net`](net.md)). There is no public `file_pipe`; `Cmd.pipe` creates pipes internally.
+- `file_from_fd` / `file_from_handle` take ownership of an existing descriptor (`close` closes it). `file_from_fd_borrow` / `file_from_handle_borrow` wrap without ownership (`close` frees the blob only) — used by `tty` for stdio. `file_from_winsock` (Win32) takes a `SOCKET` and uses `closesocket` / `recv` / `send` (used by [`net`](net.md)). `file_is_socket` is true for those Winsock files (always false on POSIX). There is no public `file_pipe`; `Cmd.pipe` creates pipes internally.
 
 `Writer` / `Reader` buffer on top of `File`. `writer_open` / `reader_open`
 own a new `File` (`close` flushes and closes it). `writer_from_file` /
@@ -249,6 +249,8 @@ void (Poll *p).close();
 - Duplicate `add_*` of the same object fails. Cap is 16 registrations in this cut.
 - `timeout_ms < 0` blocks; `0` is non-blocking.
 - After `wait`, index `0 .. ready_count-1`; each slot is either a file (`ready_file`) or a cmd (`ready_cmd`).
+- Win32 `add_file`: named pipes use `PeekNamedPipe`; Winsock sockets from
+  `file_from_winsock` use `select` (readable / writable / error).
 
 Not in this cut: PTY/foreground, shell-form (`sh -c` / `cmd.exe /C`), `Cmd.wait` timeout, signals, or process groups.
 

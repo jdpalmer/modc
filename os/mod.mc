@@ -736,16 +736,20 @@ bool (Poll* p).add_cmd([[retains]] Cmd* c) {
 	}
 #ifdef _WIN32
 	HANDLE hs[OsPollMax] = { 0 };
+	int sock_mask[OsPollMax] = { 0 };
 	int i = 0;
 	for (; i < OsPollMax; i++) {
 		hs[i] = 0;
+		sock_mask[i] = 0;
 	}
 	for (i = 0; i < blob.n; i++) {
 		if (!blob.slot[i].is_cmd && blob.slot[i].file != NULL) {
-			hs[i] = (HANDLE)file_handle((File *)blob.slot[i].file);
+			File* ff = (File *)blob.slot[i].file;
+			hs[i] = (HANDLE)file_handle(ff);
+			sock_mask[i] = file_is_socket(ff) ? 1 : 0;
 		}
 	}
-	int n = opoll_wait(blob, hs, t);
+	int n = opoll_wait(blob, hs, sock_mask, t);
 #else
 	int fds[OsPollMax] = { 0 };
 	int i = 0;

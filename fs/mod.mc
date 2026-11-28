@@ -326,6 +326,19 @@ void* file_handle(File* f) {
 #endif
 }
 
+// True if f is a Winsock SOCKET File (Win32 file_from_winsock). Always false on POSIX.
+bool file_is_socket(File* f) {
+#ifdef _WIN32
+	if (f == NULL || f.native == NULL) {
+		return false;
+	}
+	return fs_win_is_sock(f.native) != 0;
+#else
+	(void)f;
+	return false;
+#endif
+}
+
 // Read up to len(dst) bytes. (0, true) is EOF; (0, false) is an error.
 (int64_t, bool) (File* f).read(char[..] dst) {
 #ifdef _WIN32

@@ -2,7 +2,7 @@
 
 Listen / accept / dial shaped like Go’s `net` package. Connection streams are
 owned [`fs.File`](os.md) handles (`read` / `write` / `close`, and `Poll.add_file`
-where supported).
+on POSIX and on Win32 for TCP sockets / named pipes).
 
 ```c
 import "net";
