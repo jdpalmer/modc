@@ -34,11 +34,12 @@ dead. That is the same surface importers see via `import`. Functions,
 typedefs, package-visible variables, and complete named `struct` / `union` /
 `enum` types **defined in the target package** are listed. A comment above a
 tag-only definition (`struct T { … };` / `enum E { … };`) attaches to that
-tag. A comment above an anonymous `enum { … }` attaches to each enumerator.
-Leading `[[attributes]]` do not steal the doc comment. Output order is stable:
-types, then variables, then functions/methods; each group sorted by name
-(methods as `Recv.name`). Anonymous enum constants appear as
-`enum { Name = N }`. Header-only symbols, compiler builtins (`__modc_*`),
+tag. A comment above an anonymous `enum { … }` (or `enum : T { … }`) attaches
+to each enumerator. Leading `[[attributes]]` do not steal the doc comment.
+Output order is stable: types, then variables, then functions/methods; each
+group sorted by name (methods as `Recv.name`). Anonymous enum constants appear
+as `enum { Name = N }` or `enum : T { Name = N }` when they use a C23 fixed
+underlying type. Header-only symbols, compiler builtins (`__modc_*`),
 package-private (`static`) types, and symbols from imports / other packages
 are omitted.
 
@@ -177,9 +178,9 @@ print as `(T *recv).name(…) -> ret` so receiver dispatch is obvious.
 parameter attrs (`[[releases]]`, `[[retains]]`, `[[region]]`, `[[borrows]]`)
 appear on signatures. Multi-return types print as `(T0, T1, …)` rather than
 opaque `__TupleN`. Named aggregates print as `struct Name { … }` / `union` /
-`enum` with fields or enumerators. Typedefs print as `typedef T Name` (skipped
-when they only restate a named tag). Other exports print as `T name`. Symbols
-without a doc comment still print the signature.
+`enum` / `enum Name : T` with fields or enumerators. Typedefs print as
+`typedef T Name` (skipped when they only restate a named tag). Other exports
+print as `T name`. Symbols without a doc comment still print the signature.
 
 ## What it does not do
 

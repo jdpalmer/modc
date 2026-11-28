@@ -602,8 +602,20 @@ space_between(Tok* tokens, int n, int i) {
 	}
 	if (cp == PnPlusPlus || cp == PnMinusMinus)
 		return 0;
-	if (cp == PnLbrack || cp == PnColon)
+	if (cp == PnLbrack)
 		return 0;
+	/* Labels / ternary: no space before `:`. C23 `enum : T` / `enum Tag : T`: space. */
+	if (cp == PnColon) {
+		if (prev->kind == TkKw && prev->kw == KwEnum)
+			return 1;
+		if (prev->kind == TkIdent) {
+			Tok* b = prev_code(tokens, (int)(prev - tokens));
+
+			if (b && b->kind == TkKw && b->kw == KwEnum)
+				return 1;
+		}
+		return 0;
+	}
 
 	if (cp == PnLparen)
 		return space_before_lparen(tokens, n, i);
@@ -665,16 +677,59 @@ space_between(Tok* tokens, int n, int i) {
 	return 1;
 }
 
-// KwEnum / KwUnion introducing the `{` at i (optional tag ident skipped).
+/* True for keywords that can appear in a C23 enum underlying type. */
+static int
+is_enum_underlying_kw(int kw) {
+	switch (kw) {
+	case KwChar:
+	case KwShort:
+	case KwInt:
+	case KwLong:
+	case KwSigned:
+	case KwUnsigned:
+	case KwBool:
+	case KwConst:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/*
+ * KwEnum / KwUnion introducing the `{` at i.
+ * Skips optional tag and C23 `: underlying-type` (idents / int-type kws).
+ */
 static int
 tag_kw_before_lbrace(Tok* tokens, int i) {
 	Tok* p;
+	int saw_colon, nident;
 
 	p = prev_code(tokens, i);
-	if (p && p->kind == TkIdent)
-		p = prev_code(tokens, (int)(p - tokens));
-	if (p && p->kind == TkKw && (p->kw == KwEnum || p->kw == KwUnion))
-		return p->kw;
+	saw_colon = 0;
+	nident = 0;
+	while (p) {
+		if (p->kind == TkKw && (p->kw == KwEnum || p->kw == KwUnion))
+			return p->kw;
+		if (p->kind == TkPunct && p->punct == PnColon) {
+			if (saw_colon)
+				return 0;
+			saw_colon = 1;
+			p = prev_code(tokens, (int)(p - tokens));
+			continue;
+		}
+		if (p->kind == TkIdent) {
+			nident++;
+			if (nident > 2)
+				return 0;
+			p = prev_code(tokens, (int)(p - tokens));
+			continue;
+		}
+		if (p->kind == TkKw && is_enum_underlying_kw(p->kw)) {
+			p = prev_code(tokens, (int)(p - tokens));
+			continue;
+		}
+		return 0;
+	}
 	return 0;
 }
 

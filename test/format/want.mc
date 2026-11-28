@@ -25,6 +25,16 @@ enum Color {
 	Green = 2,
 	Blue = 3
 };
+enum : uint32_t {
+	FlagA = 1,
+	FlagB = 2,
+	FlagC = 3
+};
+enum Hue : uint8_t {
+	HueRed,
+	HueGreen,
+	HueBlue
+};
 union U { int x; };
 union V {
 	int a;

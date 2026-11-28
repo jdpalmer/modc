@@ -5,6 +5,7 @@
  */
 #include "ast.h"
 #include <inttypes.h>
+#include <stdint.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -977,27 +978,74 @@ emit_func(Compiler* c, Out* o, Symbol* s) {
 	o_puts(o, ");\n");
 }
 
-static void
-emit_anon_enumcon(Compiler* c, Out* o, Symbol* s) {
-	Type* under;
+/* Order anon enum constants by underlying type shape, then name (stable groups). */
+static int
+anon_enumcon_group_cmp(const void* a, const void* b) {
+	const Symbol* sa = *(const Symbol* const*)a;
+	const Symbol* sb = *(const Symbol* const*)b;
+	Type *ta, *tb;
+	int c;
 
-	if (s == NULL || s->name == NULL)
+	ta = sa->type;
+	tb = sb->type;
+	if (ta != tb) {
+		int ka = ta ? ta->kind : 0;
+		int kb = tb ? tb->kind : 0;
+		int sa_sz = ta ? ta->size : 0;
+		int sb_sz = tb ? tb->size : 0;
+		int sa_u = ta ? ta->is_unsigned : 0;
+		int sb_u = tb ? tb->is_unsigned : 0;
+
+		if (sa_sz != sb_sz)
+			return sa_sz - sb_sz;
+		if (sa_u != sb_u)
+			return sa_u - sb_u;
+		if (ka != kb)
+			return ka - kb;
+		if (!type_eq(ta, tb)) {
+			if ((uintptr_t)ta < (uintptr_t)tb)
+				return -1;
+			if ((uintptr_t)ta > (uintptr_t)tb)
+				return 1;
+		}
+	}
+	c = strcmp(sa->name ? sa->name : "", sb->name ? sb->name : "");
+	return c;
+}
+
+static int
+anon_enum_needs_underlying(Type* under) {
+	return under && under->kind != TyEnum &&
+	       !(under->kind == TyInt && !under->is_unsigned && under->size == 4);
+}
+
+static void
+emit_anon_enum_group(Compiler* c, Out* o, Symbol** cons, int n) {
+	Type* under;
+	int i;
+
+	if (cons == NULL || n <= 0)
 		return;
-	under = s->type;
-	/* Default anon enums are int; non-default underlying → C23 `enum : T`. */
-	if (under && under->kind != TyEnum &&
-	    !(under->kind == TyInt && !under->is_unsigned && under->size == 4)) {
+	under = cons[0]->type;
+	if (anon_enum_needs_underlying(under)) {
 		o_puts(o, "enum : ");
 		print_type(c, o, under);
-		o_puts(o, " {\n\t");
+		o_puts(o, " {\n");
 	} else {
-		o_puts(o, "enum {\n\t");
+		o_puts(o, "enum {\n");
 	}
-	o_puts(o, s->name);
-	if (under && under->is_unsigned)
-		o_printf(o, " = %" PRIu64 "\n};\n\n", (uint64_t)s->int_val);
-	else
-		o_printf(o, " = %" PRId64 "\n};\n\n", (int64_t)s->int_val);
+	for (i = 0; i < n; i++) {
+		o_putc(o, '\t');
+		o_puts(o, cons[i]->name);
+		if (under && under->is_unsigned)
+			o_printf(o, " = %" PRIu64, (uint64_t)cons[i]->int_val);
+		else
+			o_printf(o, " = %" PRId64, (int64_t)cons[i]->int_val);
+		if (i + 1 < n)
+			o_putc(o, ',');
+		o_nl(o);
+	}
+	o_puts(o, "};\n\n");
 }
 
 static int
@@ -1078,15 +1126,31 @@ iface_write_pkg(Compiler* c, const char* pkg_dir, const char* path) {
 	}
 
 	/* Anonymous enum constants (not part of a named enum we emitted). */
-	for (i = 0; i < syms.len; i++) {
-		Symbol* es = syms.syms[i];
-		if (es->kind != SkEnumCon)
-			continue;
-		if (tagged_enum_emitted(&done, es->type))
-			continue;
-		if (es->type && is_named_aggr(es->type) && es->type->kind == TyEnum)
-			continue; /* named enum not emitted (foreign); skip members */
-		emit_anon_enumcon(c, &out, es);
+	{
+		SymTab anon = {0};
+		int a, b;
+
+		for (i = 0; i < syms.len; i++) {
+			Symbol* es = syms.syms[i];
+			if (es->kind != SkEnumCon)
+				continue;
+			if (tagged_enum_emitted(&done, es->type))
+				continue;
+			if (es->type && is_named_aggr(es->type) && es->type->kind == TyEnum)
+				continue; /* named enum not emitted (foreign); skip members */
+			symtab_add(&anon, es);
+		}
+		if (anon.len > 1)
+			qsort(anon.syms, (size_t)anon.len, sizeof(Symbol*), anon_enumcon_group_cmp);
+		for (a = 0; a < anon.len; ) {
+			Type* t = anon.syms[a]->type;
+			b = a + 1;
+			while (b < anon.len && type_eq(anon.syms[b]->type, t))
+				b++;
+			emit_anon_enum_group(c, &out, anon.syms + a, b - a);
+			a = b;
+		}
+		free(anon.syms);
 	}
 
 	/* Globals. */
