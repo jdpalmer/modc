@@ -1142,8 +1142,18 @@ iface_write_pkg(Compiler* c, const char* pkg_dir, const char* path) {
 		}
 		if (anon.len > 1)
 			qsort(anon.syms, (size_t)anon.len, sizeof(Symbol*), anon_enumcon_group_cmp);
+		/*
+		 * Group only non-default underlying types (e.g. enum : unsigned).
+		 * Plain int constants stay one-per-block so unrelated packs
+		 * (Seek*, Kind*, caps) are not merged.
+		 */
 		for (a = 0; a < anon.len; ) {
 			Type* t = anon.syms[a]->type;
+			if (!anon_enum_needs_underlying(t)) {
+				emit_anon_enum_group(c, &out, anon.syms + a, 1);
+				a++;
+				continue;
+			}
 			b = a + 1;
 			while (b < anon.len && type_eq(anon.syms[b]->type, t))
 				b++;
