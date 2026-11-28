@@ -55,22 +55,83 @@ int test_tcp_roundtrip() {
 	}
 }
 
-int test_reject_hostname() {
-	{
-		auto (ln, ok) = net_listen("tcp", "localhost:0");
-		defer ln.close();
-		if (ok) {
-			return 1;
-		}
-	}
-	{
-		auto (c, cok) = net_dial("tcp", "localhost:9");
-		defer c.close();
-		if (cok) {
-			return 2;
-		}
+int test_reject_listen_hostname() {
+	auto (ln, ok) = net_listen("tcp", "localhost:0");
+	defer ln.close();
+	if (ok) {
+		return 1;
 	}
 	return 0;
+}
+
+int test_dns_dial_localhost() {
+	auto (ln, ok) = net_listen("tcp", "127.0.0.1:0");
+	if (!ok) {
+		return 1;
+	}
+	pool p {
+		auto (addr, aok) = ln.addr(&p);
+		if (!aok || len(addr) < 9) {
+			ln.close();
+			return 2;
+		}
+		/* Rewrite 127.0.0.1:port → localhost:port */
+		char hostbuf[64] = { 0 };
+		size_t colon = 0;
+		int found = 0;
+		size_t i = 0;
+		for (; i < len(addr); i++) {
+			if (addr[i] == ':') {
+				colon = i;
+				found = 1;
+				break;
+			}
+		}
+		if (!found) {
+			ln.close();
+			return 3;
+		}
+		{
+			const char[..] portpart = addr[colon ..];
+			int n = snprintf(hostbuf, sizeof(hostbuf), "localhost%.*s",
+				(int)len(portpart), ptr(portpart));
+			if (n <= 0 || n >= (int)sizeof(hostbuf)) {
+				ln.close();
+				return 4;
+			}
+			auto (c, cok) = net_dial("tcp", ranged(hostbuf, (size_t)n));
+			if (!cok) {
+				ln.close();
+				return 5;
+			}
+			auto (s, sok) = ln.accept();
+			if (!sok) {
+				c.close();
+				ln.close();
+				return 6;
+			}
+			const char[..] msg = "dns";
+			auto (nw, wok) = c.write(msg);
+			if (!wok || nw != 3) {
+				s.close();
+				c.close();
+				ln.close();
+				return 7;
+			}
+			char buf[8] = { 0 };
+			auto (nr, rok) = s.read(ranged(buf, sizeof(buf)));
+			if (!rok || nr != 3 || memcmp(buf, "dns", 3) != 0) {
+				s.close();
+				c.close();
+				ln.close();
+				return 8;
+			}
+			s.close();
+			c.close();
+			ln.close();
+			return 0;
+		}
+	}
 }
 
 int test_bad_network() {
@@ -337,7 +398,8 @@ int test_reject_unix_on_win32() {
 
 int net_pkg_run() {
 	assert(test_tcp_roundtrip() == 0);
-	assert(test_reject_hostname() == 0);
+	assert(test_reject_listen_hostname() == 0);
+	assert(test_dns_dial_localhost() == 0);
 	assert(test_bad_network() == 0);
 	assert(test_accept_timeout_idle() == 0);
 	assert(test_dial_timeout_refused() == 0);

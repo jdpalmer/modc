@@ -27,7 +27,7 @@ static enum {
 
 static struct NetParsed {
 	int kind; /* NetKind* */
-	int v6;   /* TCP: 0 = IPv4, 1 = IPv6 */
+	int v6;   /* TCP: 0 = IPv4, 1 = IPv6, -1 = unspecified (DNS dial) */
 	int port;
 	int numeric; /* TCP: 1 if host empty or numeric IP (no DNS) */
 	char host[NetHostCap]; /* TCP host, unix path, or pipe name */
@@ -192,11 +192,8 @@ static bool net_parse(const char[..] network, const char[..] address, NetParsed*
 			} else if (len(host) == 0) {
 				out.numeric = 1;
 			} else {
-				/* DNS hostname — family decided at dial/listen. */
+				/* DNS hostname — family decided at dial (AF_UNSPEC when v6 < 0). */
 				out.numeric = 0;
-				if (want_v6 < 0) {
-					want_v6 = 0; /* hint only; getaddrinfo may return either */
-				}
 			}
 			if (!net_parse_port(address[colon + 1 ..], &port) ||
 				!net_copy_host(host, out)) {
@@ -204,7 +201,7 @@ static bool net_parse(const char[..] network, const char[..] address, NetParsed*
 			}
 		}
 	}
-	if (want_v6 < 0) {
+	if (want_v6 < 0 && out.numeric) {
 		want_v6 = 0;
 	}
 	out.v6 = want_v6;

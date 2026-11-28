@@ -491,14 +491,53 @@ void ([[releases]] Listener* ln).close() {
 			}
 		}
 	}
-	if (!a.numeric || !net_wsa_init()) {
+	if (!net_wsa_init()) {
+		return (net_file0(), false);
+	}
+	if (!a.numeric) {
+		char portbuf[16] = { 0 };
+		struct addrinfo hints = { 0 };
+		struct addrinfo* res = NULL;
+		snprintf(portbuf, sizeof(portbuf), "%d", a.port);
+		hints.ai_socktype = SOCK_STREAM;
+		hints.ai_protocol = IPPROTO_TCP;
+		if (a.v6 < 0) {
+			hints.ai_family = AF_UNSPEC;
+		} else if (a.v6) {
+			hints.ai_family = AF_INET6;
+		} else {
+			hints.ai_family = AF_INET;
+		}
+		{
+			int gai = getaddrinfo(a.host, portbuf, &hints, &res);
+			if (gai != 0 || res == NULL) {
+				return (net_file0(), false);
+			}
+		}
+		{
+			struct addrinfo* rp = res;
+			for (; rp != NULL; rp = rp.ai_next) {
+				SOCKET fd = socket(rp.ai_family, rp.ai_socktype, rp.ai_protocol);
+				if (fd == INVALID_SOCKET) {
+					continue;
+				}
+				if (net_connect_wait(fd, rp.ai_addr, (int)rp.ai_addrlen, timeout_ms)) {
+					freeaddrinfo(res);
+					return file_from_winsock((void*)(uintptr_t)fd);
+				}
+				closesocket(fd);
+				if (timeout_ms == 0) {
+					break;
+				}
+			}
+		}
+		freeaddrinfo(res);
 		return (net_file0(), false);
 	}
 	{
 		int domain = a.v6 ? AF_INET6 : AF_INET;
 		SOCKET fd = socket(domain, SOCK_STREAM, IPPROTO_TCP);
 		struct sockaddr_storage ss = { 0 };
-		int slen = 0;
 		if (fd == INVALID_SOCKET) {
 			return (net_file0(), false);
 		}
@@ -512,7 +551,10 @@ void ([[releases]] Listener* ln).close() {
 				closesocket(fd);
 				return (net_file0(), false);
 			}
-			slen = sizeof(*sa);
+			if (!net_connect_wait(fd, (struct sockaddr*)&ss, sizeof(*sa), timeout_ms)) {
+				closesocket(fd);
+				return (net_file0(), false);
+			}
 		} else {
 			struct sockaddr_in* sa = (struct sockaddr_in*)&ss;
 			sa.sin_family = AF_INET;
@@ -526,11 +568,10 @@ void ([[releases]] Listener* ln).close() {
 				closesocket(fd);
 				return (net_file0(), false);
 			}
-			slen = sizeof(*sa);
-		}
-		if (!net_connect_wait(fd, (struct sockaddr*)&ss, slen, timeout_ms)) {
-			closesocket(fd);
-			return (net_file0(), false);
+			if (!net_connect_wait(fd, (struct sockaddr*)&ss, sizeof(*sa), timeout_ms)) {
+				closesocket(fd);
+				return (net_file0(), false);
+			}
 		}
 		return file_from_winsock((void*)(uintptr_t)fd);
 	}

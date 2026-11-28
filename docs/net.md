@@ -31,10 +31,12 @@ milliseconds. Timeout returns `(zero, false)`.
 **Networks:** `"tcp"`, `"tcp4"`, `"tcp6"`, `"unix"` (POSIX filesystem path),
 `"pipe"` (Win32 named pipe).
 
-**TCP addresses:** Go-style `"127.0.0.1:0"`, `":8080"`, `"[::1]:0"`. Port `0` is
-ephemeral — call `.addr()` after listen for the bound `host:port` string (minted
-into the pool). Empty host on listen binds any; empty host on dial means
-loopback. Host must be empty or a numeric IP (no DNS in this cut).
+**TCP addresses:** Go-style `"127.0.0.1:0"`, `":8080"`, `"[::1]:0"`, or
+`"localhost:port"`. Port `0` is ephemeral — call `.addr()` after listen for the
+bound `host:port` string (minted into the pool). Empty host on listen binds any;
+empty host on dial means loopback. Dial resolves hostnames via `getaddrinfo`
+(`"tcp"` = dual-stack try; `"tcp4"` / `"tcp6"` restrict family). Listen still
+requires an empty or numeric host.
 
 **Unix:** address is a filesystem path (e.g. under `os_runtime_dir`). `.addr()`
 returns that path. Closing the listener unlinks the path.
@@ -45,7 +47,7 @@ listener closes the pending instance; connected clients stay open.
 
 Cross-platform note: `"unix"` fails on Win32; `"pipe"` fails on POSIX.
 
-**Not in this cut:** UDP, HTTP, DNS hostnames.
+**Not in this cut:** UDP, HTTP.
 
 ## Example
 

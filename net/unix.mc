@@ -16,6 +16,7 @@ import "fs";
 #include <sys/un.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netdb.h>
 
 static struct NetListen {
 	int fd;
@@ -413,6 +414,43 @@ void ([[releases]] Listener* ln).close() {
 		}
 	}
 	if (!a.numeric) {
+		char portbuf[16] = { 0 };
+		struct addrinfo hints = { 0 };
+		struct addrinfo* res = NULL;
+		snprintf(portbuf, sizeof(portbuf), "%d", a.port);
+		hints.ai_socktype = SOCK_STREAM;
+		hints.ai_protocol = IPPROTO_TCP;
+		if (a.v6 < 0) {
+			hints.ai_family = AF_UNSPEC;
+		} else if (a.v6) {
+			hints.ai_family = AF_INET6;
+		} else {
+			hints.ai_family = AF_INET;
+		}
+		{
+			int gai = getaddrinfo(a.host, portbuf, &hints, &res);
+			if (gai != 0 || res == NULL) {
+				return (net_file0(), false);
+			}
+		}
+		{
+			struct addrinfo* rp = res;
+			for (; rp != NULL; rp = rp.ai_next) {
+				int fd = socket(rp.ai_family, rp.ai_socktype, rp.ai_protocol);
+				if (fd < 0) {
+					continue;
+				}
+				if (net_connect_wait(fd, rp.ai_addr, rp.ai_addrlen, timeout_ms)) {
+					freeaddrinfo(res);
+					return file_from_fd(fd);
+				}
+				close(fd);
+				if (timeout_ms == 0) {
+					break;
+				}
+			}
+		}
+		freeaddrinfo(res);
 		return (net_file0(), false);
 	}
 	{
