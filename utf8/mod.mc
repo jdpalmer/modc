@@ -5,6 +5,7 @@
 // Decode has two modes:
 //   s.decode_rune(i) — tolerant editor/display decode; bad bytes yield (b, 1)
 //   s.decode_strict(i) / s.is_utf8() — reject overlongs, surrogates, truncated
+// s.complete_len() — longest prefix ending on a rune boundary (buffered I/O).
 // Encode replaces surrogates / out-of-range with U+FFFD.
 #include <stddef.h>
 #include <stdint.h>
@@ -152,6 +153,43 @@ bool (const char[..] data).is_utf8() {
 		offset = offset + used;
 	}
 	return true;
+}
+
+// Length of the longest prefix that ends on a rune boundary.
+// Incomplete trailing multi-byte sequence is excluded (for buffered I/O).
+// Invalid lead before a trail → length up to that lead (exclusive).
+size_t (const char[..] data).complete_len() {
+	size_t n = len(data);
+	size_t trail = 0;
+	size_t need = 1;
+
+	if (n == 0) {
+		return 0;
+	}
+	size_t i = n;
+	while (i > 0 && trail < 3 && (data[i - 1] & 0xC0) == 0x80) {
+		trail = trail + 1;
+		i = i - 1;
+	}
+	if (i == 0) {
+		return 0;
+	}
+	char c = data[i - 1];
+	if (c < 0x80) {
+		need = 1;
+	} else if ((c & 0xE0) == 0xC0) {
+		need = 2;
+	} else if ((c & 0xF0) == 0xE0) {
+		need = 3;
+	} else if ((c & 0xF8) == 0xF0) {
+		need = 4;
+	} else {
+		return i - 1;
+	}
+	if (n - (i - 1) >= need) {
+		return n;
+	}
+	return i - 1;
 }
 
 // Encode r into out (needs cap ≥ 4). Returns bytes written, or 0 if cap < 4.

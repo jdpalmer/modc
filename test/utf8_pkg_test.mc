@@ -107,12 +107,35 @@ int test_width() {
 	return 0;
 }
 
+int test_complete_len() {
+	const char[..] euro = "\xE2\x82\xAC"; /* U+20AC */
+	const char[..] trunc = "\xE2\x82";
+	const char[..] mixed = "a\xE2\x82";
+	if (euro.complete_len() != 3) {
+		return 1;
+	}
+	if (trunc.complete_len() != 0) {
+		return 2;
+	}
+	if (mixed.complete_len() != 1) {
+		return 3;
+	}
+	{
+		const char[..] empty = "";
+		if (empty.complete_len() != 0) {
+			return 4;
+		}
+	}
+	return 0;
+}
+
 int utf8_pkg_run() {
 	assert(test_ascii_roundtrip() == 0);
 	assert(test_multibyte() == 0);
 	assert(test_nav() == 0);
 	assert(test_strict_reject() == 0);
 	assert(test_width() == 0);
+	assert(test_complete_len() == 0);
 	return 0;
 }
 

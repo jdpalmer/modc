@@ -29,6 +29,7 @@
 // A non-empty view and true is an entry. Empty and true is the end.
 // Empty and false is an error. "." and ".." are skipped.
 import "path";
+import "utf8";
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -448,39 +449,6 @@ static size_t fs_buf_cap(size_t cap) {
 	return cap;
 }
 
-static size_t utf8_complete_prefix(const char *p, size_t n) {
-	size_t trail = 0;
-	size_t need = 0;
-	if (n == 0 || p == NULL) {
-		return 0;
-	}
-	const char[..] s = ranged(p, n);
-	size_t i = n;
-	while (i > 0 && trail < 3 && (s[i - 1] & 0xc0) == 0x80) {
-		trail = trail + 1;
-		i = i - 1;
-	}
-	if (i == 0) {
-		return 0;
-	}
-	char c = s[i - 1];
-	if (c < 0x80) {
-		need = 1;
-	} else if ((c & 0xe0) == 0xc0) {
-		need = 2;
-	} else if ((c & 0xf0) == 0xe0) {
-		need = 3;
-	} else if ((c & 0xf8) == 0xf0) {
-		need = 4;
-	} else {
-		return i - 1;
-	}
-	if (n - (i - 1) >= need) {
-		return n;
-	}
-	return i - 1;
-}
-
 static File* fs_bufw_file(FsBufW* b) {
 	if (b.owns) {
 		return &b.owned;
@@ -518,7 +486,7 @@ static int fs_bufw_flush_safe(FsBufW* b) {
 	if (f == NULL) {
 		return 0;
 	}
-	size_t n = utf8_complete_prefix(b.buf, b.len);
+	size_t n = ranged(b.buf, b.len).complete_len();
 	if (n == 0) {
 		return 1;
 	}
@@ -718,7 +686,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 				continue;
 			}
 			{
-				size_t emit = utf8_complete_prefix(p + done, rem);
+				size_t emit = ranged(p + done, rem).complete_len();
 				if (emit == 0) {
 					memcpy(b.buf, p + done, rem);
 					b.len = rem;

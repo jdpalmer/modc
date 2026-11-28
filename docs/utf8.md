@@ -20,9 +20,11 @@ per-rune width stay free functions.
 | `s.decode_rune(offset)` → `(rune, size)` | Tolerant: bad/truncated bytes yield `(first_byte, 1)`. Empty/OOB → `(0, 0)`. |
 | `s.decode_strict(offset)` → `(rune, size)` | Rejects overlongs, surrogates, truncated sequences → `(0, 0)`. |
 | `s.is_utf8()` | True iff every rune is well-formed (empty is valid). |
+| `s.complete_len()` | Longest prefix ending on a rune boundary (drops an incomplete trail). |
 
 Prefer the tolerant decode for editors and paint paths; use strict / `is_utf8`
-for JSON and other interchange formats.
+for JSON and other interchange formats. `complete_len` is for buffered writers
+(`fs.Writer.flush` holds a 1–3 byte trail).
 
 ## Encode and navigation
 
