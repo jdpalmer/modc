@@ -38,7 +38,7 @@ import "utf8";
 
 // file_open flags (bitmask). OpenCreate implies write; OpenAppend seeks to end
 // before each write; OpenTrunc truncates when opening for write.
-enum {
+enum : unsigned {
 	OpenRead = 1,
 	OpenWrite = 2,
 	OpenCreate = 4,
@@ -130,7 +130,7 @@ static int fs_fd(File* f) {
 	return blob.fd;
 }
 
-static int fs_oflags(int flags) {
+static int fs_oflags(unsigned flags) {
 	int rd = (flags & OpenRead) != 0;
 	int wr = (flags & OpenWrite) != 0;
 	if ((flags & OpenCreate) != 0) {
@@ -160,7 +160,7 @@ static int fs_oflags(int flags) {
 
 // Open path with OpenRead/OpenWrite/... flags; the caller closes the File.
 [[provides]]
-(File, bool) file_open(const char[..] path, int flags) {
+(File, bool) file_open(const char[..] path, unsigned flags) {
 	File f = { 0 };
 #ifdef _WIN32
 	char zbuf[FsPathMax] = { 0 };
@@ -607,7 +607,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 
 // Open path for buffered writing; the Writer owns the File. cap 0 uses DefaultBufCap.
 [[provides]]
-(Writer, bool) writer_open(const char[..] path, int flags, size_t cap) {
+(Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap) {
 	Writer w = { 0 };
 	auto (f, ok) = file_open(path, flags);
 	if (!ok) {
@@ -758,7 +758,7 @@ void ([[releases]] Writer* w).close() {
 
 // Open path for buffered reading; the Reader owns the File. cap 0 uses DefaultBufCap.
 [[provides]]
-(Reader, bool) reader_open(const char[..] path, int flags, size_t cap) {
+(Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap) {
 	Reader r = { 0 };
 	auto (f, ok) = file_open(path, flags);
 	if (!ok) {

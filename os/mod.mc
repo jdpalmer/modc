@@ -29,7 +29,7 @@ enum {
 };
 
 // Poll event bits (add_file events and ready_file results).
-enum {
+enum : unsigned {
 	PollIn = 1,
 	PollOut = 2,
 	PollHup = 4,
@@ -655,7 +655,7 @@ void (Poll* p).init() {
 }
 
 // Watch f for events (PollIn/PollOut/...). Duplicates fail; capacity is 16.
-bool (Poll* p).add_file([[retains]] File* f, int events) {
+bool (Poll* p).add_file([[retains]] File* f, unsigned events) {
 	if (p.native == NULL || f == NULL) {
 		return false;
 	}
@@ -734,7 +734,7 @@ int (Poll* p).ready_count() {
 }
 
 // Ready entry i as (File, revents); (NULL, 0) if that entry is not a file.
-(File *, int) (Poll* p).ready_file(int i) {
+(File *, unsigned) (Poll* p).ready_file(int i) {
 	if (p.native == NULL || i < 0) {
 		return ((File *)0, 0);
 	}

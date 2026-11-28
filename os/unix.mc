@@ -48,8 +48,8 @@ static struct OsPollSlot {
 	/* Cmd* handle */
 	void* ocmd;
 	/* OsCmd* */
-	int events;
-	int revents;
+	unsigned events;
+	unsigned revents;
 	int ready;
 };
 
@@ -557,7 +557,7 @@ static void opoll_init(OsPoll* p) {
 	memset(p, 0, sizeof(*p));
 }
 
-static int opoll_add_file(OsPoll* p, void* file, int events) {
+static int opoll_add_file(OsPoll* p, void* file, unsigned events) {
 	int i = 0;
 	if (p == 0 || file == 0 || p.n >= OsPollMax) {
 		return 0;
@@ -726,21 +726,21 @@ static int opoll_wait(OsPoll* p, int* fds, int timeout_ms) {
 	}
 	for (i = 0; i < np; i++) {
 		int si = map[i];
-		int rev = 0;
+		unsigned rev = 0;
 		if (pf[i].revents == 0) {
 			continue;
 		}
 		if (pf[i].revents & POLLIN) {
-			rev |= 1;
+			rev |= 1u;
 		}
 		if (pf[i].revents & POLLOUT) {
-			rev |= 2;
+			rev |= 2u;
 		}
 		if (pf[i].revents & POLLHUP) {
-			rev |= 4;
+			rev |= 4u;
 		}
 		if (pf[i].revents & POLLERR) {
-			rev |= 8;
+			rev |= 8u;
 		}
 		p.slot[si].revents = rev;
 		p.slot[si].ready = 1;

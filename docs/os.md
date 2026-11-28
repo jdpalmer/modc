@@ -49,7 +49,7 @@ struct File {
     static void *native;   /* package-private; NULL = closed */
 };
 
-enum {
+enum : unsigned {
     OpenRead = 1,
     OpenWrite = 2,
     OpenCreate = 4,
@@ -81,7 +81,7 @@ struct Reader {
     static void *native;
 };
 
-(File, bool) file_open(const char[..] path, int flags);
+(File, bool) file_open(const char[..] path, unsigned flags);
 (File, bool) file_from_fd(int fd);                 /* POSIX; takes ownership */
 (File, bool) file_from_fd_borrow(int fd);          /* POSIX; close does not close fd */
 (File, bool) file_from_handle(void *h);            /* Win32; takes ownership */
@@ -93,13 +93,13 @@ void *file_handle(File *f);                        /* NULL if closed / non-Win32
 (int64_t, bool) (File *f).seek(int64_t off, int whence);
 void (File *f).close();
 
-(Writer, bool) writer_open(const char[..] path, int flags, size_t cap);
+(Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap);
 (Writer, bool) writer_from_file([[retains]] File *f, size_t cap);
 (int64_t, bool) (Writer *w).write(const char[..] src);
 bool (Writer *w).flush();
 void (Writer *w).close();
 
-(Reader, bool) reader_open(const char[..] path, int flags, size_t cap);
+(Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap);
 (Reader, bool) reader_from_file([[retains]] File *f, size_t cap);
 (int64_t, bool) (Reader *r).read(char[..] dst);
 void (Reader *r).close();
@@ -128,7 +128,7 @@ Result rules:
 - `read`: `(n, true)` with `n > 0` is data (short reads are success); `(0, true)` is EOF; `(0, false)` is an error.
 - `write`: `(n, true)` bytes written (short writes are allowed; callers loop); `(0, false)` is an error.
 - `seek`: `(new_offset, true)` or `(0, false)` (pipes and other non-seekable files fail).
-- Flags are an `int` bitmask (`OpenRead | OpenWrite`). `OpenCreate` implies write. `OpenAppend` seeks to end before each write. `OpenTrunc` truncates on open when writing.
+- Flags are an `unsigned` bitmask (`OpenRead | OpenWrite`). `OpenCreate` implies write. `OpenAppend` seeks to end before each write. `OpenTrunc` truncates on open when writing.
 - `file_from_fd` / `file_from_handle` take ownership of an existing descriptor (`close` closes it). `file_from_fd_borrow` / `file_from_handle_borrow` wrap without ownership (`close` frees the blob only) — used by `tty` for stdio. There is no public `file_pipe`; `Cmd.pipe` creates pipes internally.
 
 `Writer` / `Reader` buffer on top of `File`. `writer_open` / `reader_open`
@@ -219,18 +219,18 @@ void (Cmd *c).close();                  /* kill+reap if still running */
 Wait on `File` and/or `Cmd` without a `File*`/`Cmd*` union slot.
 
 ```c
-enum { PollIn = 1, PollOut = 2, PollHup = 4, PollErr = 8 };
+enum : unsigned { PollIn = 1, PollOut = 2, PollHup = 4, PollErr = 8 };
 
 struct Poll {
     static void *native;
 };
 
 void (Poll *p).init();
-bool (Poll *p).add_file([[retains]] File *f, int events);
+bool (Poll *p).add_file([[retains]] File *f, unsigned events);
 bool (Poll *p).add_cmd([[retains]] Cmd *c);
 (int, bool) (Poll *p).wait(int64_t timeout_ms); /* n_ready; 0 = timeout */
 int (Poll *p).ready_count();
-(File*, int) (Poll *p).ready_file(int i);
+(File*, unsigned) (Poll *p).ready_file(int i);
 Cmd* (Poll *p).ready_cmd(int i);
 void (Poll *p).reset();
 void (Poll *p).close();

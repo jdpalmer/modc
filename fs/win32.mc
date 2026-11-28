@@ -19,7 +19,7 @@ static enum {
 
 static struct FsWinFile {
 	HANDLE h;
-	int flags;
+	unsigned flags;
 	int owns;
 };
 
@@ -103,7 +103,7 @@ static HANDLE fs_win_handle(void* blob) {
 	return f.h;
 }
 
-static void* fs_win_open(char* path, int flags) {
+static void* fs_win_open(char* path, unsigned flags) {
 	if (path == 0 || strlen(path) == 0) {
 		return 0;
 	}

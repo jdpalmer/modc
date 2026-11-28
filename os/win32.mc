@@ -40,8 +40,8 @@ static struct OsPollSlot {
 	void* file;
 	void* cmd;
 	void* ocmd;
-	int events;
-	int revents;
+	unsigned events;
+	unsigned revents;
 	int ready;
 };
 
@@ -606,7 +606,7 @@ static void opoll_init(OsPoll* p) {
 	memset(p, 0, sizeof(*p));
 }
 
-static int opoll_add_file(OsPoll* p, void* file, int events) {
+static int opoll_add_file(OsPoll* p, void* file, unsigned events) {
 	int i = 0;
 	if (p == 0 || file == 0 || p.n >= OsPollMax) {
 		return 0;
@@ -691,13 +691,13 @@ static int opoll_wait(OsPoll* p, HANDLE* hs, int timeout_ms) {
 					if (PeekNamedPipe(h, 0, 0, 0, &avail, 0)) {
 						if (avail > 0) {
 							p.slot[i].ready = 1;
-							p.slot[i].revents |= 1;
+							p.slot[i].revents |= 1u;
 							p.ready_idx[nready++] = i;
 						}
 					} else {
 						/* closed / error → treat as Hup|Err readable */
 						p.slot[i].ready = 1;
-						p.slot[i].revents |= 4 | 8;
+						p.slot[i].revents |= 4u | 8u;
 						p.ready_idx[nready++] = i;
 					}
 				}
