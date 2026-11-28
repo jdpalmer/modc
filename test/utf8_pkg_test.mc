@@ -25,7 +25,6 @@ int test_multibyte() {
 	const char[..] e = "\xC3\xA9";
 	const char[..] poop = "\xF0\x9F\x92\xA9";
 	char buf[4] = { 0 };
-
 	{
 		auto (r, sz) = e.decode_rune(0);
 		if (r != 0xE9 || sz != 2) {
@@ -127,7 +126,8 @@ int test_encode_surrogate() {
 }
 
 int test_tolerant_trunc() {
-	const char[..] trunc = "\xE2\x82"; /* incomplete U+20AC */
+	const char[..] trunc = "\xE2\x82";
+	/* incomplete U+20AC */
 	auto (r, sz) = trunc.decode_rune(0);
 	/* Tolerant: first byte as a 1-byte “rune”, not a failure. */
 	if (sz != 1 || r != 0xE2) {
@@ -140,11 +140,47 @@ int test_tolerant_trunc() {
 			return 2;
 		}
 	}
+	/* Empty / OOB → (0, 0), not U+FFFD. */
+	{
+		const char[..] empty = "";
+		auto (r3, z3) = empty.decode_rune(0);
+		auto (r4, z4) = trunc.decode_rune(99);
+		if (r3 != 0 || z3 != 0 || r4 != 0 || z4 != 0) {
+			return 3;
+		}
+	}
+	return 0;
+}
+
+int test_helpers() {
+	if (!utf8_valid_rune(0x1F4A9) || utf8_valid_rune(0xD800) || utf8_valid_rune(0x110000)) {
+		return 1;
+	}
+	if (!utf8_rune_start('A') || !utf8_rune_start(0xC3) || utf8_rune_start(0xA9)) {
+		return 2;
+	}
+	if (utf8_rune_len((uint32_t)'A') != 1 || utf8_rune_len(0xE9) != 2 || utf8_rune_len(0x1F4A9) != 4 || utf8_rune_len(0xD800) != -1) {
+		return 3;
+	}
+	{
+		const char[..] s = "a\xC3\xA9\xF0\x9F\x92\xA9";
+		if (s.rune_count() != 3) {
+			return 4;
+		}
+	}
+	{
+		const char[..] bad = "\xC0\xAF";
+		/* overlong */
+		if (bad.rune_count() != 2) {
+			return 5;
+		}
+	}
 	return 0;
 }
 
 int test_complete_len() {
-	const char[..] euro = "\xE2\x82\xAC"; /* U+20AC */
+	const char[..] euro = "\xE2\x82\xAC";
+	/* U+20AC */
 	const char[..] trunc = "\xE2\x82";
 	const char[..] mixed = "a\xE2\x82";
 	if (euro.complete_len() != 3) {
@@ -173,6 +209,7 @@ int utf8_pkg_run() {
 	assert(test_width() == 0);
 	assert(test_encode_surrogate() == 0);
 	assert(test_tolerant_trunc() == 0);
+	assert(test_helpers() == 0);
 	assert(test_complete_len() == 0);
 	return 0;
 }
