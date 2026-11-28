@@ -29,6 +29,9 @@ defer term_close();
 Defaults (zero `TermConfig`; `prog` becomes `"term"`): Kitty optional, no
 mouse/paste, require a real TTY, no reserved rows, no handlers. Paste/resize
 handlers are borrowed for the session — they must outlive `term_open`.
+`term_set_config` / `term_open(TermConfig)` take the config by value with
+`[[retains]]`: the struct is copied, but function-pointer fields stay borrowed
+for the session (do not free or reload the handler bodies while open).
 
 Key and modifier codes (`TermKeyUp`, `TermCTL`, …) are uint32_t constants so
 they combine with `uint32_t` without a helper.
