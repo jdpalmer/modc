@@ -445,7 +445,15 @@ const ? char[..] (const ? char[..] s).rtrim() {
 
 // Trim leading and trailing ASCII whitespace.
 const ? char[..] (const ? char[..] s).trim() {
-	return s.ltrim().rtrim();
+	size_t lo = 0;
+	while (lo < len(s) && str_is_space(s[lo])) {
+		lo = lo + 1;
+	}
+	size_t hi = len(s);
+	while (hi > lo && str_is_space(s[hi - 1])) {
+		hi = hi - 1;
+	}
+	return s[lo .. hi];
 }
 
 // Strip one trailing LF or CRLF.
