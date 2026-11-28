@@ -989,12 +989,12 @@ void term_scroll_rows(int top, int bottom, int row_count) {
 	}
 }
 
-void term_write(const char *s, size_t n) {
-	term_emit(s, n);
+void term_write(const char[..] s) {
+	term_emit_cstr(s);
 }
 
-overload void term_write(const char[..] s) {
-	term_emit_cstr(s);
+overload void term_write(const char *s, size_t n) {
+	term_emit(s, n);
 }
 
 void term_beep() {
