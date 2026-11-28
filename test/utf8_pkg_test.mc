@@ -91,18 +91,54 @@ int test_strict_reject() {
 
 int test_width() {
 	const char[..] s = "ab\xC3\xA9";
-	if (rune_display_width((uint32_t)'A') != 1) {
+	if (utf8_rune_width((uint32_t)'A') != 1) {
 		return 1;
 	}
 	/* U+4E00 一 — CJK ideograph → 2 columns in the heuristic */
-	if (rune_display_width(0x4E00) != 2) {
+	if (utf8_rune_width(0x4E00) != 2) {
 		return 2;
 	}
-	if (rune_display_width((uint32_t)'\n') != 0) {
+	if (utf8_rune_width((uint32_t)'\n') != 0) {
 		return 3;
 	}
 	if (s.prefix_cols(4) != 3) {
 		return 4;
+	}
+	return 0;
+}
+
+int test_encode_surrogate() {
+	char buf[4] = { 0 };
+	/* U+D800 lone surrogate → U+FFFD (ef bf bd) */
+	if (utf8_encode_rune(0xD800, ranged(buf, 4)) != 3) {
+		return 1;
+	}
+	if (buf[0] != 0xEF || buf[1] != 0xBF || buf[2] != 0xBD) {
+		return 2;
+	}
+	/* out-of-range → same replacement */
+	if (utf8_encode_rune(0x110000, ranged(buf, 4)) != 3) {
+		return 3;
+	}
+	if (buf[0] != 0xEF || buf[1] != 0xBF || buf[2] != 0xBD) {
+		return 4;
+	}
+	return 0;
+}
+
+int test_tolerant_trunc() {
+	const char[..] trunc = "\xE2\x82"; /* incomplete U+20AC */
+	auto (r, sz) = trunc.decode_rune(0);
+	/* Tolerant: first byte as a 1-byte “rune”, not a failure. */
+	if (sz != 1 || r != 0xE2) {
+		return 1;
+	}
+	{
+		auto (r2, z2) = trunc.decode_strict(0);
+		(void)r2;
+		if (z2 != 0) {
+			return 2;
+		}
 	}
 	return 0;
 }
@@ -135,6 +171,8 @@ int utf8_pkg_run() {
 	assert(test_nav() == 0);
 	assert(test_strict_reject() == 0);
 	assert(test_width() == 0);
+	assert(test_encode_surrogate() == 0);
+	assert(test_tolerant_trunc() == 0);
 	assert(test_complete_len() == 0);
 	return 0;
 }

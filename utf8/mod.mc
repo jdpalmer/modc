@@ -224,7 +224,7 @@ size_t utf8_encode_rune(uint32_t r, char[..] out) {
 }
 
 // Terminal columns for r (ASCII / CJK width heuristic; controls → 0).
-int rune_display_width(uint32_t r) {
+int utf8_rune_width(uint32_t r) {
 	if (r == 0 || r < 32 || (r >= 0x7F && r < 0xA0)) {
 		return 0;
 	}
@@ -261,7 +261,7 @@ int (const char[..] data).prefix_cols(size_t byte_end) {
 		if (sz == 0 || i + sz > n) {
 			break;
 		}
-		w = rune_display_width(r);
+		w = utf8_rune_width(r);
 		if (w <= 0) {
 			w = 1;
 		}

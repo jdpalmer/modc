@@ -37,7 +37,7 @@ size_t s.prev_offset(size_t offset);
 ## Display width
 
 ```c
-int rune_display_width(uint32_t r);   /* 0 / 1 / 2 columns; controls → 0 */
+int utf8_rune_width(uint32_t r);   /* 0 / 1 / 2 columns; controls → 0 */
 int s.prefix_cols(size_t byte_end);
 ```
 
