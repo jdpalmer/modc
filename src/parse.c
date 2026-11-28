@@ -476,6 +476,45 @@ parse_struct(Compiler* c, int kind, int outer_storage) {
 	return t;
 }
 
+/* Apply C23 fixed underlying type to a tagged enum (size/sign/base). */
+static void
+enum_set_underlying(Type* et, Type* under) {
+	if (et == NULL)
+		return;
+	if (under == NULL) {
+		et->base = NULL;
+		et->size = 4;
+		et->align = 4;
+		et->is_unsigned = 0;
+		return;
+	}
+	et->base = under;
+	et->size = under->size > 0 ? under->size : 4;
+	et->align = under->align > 0 ? under->align : et->size;
+	et->is_unsigned = under->is_unsigned;
+}
+
+/*
+ * C23 `enum … : integer-type`. Returns NULL if no colon.
+ * Anonymous enumerators use this type directly; tagged enums store it on et->base.
+ */
+static Type*
+parse_enum_underlying(Compiler* c) {
+	Type* t;
+	Span sp;
+
+	if (!eat(c, PnColon))
+		return NULL;
+	sp = peek(c)->span;
+	t = parse_typename(c);
+	if (t == NULL || is_error(t) || !is_int(t) || t->kind == TyEnum) {
+		if (user_source(c, sp))
+			error_at(c, sp, "enum underlying type must be an integer type");
+		return c->types.type_int;
+	}
+	return t;
+}
+
 // Parse an enum tag and its enumerator list.
 // outer_storage StStatic marks package-private enumerators (and tag, if any).
 static Type*
@@ -483,25 +522,42 @@ parse_enum(Compiler* c, int outer_storage) {
 	char* tag;
 	char* enm;
 	Type* et;
+	Type* under;
+	Type* con_ty;
 	int64_t val;
 	Symbol* s;
 	Symbol* cons[64];
 	Node* n;
 	Span sp;
+	Span vsp;
 	int estorage, ncons, i;
 	char* doc;
 
 	sp = peek(c)->span;
 	tag = NULL;
+	under = NULL;
 	et = c->types.type_int;
 	estorage = outer_storage == StStatic ? StStatic : StNone;
 	ncons = 0;
 	if (peek(c)->kind == TkIdent)
 		tag = take(c)->s;
-	if (tag)
+	under = parse_enum_underlying(c);
+	if (tag) {
 		et = type_struct(c, TyEnum, tag, sp, estorage);
+		if (under) {
+			if (et->base && !type_eq(et->base, under) && user_source(c, sp))
+				error_at(c, sp,
+					 "enum underlying type conflicts with prior declaration");
+			enum_set_underlying(et, under);
+		} else if (et->base == NULL && !et->complete) {
+			/* Keep incomplete forward decl defaults until a body or : type. */
+			enum_set_underlying(et, NULL);
+		}
+	}
 	if (!eat(c, PnLbrace))
 		return et;
+	/* Anonymous: constants are the underlying integer (default int). */
+	con_ty = tag ? et : (under ? under : c->types.type_int);
 	val = 0;
 	while (!at(c, PnRbrace) && peek(c)->kind != TkEof) {
 		if (peek(c)->kind != TkIdent) {
@@ -509,13 +565,17 @@ parse_enum(Compiler* c, int outer_storage) {
 			break;
 		}
 		enm = take(c)->s;
+		vsp = peek(c)->span;
 		if (eat(c, PnEq)) {
+			vsp = peek(c)->span;
 			n = parse_cond(c);
 			n = type_expr(c, n);
 			if (!eval_const(c, n, &val))
 				error_tok(c, peek(c), "enumerator is not a constant");
 		}
-		s = symbol_define(c, enm, SkEnumCon, et, estorage, peek(c)->span);
+		if (under && !int_lit_fits_type(under, val) && user_source(c, vsp))
+			error_at(c, vsp, "enumerator value does not fit in underlying type");
+		s = symbol_define(c, enm, SkEnumCon, con_ty, estorage, peek(c)->span);
 		s->int_val = val;
 		if (ncons < (int)(sizeof(cons) / sizeof(cons[0])))
 			cons[ncons++] = s;
@@ -526,8 +586,8 @@ parse_enum(Compiler* c, int outer_storage) {
 	expect(c, PnRbrace, "'}'");
 	if (tag) {
 		et->complete = 1;
-		et->size = 4;
-		et->align = 4;
+		if (et->base == NULL)
+			enum_set_underlying(et, under);
 		et->laid_out = 1;
 		if (estorage == StStatic)
 			et->pkg_private = 1;
@@ -547,8 +607,8 @@ parse_enum(Compiler* c, int outer_storage) {
 		}
 		free(doc);
 	}
-	/* Anonymous enum: enumerators carry StStatic; do not mark type_int. */
-	return c->types.type_int;
+	/* Anonymous enum: return the constant type (int or fixed underlying). */
+	return con_ty;
 }
 
 // Consume a C-only keyword in user code and diagnose (headers may use it).
@@ -4798,19 +4858,26 @@ skip_parsed_type_decl(Compiler* c) {
 			skip_toplevel_semi(c);
 			return 1;
 		}
-	} else if (is_enum && at(c, PnLbrace)) {
-		/*
-		 * Anonymous enum { A, ... }: no tag to look up. Prescan already
-		 * defined the enumerators - skip so main parse does not
-		 * report "redefinition of A".
-		 */
-		t = peekn(c, 1);
-		if (t && t->kind == TkIdent && t->s) {
-			s = symbol_lookup(c, t->s);
-			if (s && s->kind == SkEnumCon && s->block == c->syms.block) {
-				c->lex.pos = pos0;
-				skip_toplevel_semi(c);
-				return 1;
+	} else if (is_enum) {
+		/* C23 `enum : type` before `{` (anonymous or after skipping tag). */
+		if (at(c, PnColon)) {
+			take(c);
+			(void)parse_typename(c);
+		}
+		if (at(c, PnLbrace)) {
+			/*
+			 * Anonymous enum { A, ... }: no tag to look up. Prescan already
+			 * defined the enumerators - skip so main parse does not
+			 * report "redefinition of A".
+			 */
+			t = peekn(c, 1);
+			if (t && t->kind == TkIdent && t->s) {
+				s = symbol_lookup(c, t->s);
+				if (s && s->kind == SkEnumCon && s->block == c->syms.block) {
+					c->lex.pos = pos0;
+					skip_toplevel_semi(c);
+					return 1;
+				}
 			}
 		}
 	}

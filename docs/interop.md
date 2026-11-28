@@ -29,6 +29,7 @@ Classification is purely mechanical: if a file is a root compile translation uni
 | Function Declarations     | Function prototypes rejected                         | Standard C prototypes allowed         |
 | Vendor attributes         | Rejected                                             | Ignored (`__attribute__`, `__declspec`, `__asm` / Darwin aliases, calling conventions, …) |
 | C23 attributes            | `[[fallthrough]]` / `[[maybe_unused]]` / `[[nodiscard]]` / `[[retains]]` / `[[releases]]` / `[[provides]]` / `[[region]]` / `[[deprecated]]` / `[[format(printf\|scanf, N)]]` honored; `[[unsequenced]]` / `[[reproducible]]` ignored | Parsed; same semantics when present; unknown ignored |
+| C23 `enum : type`         | Fixed underlying integer type; anon enumerators are that type (flags); tagged enums stay distinct | Same |
 | Tag / ordinary names      | Unified: no tag↔func/var clash                       | Homonyms allowed (POSIX `if_nameindex`, …); bare name prefers the function/var |
 
 ## Build System & Driver Integration

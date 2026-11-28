@@ -781,12 +781,16 @@ emit_enum_body(Compiler* c, Out* o, Type* t) {
 }
 
 static void
-emit_aggr_forward(Out* o, Type* t) {
+emit_aggr_forward(Compiler* c, Out* o, Type* t) {
 	if (!is_named_aggr(t))
 		return;
 	o_puts(o, aggr_kw(t));
 	o_putc(o, ' ');
 	o_puts(o, t->tag);
+	if (t->kind == TyEnum && t->base) {
+		o_puts(o, " : ");
+		print_type(c, o, t->base);
+	}
 	o_puts(o, ";\n");
 }
 
@@ -828,6 +832,10 @@ emit_aggr_full(Compiler* c, Out* o, Type* t, const char* pkg_dir, TypeList* done
 	o_puts(o, aggr_kw(t));
 	o_putc(o, ' ');
 	o_puts(o, t->tag);
+	if (t->kind == TyEnum && t->base) {
+		o_puts(o, " : ");
+		print_type(c, o, t->base);
+	}
 	o_puts(o, " {\n");
 	if (t->kind == TyEnum)
 		emit_enum_body(c, o, t);
@@ -970,12 +978,26 @@ emit_func(Compiler* c, Out* o, Symbol* s) {
 }
 
 static void
-emit_anon_enumcon(Out* o, Symbol* s) {
+emit_anon_enumcon(Compiler* c, Out* o, Symbol* s) {
+	Type* under;
+
 	if (s == NULL || s->name == NULL)
 		return;
-	o_puts(o, "enum {\n\t");
+	under = s->type;
+	/* Default anon enums are int; non-default underlying → C23 `enum : T`. */
+	if (under && under->kind != TyEnum &&
+	    !(under->kind == TyInt && !under->is_unsigned && under->size == 4)) {
+		o_puts(o, "enum : ");
+		print_type(c, o, under);
+		o_puts(o, " {\n\t");
+	} else {
+		o_puts(o, "enum {\n\t");
+	}
 	o_puts(o, s->name);
-	o_printf(o, " = %" PRId64 "\n};\n\n", (int64_t)s->int_val);
+	if (under && under->is_unsigned)
+		o_printf(o, " = %" PRIu64 "\n};\n\n", (uint64_t)s->int_val);
+	else
+		o_printf(o, " = %" PRId64 "\n};\n\n", (int64_t)s->int_val);
 }
 
 static int
@@ -1031,7 +1053,7 @@ iface_write_pkg(Compiler* c, const char* pkg_dir, const char* path) {
 			continue;
 		if (!(sorted[i].stub || !t->complete))
 			continue;
-		emit_aggr_forward(&out, t);
+		emit_aggr_forward(c, &out, t);
 		nfwd++;
 	}
 	if (nfwd)
@@ -1064,7 +1086,7 @@ iface_write_pkg(Compiler* c, const char* pkg_dir, const char* path) {
 			continue;
 		if (es->type && is_named_aggr(es->type) && es->type->kind == TyEnum)
 			continue; /* named enum not emitted (foreign); skip members */
-		emit_anon_enumcon(&out, es);
+		emit_anon_enumcon(c, &out, es);
 	}
 
 	/* Globals. */

@@ -1081,7 +1081,7 @@ is_null_expr(Node* n) {
 }
 
 // True if integer literal v fits in type t without truncation.
-static int
+int
 int_lit_fits_type(Type* t, int64_t v) {
 	int64_t min, max;
 	uint64_t umax;
