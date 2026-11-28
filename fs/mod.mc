@@ -7,9 +7,9 @@
 // file_from_fd_borrow / file_from_handle_borrow do not; close only frees the
 // blob (for stdio and other borrowed descriptors).
 //
-// Null / closed receivers: unlike ordinary %C methods (live handles), File and
-// related I/O methods treat a null File* or native == NULL as a documented
-// failure (or a no-op for close). Do not copy that pattern onto normal types.
+// Closed receivers: native == NULL means closed; close is a no-op then.
+// Null File* is still a caller bug (live-receiver / null trap), same as other
+// handle methods.
 //
 // read:  (0, true) is EOF; (0, false) is error; short reads are success.
 // write: (n, true) may be short; callers loop. (0, false) is error.
@@ -402,7 +402,7 @@ void* file_handle(File* f) {
 #endif
 }
 
-// Close the file; idempotent, and a no-op on a closed or null File.
+// Close the file; idempotent on an already-closed handle (native == NULL).
 void ([[releases]] File* f).close() {
 #ifdef _WIN32
 	if (f.native == NULL) {

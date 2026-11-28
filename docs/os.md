@@ -123,9 +123,10 @@ bool fs_mkdir(const char[..] path);           /* one level; no mkdir -p */
 ```
 
 An open file descriptor of 0 is stored in a heap blob, never as `native`
-itself, so a closed handle stays NULL. `close` is idempotent. A null `File *`
-is a no-op for `close` and an error for the other methods (an intentional
-exception to the usual live-receiver rule in [methods.md](methods.md)).
+itself, so a closed handle stays NULL. `close` is idempotent on an
+already-closed handle (`native == NULL`). Receivers follow the usual
+live-handle rule in [methods.md](methods.md): do not call methods on a
+null `File *` (the compiler inserts a null trap unless `--release`).
 
 Result rules:
 
