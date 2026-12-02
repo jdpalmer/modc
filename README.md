@@ -2,76 +2,61 @@
   <img src="logo.svg" alt="%C" width="128" height="128">
 </p>
 
-**%C** (pronounced "mod-C") is a **dialect of C** and an associated compiler that uses the C ecosystem (includes, libraries, linker, etc.) you already have with a tweaked syntax that doesn't completely change what you know about C. No runtime, no borrow checker, no overhead, no new language + FFI. A beautifully simple language that fits in your head (or the context window of our agentic friends). Releases use calendar versions (`modc -V` → `YY.MM.R`); see [installation.md](docs/installation.md).
+**%C** (pronounced "mod-C") is a **modern dialect of C** with the ergonomics you wish C had: zero overhead, zero FFI, and near seamless compatibility with your existing headers, libraries, and linker. Get `defer`, type inference, multiple returns, ranged iteration, and checked lifetimes without a runtime or a borrow checker. A beautifully simple language that fits in your head (or the context window of our agentic friends).
 
 ## Features
 
-* **Vanilla C** without the uncommon and crufty parts (K&R function definitions, digraphs, VLAs, optional annexes, nested ternaries, comma operators, etc.)
+* **Vanilla C** without the cruft: no K&R definitions, digraphs, VLAs, optional annexes, nested ternaries, or comma operators
 
-* **No prototypes or package headers** in pure %C code; `import` exposes package APIs, functions can appear in any order, and mutual recursion just works.
+* **No prototypes or headers** in pure %C: `import` exposes package APIs, functions can appear in any order, and mutual recursion just works
 
-* **Unified type name space** like C++: `struct Point {…}; Point p;`
+* **Unified type namespace** (no `struct`/`enum` type prefix needed): `struct Point {…}; Point p;`
 
-* **Function overloading** like clang's overloadable extension and **struct inheritance/composition** like Plan 9 C
+* **Function overloading** and **Plan 9-style struct composition** for lightweight polymorphism
 
-* **Receiver syntax** like Go — `(T *r).name(…)`
+* **Go-style receiver syntax**: `(T *r).name(…)`
 
 * **Dot accessors** automatically dereference (no more arrows!)
 
 * **`const` / `const?`** for read-only and passthrough APIs without poisoning callers
 
-* **`auto`** type specifier provides type inference and multi-return tuple decoding
+* **`auto` type inference** for local variables and multi-return tuple unpacking
 
-* **`defer`** keyword that supports block-scoped LIFO cleanup
+* **`defer`** for block-scoped LIFO cleanup
 
-* **Checked lifetimes in `.mc`**: pools, `[[provides]]` / `[[releases]]`, `T[..]` + `ptr`/`cstr`, and `[[retains]]` / escape checking — see [memory.md](docs/memory.md)
-* **`pool p { }`** bump regions and heap `T[..]` builtins (`reserve` / `push` / `append` / `release`)
+* **Checked lifetimes in `.mc`**: scoped pools, optional ownership annotations, and escape checking (see [memory.md](docs/memory.md))
 
-* A **`for`** construct providing ranged iteration — `for (auto x : expr)` by
-  value, or `for (auto *p : expr)` to bind a pointer into the range
+* **Built-in memory primitives**: `pool p { }` bump regions and heap `T[..]` helpers (`reserve`, `push`, `append`, `release`)
 
-* **Switch/case ranges** such as `case 0 .. 10` and `case 'a' .. 'z'`
+* **Ranged `for` loops**: `for (auto x : expr)` by value, or `for (auto *p : expr)` by pointer
 
-* **Switch/case fallthrough** is explicit (`[[fallthrough]];`)
-
-* **Switch/case enums** must be exhaustive
+* **Safer `switch` statements**: case ranges (`0 .. 10`), explicit `[[fallthrough]];`, and exhaustive enum checking
 
 * **Multiple return values** for more consistent data/control flow
 
-* **Common C antipatterns are rejected in user code** including pointer-primitive unions, unions that overlay structs, `void *` arithmetic, implicit narrowing, unrelated pointer conversions, unsequenced `i = i++`, assignments in conditionals, and other classic C traps
+* **Common C antipatterns rejected by default**: `void *` arithmetic, implicit narrowing, unrelated pointer casts, unsequenced `i = i++`, assignments in conditionals, pointer-primitive unions, and struct-overlay unions
 
-* **Defined behavior** for things that are often undefined in standard C (including `char`'s definition as an unsigned value, widths for numeric types, and signed overflow: trap by default, two’s-complement wrap with `--release`)
+* **Defined behavior where C leaves gaps**: unsigned `char`, fixed numeric widths, and predictable signed overflow (traps by default, wraps with `--release`)
 
-* **Ranged arrays** that provide typed pointer/length views (subrange + ranged iteration)
+* **Ranged arrays (`T[..]`)**: typed pointer/length views with slicing and ranged iteration
 
-* Strong tooling for source [packages](docs/packages.md), [documentation](docs/modc-doc.md), [source formatting](docs/modc-format.md), [tests](docs/modc-test.md), and more
+* **Batteries-included tooling** for [packages](docs/packages.md), [docs](docs/modc-doc.md), [formatting](docs/modc-format.md), [testing](docs/modc-test.md), and more
 
 ## Anti-Features
 
-* No GC, borrow checker, or hidden allocator runtime — host C heap plus `defer`, pools, and optional ownership attrs ([memory.md](docs/memory.md)); C headers / raw `T*` stay unchecked by design
+* **No GC, borrow checker, or hidden runtime**: uses the host C heap with `defer`, pools, and optional ownership annotations ([memory.md](docs/memory.md)); C headers and raw `T*` pointers stay unchecked by design
 
-* No concurrency system (threads, channels, async)
+* **No built-in concurrency system** (threads, channels, or `async`): use your platform's C libraries directly
 
-* No object system; lightweight struct composition plus `overload` plus receiver syntax instead
+* **No OOP or class hierarchy**: uses lightweight struct composition, function overloading, and receiver syntax instead
 
-* No templates or `_Generic`; some generic programming is still possible with `overload`
+* **No templates or `_Generic`**: use function overloading where lightweight polymorphism is needed
 
-* Not a drop-in replacement for C: stricter `.mc` dialect, more forgiving headers
-
-Design freezes (polymorphism ceiling, ownership attrs, ABI, extension methods):
-[stability.md](docs/stability.md).
-
-## Install
-
-```sh
-brew install jdpalmer/tap/modc
-```
-
-See [installation.md](docs/installation.md) for prerequisites, from-source builds, and Windows.
+* **Not a drop-in C replacement**: `.mc` files enforce the stricter %C dialect, while included C headers remain forgiving
 
 ## Hello, world
 
-At its core %C is just C with source files that use the `.mc` extension. 
+Save this as `hello.mc` (standard C syntax works with the `.mc` extension):
 
 ```c
 #include <stdio.h>
@@ -82,13 +67,13 @@ int main() {
 }
 ```
 
-And if you have [installed](docs/installation.md) `modc`, you can build it in one line:
+Once `modc` is [installed](docs/installation.md), build and run it in one line:
 
 ```sh
-modc build && ./hello
+modc build hello.mc -o hello && ./hello
 ```
 
-But %C also supports some fancy dialect extras:
+Here is a fuller example showing %C's ergonomics in action:
 
 ```c
 #include <stdio.h>
@@ -104,6 +89,25 @@ struct Particle {
     double mass;
 };
 
+int main() {
+    pool mem {
+        Particle[..] particles = mem.alloc(Particle, 100);
+        double system_mass = 0;
+        for (auto* p : particles) {
+            p.randomize(); // Receiver method call
+            system_mass += p.mass;
+        }
+        printf("Particle system created with total mass %f.\n", system_mass);
+    }
+    return 0;
+}
+
+void (Particle* p).randomize() {
+    p.x = rand() / (double)RAND_MAX;
+    p.y = rand() / (double)RAND_MAX;
+    p.mass = dist2(p); // Particle upcasts to Point
+}
+
 // Comments before functions are `modc doc` documentation
 overload double dist2(double x, double y) {
     return (x * x) + (y * y);
@@ -112,26 +116,21 @@ overload double dist2(double x, double y) {
 overload double dist2(Point* p) {
     return dist2(p.x, p.y); // Dot access through pointers
 }
-
-int main() {
-    pool mem {
-        Particle[..] particles = mem.alloc(Particle, 100);
-        double system_mass = 0;
-        for (auto* p: particles) {
-            p.x = rand() / (double)RAND_MAX;
-            p.y = rand() / (double)RAND_MAX;
-            p.mass = dist2(p); // Particle upcasts to Point
-            system_mass += p.mass;
-        }
-        printf("Particle system created with total mass %f.\n", system_mass);
-    }
-    return 0;
-}
 ```
+
+## Install
+
+The fastest way to get `modc` on macOS or Linux is via Homebrew:
+
+```sh
+brew install jdpalmer/tap/modc
+```
+
+For prerequisites, building from source, or Windows instructions, see [installation.md](docs/installation.md).
 
 ## Documentation
 
-Full index: [docs/README.md](docs/README.md).
+The `docs/` directory covers everything from writing your first program to memory safety, C interop, and package management. Here are the best starting points (or browse the [full index](docs/README.md)):
 
 | Doc | Topic |
 | --- | ----- |
@@ -141,3 +140,10 @@ Full index: [docs/README.md](docs/README.md).
 | [Memory](docs/memory.md) | Pools, ownership, slices, escapes, C boundary |
 | [Interop](docs/interop.md) | User `.mc` versus `#include` headers |
 | [Packages](docs/packages.md) | `import`, vendoring, and cache |
+| [Stability](docs/stability.md) | Design freezes, ABI, and language guarantees |
+
+## Author
+
+Copyright (C) 2026 James Palmer.
+
+Licensed under the [MIT License](LICENSE).
