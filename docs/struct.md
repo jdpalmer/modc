@@ -4,7 +4,7 @@
 
 ## Unified type namespace
 
-Defining a struct automatically introduces its tag into the type namespace, removing the need for `typedef`:
+A struct definition puts its tag directly into the type namespace, removing the need for `typedef`:
 
 ```c
 struct Point {
@@ -33,7 +33,7 @@ Those patterns remain legal in C headers for FFI (for example `SDL_Event`). Pref
 
 ## Field Access: Unified Dot Notation
 
-In user translation units (`.mc` files), use the dot operator (`.`) for accessing fields on both values and pointers. The arrow operator (`->`) is restricted to header files ([interop.md](interop.md)).
+In `.mc` files, use `.` for field access on both values and pointers. The arrow operator (`->`) is restricted to header files ([interop.md](interop.md)).
 
 ```c
 Point p = {0};
@@ -43,7 +43,7 @@ p.x = 10;
 ptr.x = 20;     // Replaces ptr->x
 ```
 
-Each `.` operator peels at most **one level** of pointer indirection (or array decay) before performing field lookup. It does not perform arbitrary multi-level auto-dereferencing.
+Each `.` peels at most **one level** of pointer indirection (or array decay) before field lookup; multi-level auto-dereferencing is not performed.
 
 ## Anonymous Embeds (Plan 9 Style)
 
@@ -89,7 +89,11 @@ Buf b = {0};          /* Buf embeds char[..] anonymously */
 s = b;                /* Buf → char[..] by value projection */
 ```
 
-Several key rules and constraints govern value projections and ranged operations on embedded structs. First, conversions are strictly one-way; while an outer struct can project down to an inner embedded type, reverse conversions from inner types to outer types are explicitly rejected. Additionally, developers should be mindful of performance overhead, as passing large embedded structs by value forces a full copy of the subobject at the call site. Finally, null safety is strictly enforced: attempting to pass a null outer pointer during projection or ranged operations triggers a compile-time error.
+Rules for value projections and ranged operations on embedded structs:
+
+- Conversions are one-way: outer structs project to inner embedded types, never the reverse.
+- Passing an embedded struct by value copies the subobject at the call site.
+- Passing a null outer pointer during projection or ranged operations is a compile-time error.
 
 ### Ranged embed surface
 
@@ -126,8 +130,8 @@ struct Window {
 };
 ```
 
-While `static` hides a pointer field from importing packages, the pointer slot itself remains fully preserved within the struct's memory layout. Note that this feature is strictly limited to pointers; applying `static` to non-pointer fields is rejected by the compiler. For more details on field visibility, refer to [packages.md](packages.md).
+`static` hides a pointer field from importing packages while keeping its slot in the struct's memory layout. Applying `static` to non-pointer fields is rejected by the compiler. See [packages.md](packages.md) for more on field visibility.
 
-## Method Interaction & Overloading
+## Methods and Overloading
 
-Combining anonymous embeds with methods enables mixin-style calls, allowing expressions like `entity.id()` when `Entity` embeds `Widget` and `Widget` implements `(Widget *).id`. Furthermore, pairing anonymous embeds with `overload` facilitates generic dispatch across component types. For a deeper dive into these mechanics, refer to [methods.md](methods.md).
+Anonymous embeds work with methods for mixin-style calls (`entity.id()` when `Entity` embeds `Widget` and `Widget` implements `(Widget *).id`), and with `overload` for generic dispatch across component types. See [methods.md](methods.md).

@@ -9,15 +9,12 @@ hidden runtime, or borrow checker.
 
 ## Rules of thumb
 
-The three kinds of allocation used in %C differ mainly in how long values 
-live and who frees them. Prefer the shortest lifetime that still fits:
+The three allocation kinds differ in lifetime and who frees them. Prefer the shortest lifetime that fits:
 
 - **Stack** for local, fixed-size data tied to the current scope.
 - **Pool** for short-lived scratch where per-object `free` would cost more than
   it is worth (tight loops, multi-step work).
 - **Heap** for data that must outlive the creating scope, or grow dynamically.
-
----
 
 ## Stack allocations
 
@@ -35,10 +32,7 @@ void process_buffer() {
 } // buffer and p reclaimed here
 ```
 
-Frame-rooted addresses and `T[..]` views must not outlive the frame. The rules
-and examples live under [Escapes](#escapes).
-
----
+Frame-rooted addresses and `T[..]` views must not outlive the frame (see [Escapes](#escapes)).
 
 ## Pool allocations
 
@@ -87,10 +81,7 @@ void event_loop(int nframes) {
 }
 ```
 
-Views from the pool die with the block (or with `reset` / `p.free()`). Escape
-rules and the copy-out pattern are under [Escapes](#escapes).
-
----
+Views from the pool die with the block (or with `reset` / `p.free()`). See [Escapes](#escapes) for the escape rules and copy-out pattern.
 
 ## Heap allocations
 
@@ -154,10 +145,7 @@ element on success (`push(&items, alloc(T))`, or `if (!push(&items, p)) …`).
 A failed `push` leaves ownership with the caller. Scalar element pushes are
 unchanged (bitwise copy only).
 
-How ownership moves across calls is under
-[Ownership attributes](#ownership-attributes-provides--releases--retains).
-
----
+See [Ownership attributes](#ownership-attributes-provides--releases--retains) for how ownership moves across calls.
 
 ## Compile-time contracts
 
@@ -246,7 +234,7 @@ struct Widget {
 };
 
 struct Label {
-	Widget; /* anonymous embed — Label* converts to Widget* */
+	Widget; /* anonymous embed; Label* converts to Widget* */
 	char[..] text;
 };
 
@@ -263,7 +251,7 @@ Label* label_new(Group* parent, const char[..] text) {
 	l.kind = 1;
 	l.text = text;
 	group_add(parent, l); /* OK: embed upcast; retains consumes l */
-	return l;             /* borrow — do not free; parent owns */
+	return l;             /* borrow; do not free; parent owns */
 }
 ```
 
@@ -512,8 +500,6 @@ void (File* f).close() {
 
 See [arrays.md](arrays.md) and [methods.md](methods.md).
 
----
-
 ## The foreign C boundary
 
 Compile-time contracts apply to `.mc` code. Once a call crosses into foreign C,
@@ -524,12 +510,12 @@ the checker trusts the declarations and does not look inside the callee:
   `[[provides]]` / `[[releases]]` / `[[retains]]` (and `[[deprecated]]` for
   classic unbounded sinks). Unbound builtins (`alloc`, `release`, …) keep
   name-based fallbacks.
-- **`putenv` / `_putenv`** are `[[retains]]` in the hermetic headers — an owned
+- **`putenv` / `_putenv`** are `[[retains]]` in the hermetic headers; an owned
   argument is discharged at the call (stack addresses are still rejected).
 - **Raw `T*`** after `ptr()` or casts leaves the checked world (`p[i]` /
   `*(p + i)` banned in `.mc`; `p - q` / `p < q` and one-past-end arithmetic
-  stay C UB — see [safety.md](safety.md)).
-- **Ownership tracking is local** — not a full heap alias analyzer; see
+  stay C UB; see [safety.md](safety.md)).
+- **Ownership tracking is local**, not a full heap alias analyzer; see
   [safety.md](safety.md).
 - **Calls through function pointers** do not track retain, release, or
   escapes. Ownership attributes on a function-pointer type are not applied at

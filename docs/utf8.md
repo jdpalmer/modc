@@ -1,7 +1,7 @@
 # utf8
 
 Rune-oriented helpers over `char[..]` byte views. Import alongside `str` (bytes)
-when you need Unicode-aware navigation, width, or validation:
+when you need Unicode-aware navigation, width, or validation. For the full list of generated signatures, run `modc doc utf8`:
 
 ```c
 import "utf8";
@@ -17,18 +17,16 @@ per-rune width, and scalar checks stay free functions.
 
 | API | Behavior |
 | --- | --- |
-| `s.decode_rune(offset)` → `(rune, size)` | Tolerant: well-formed runes as usual; invalid/truncated → `(first_byte, 1)` (checks continuations, overlongs, surrogates). Empty/OOB → `(0, 0)` — not U+FFFD. |
+| `s.decode_rune(offset)` → `(rune, size)` | Tolerant: well-formed runes as usual; invalid/truncated → `(first_byte, 1)` (checks continuations, overlongs, surrogates). Empty/OOB → `(0, 0)`, not U+FFFD. |
 | `s.decode_strict(offset)` → `(rune, size)` | Rejects overlongs, surrogates, truncated sequences → `(0, 0)`. |
 | `s.is_utf8()` | True iff every rune is well-formed (empty is valid). |
 | `s.complete_len()` | Longest prefix ending on a rune boundary (drops an incomplete trail). |
 | `s.rune_count()` | Rune count under tolerant decode (bad bytes count as one each). |
 
-Prefer the tolerant decode for editors and paint paths; use strict / `is_utf8`
+Prefer tolerant decode for editors and paint paths; use strict decode or `is_utf8`
 for JSON and other interchange formats. `complete_len` is for buffered writers
-(`fs.Writer.flush` holds a 1–3 byte trail).
-
-Unlike Go’s `utf8.DecodeRune`, empty input yields `(0, 0)` rather than
-`(U+FFFD, 0)`.
+(`fs.Writer.flush` holds a 1–3 byte trail). Unlike Go's `utf8.DecodeRune`,
+empty input yields `(0, 0)` rather than `(U+FFFD, 0)`.
 
 ## Encode and scalars
 

@@ -1,6 +1,6 @@
 # %C packages
 
-%C seamlessly interoperates with ordinary C libraries and headers while offering a source packaging system built around `.mc` file directories and the `import` keyword. Packages support the full %C language dialect—including `const`, auto-inline, and methods—and mix cleanly with C headers and prebuilt binary libraries.
+%C packages are `.mc` file directories (or single `.mc` files) brought into scope with `import`. They support the full %C dialect (including `const`, auto-inline, and methods) and mix with C headers and prebuilt binary libraries.
 
 Declare third-party dependencies in `modc.ini`, fetch them with `modc vendor`, and bring them into scope using `import`.
 
@@ -56,7 +56,7 @@ shares one symbol space and one cached `pkg.o`. Importers see the union of all
 non-`static` declarations across all files in a package. The compiler type-prescans
 the whole package (names, then bodies, then layouts) before function/method
 signatures, so types, methods, and by-value embeds work across files regardless of
-basename order — like a Go package. Only immediate `*.mc` files in a directory
+basename order, like a Go package. Only immediate `*.mc` files in a directory
 belong to that package; subdirectories are treated as distinct packages.
 
 ## Package-private `static`
@@ -87,9 +87,9 @@ Methods attach to a struct or union pointer type, declared as `void (Window *w).
 
 ## Package-private fields
 
-While file-scope `static` marks package-private APIs and types, placing `static` before a pointer field inside a struct or union body designates that field as package-private. Inside the defining package, the field retains its full type and can be accessed normally. Outside importers can see the memory layout slot, but cannot read or write to the field directly.
+Placing `static` before a pointer field inside a struct or union makes that field package-private. Inside the defining package, it keeps its full type and normal access. Outside importers see the memory layout slot, but cannot read or write the field directly.
 
-Use this mechanism to encapsulate backend native handles (`GtkWidget *`, `HWND`, etc.) without exposing third-party SDK types in your public API. Non-pointer `static` fields are invalid and rejected by the compiler.
+Use this to encapsulate backend native handles (`GtkWidget *`, `HWND`, etc.) without exposing third-party SDK types in your public API. Non-pointer `static` fields are rejected by the compiler.
 
 ```c
 /* ui_gtk/mod.mc: backend package; not imported by apps */
@@ -123,7 +123,7 @@ main()
 }
 ```
 
-Importers can manipulate `Window` and `Window *` directly because the memory layout accounts for the pointer slot. However, they do not gain access to `GtkWidget` types unless they explicitly `#include <gtk/gtk.h>`. Header symbols included in another package are never re-exported — except when the includer is a package `bridge.mc`, whose includes form the package C surface (package-visible, linked to host objects). See `test/pkg_encap*`.
+Importers can manipulate `Window` and `Window *` directly because the memory layout accounts for the pointer slot, without gaining access to `GtkWidget` types unless they explicitly `#include <gtk/gtk.h>`. Header symbols included in another package are never re-exported, except when the includer is a package `bridge.mc`, whose includes form the package C surface (package-visible, linked to host objects). See `test/pkg_encap*`.
 
 ## Pools and `char[..]`
 
@@ -139,7 +139,7 @@ not unless `--release`). The `str` package adds null-tolerant heap wrappers
 (`str_reserve` / `str_append` / `str_append_byte` / `str_set` / `str_free`,
 plus factory `str_dup`) and **reader methods** on `char[..]` (`s.eq`,
 `s.find`, …). Only `release` / `str_free` headers these created (or that you
-treat as malloc owners) — not literals, subslices, or pool views.
+treat as malloc owners), not literals, subslices, or pool views.
 
 ```c
 char[..] name = {0};
@@ -165,7 +165,7 @@ parses that answer “present?” use `(bool, T)` (`s.find`, `os_env`,
 `p.reset()`): `p.alloc(T)` → `T*`, `p.alloc(T, n)` → `T[..]`, plus in-place
 `p.copy` / `p.append` / `p.push` / `p.join` / `p.replace` / `p.cstr`. Bare
 `append` inside the block is still heap. Do not invent a parallel
-`{ ptr, len, cap }` type — that is already `T[..]`.
+`{ ptr, len, cap }` type; that is already `T[..]`.
 
 ```c
 pool p {
@@ -250,7 +250,7 @@ import "log";             /* found under vendor/log.mc */
 
 ### Writing `modc.ini`
 
-Applications list top-level direct dependencies only, where section names correspond directly to the string used in `import` statements.
+Applications list direct dependencies only; section names match the string used in `import`.
 
 ```ini
 # mygame/modc.ini
@@ -295,7 +295,7 @@ root = src
 `root` is a relative path without `.` or `..` components. Import resolution and
 `modc test` open `dir/root` as the package source directory; `modc vendor`
 materializes `vendor/<name>/` from that tree (after any consumer `subdir`).
-Consumers still pin with a bare `[deps.modui]` — no `subdir` unless the package
+Consumers still pin with `[deps.modui]`, with no `subdir` unless the package
 lives inside a monorepo. Method linker prefixes use `[package] name` (or the
 identity directory) so a `root = src` layout does not mangle as `src_`.
 
@@ -376,11 +376,11 @@ the host compilers with `MODC_CC` / `MODC_CXX` (defaults: `$CC`/`cc` and
 Each package builds three products beside the package directory (or
 `stem.pkg.*` next to a single-file package):
 
-- **`.pkg.mc`** — generated interface `%C` (public structs, prototypes,
+- **`.pkg.mc`**: generated interface `%C` (public structs, prototypes,
   attributes; no bodies). Importers parse this file for the API.
-- **`.pkg.o`** — compiled package object (including that package's
+- **`.pkg.o`**: compiled package object (including that package's
   `c_sources`).
-- **`.pkg.meta`** — INI bookkeeping (`[build]` digests including folded
+- **`.pkg.meta`**: INI bookkeeping (`[build]` digests including folded
   `csrc`, `[needs]` dependency iface hashes, `[link]` libs/frameworks/
   csources), same dialect as `modc.ini`.
 
@@ -403,7 +403,7 @@ straight to the linker (for example `modc build main.mc -- -lGL`).
 Most day-to-day commands already understand packages. `modc vendor` resolves
 `modc.ini` into `modc.lock` and `vendor/`. `modc check file.mc` resolves
 imports and type-checks the graph's **API surface** (types, signatures, globals;
-function bodies are skipped — same idea as FPC's interface parse), reusing
+function bodies are skipped, like FPC's interface parse), reusing
 `.pkg.mc` when valid under the same knobs as `build` (including a stamp of
 the running `modc` binary, so a rebuilt driver cannot inherit a hit from an
 older one). **`check` is not a safety gate:** body-level diagnostics
@@ -412,15 +412,14 @@ older one). **`check` is not a safety gate:** body-level diagnostics
 `test` in CI.
 `modc build` (with a file, a directory, or `.` by default) compiles the root
 plus its packages, applies `c_libs` / frameworks, and links; directory roots
-omit `*_test.mc`. The project root is inferred automatically, so the usual
-project command is simply `modc build`; `-M .` remains accepted but is
-redundant. `modc install` builds for the host and publishes the binary into
+omit `*_test.mc`. The project root is inferred automatically, so `modc build`
+works without `-M .` (`-M .` remains accepted). `modc install` builds for the host and publishes the binary into
 `$MODC_BIN` (or `~/bin` / `%LOCALAPPDATA%\modc\bin`) for developer PATH use;
 it is not a package registry or end-user installer. `modc clean` removes
 `.pkg.*` artifacts (and leftover `.modc-cache`).
 `modc test`
-discovers `*_test.mc` files and builds them with the usual project-root /
-`import` rules—see [modc-test.md](modc-test.md).
+discovers `*_test.mc` files and builds them with the usual project-root and
+`import` rules; see [modc-test.md](modc-test.md).
 `modc doc` extracts package API docs from comments above non-`static`
 declarations ([modc-doc.md](modc-doc.md)), and `modc format` rewrites `.mc` files in
 place ([modc-format.md](modc-format.md)). `modc emit` still emits QBE for one translation

@@ -1,37 +1,35 @@
 # Testing
 
-`modc test` is the portable test runner for %C. It discovers `*_test.mc`
+`modc test` is the portable test runner for `%C`. It discovers `*_test.mc`
 files, builds each as an independent executable (same pipeline as `modc run` /
-`modc build`), and reports `ok` or `FAIL`. All package mechanics—`import`,
-`#pragma modc c_libs`, `-M` search paths, `--target`—apply as in a normal build.
+`modc build`), and reports `ok` or `FAIL`. Normal build mechanics (`import`,
+`#pragma modc c_libs`, `-M` search paths, `--target`) all apply.
 
 Compiler-tree CI uses three layers:
 
-1. **Portable package tests** — `./modc test test` (immediate `test/*_test.mc`;
+1. **Portable package tests**: `./modc test test` (immediate `test/*_test.mc`;
    works with `--target=windows` via Wine/CrossOver when tools are installed).
    Argv-sensitive cases live under `test/special/`.
-2. **Selftest (corpus)** — `./modc selftest` runs three in-process lanes (no
+2. **Selftest (corpus)**: `./modc selftest` runs three in-process lanes (no
    shell or Make):
-   - **`*_fail.mc`** — must fail check; `// fail: F:...` and optional
+   - **`*_fail.mc`**: must fail check; `// fail: F:...` and optional
      `// fail: flags: ...`
-   - **`*_ok.mc`** — must typecheck; optional `// ok: flags: ...`
-   - **`*_run.mc`** — emit/link/run leftovers (C drivers, `.qbe.expect`,
+   - **`*_ok.mc`**: must typecheck; optional `// ok: flags: ...`
+   - **`*_run.mc`**: emit/link/run leftovers (C drivers, `.qbe.expect`,
      `.emitflags`, ABI `*_host.c`)
-3. **Special** — `make check-special` → thin host checks (vendor, cache,
+3. **Special**: `make check-special` runs thin host checks (vendor, cache,
    format, doc, includes).
 
-`make check` is `./modc test test`, argv-sensitive specials, testdriver, then
+`make check` runs `./modc test test`, argv-sensitive specials, testdriver, and
 `./modc selftest`.
 
 ## Writing tests
 
 ### `*_test.mc` (package / runnable)
 
-Test files must be named using the `*_test.mc` convention (for example,
-`add_test.mc`) and placed directly alongside the package code they exercise.
-Directory build commands (`modc build dir`) and package imports automatically
-exclude `*_test.mc` files to prevent test entry points from being linked into
-production applications.
+Name test files `*_test.mc` (for example, `add_test.mc`) alongside the package
+code they test. Directory builds (`modc build dir`) and package imports exclude
+`*_test.mc` files so test entry points are never linked into production builds.
 
 ```c
 import "mypkg";
@@ -45,9 +43,8 @@ int main() {
 }
 ```
 
-Every test file is compiled as an independent program. A process exit code of
-`0` indicates success, whereas non-zero exit codes (such as those triggered by
-`assert` aborts) signal failure.
+Each test file compiles as an independent program: exit `0` passes, while
+non-zero (such as an `assert` abort) fails.
 
 ### `*_fail.mc` (expect-fail)
 
@@ -86,10 +83,9 @@ plain `%C` `main`.
 Hosted environments provide two assertion macros via
 [assert.h](../src/host/include/assert.h). `assert(expr)` aborts and prints
 `file:line: assert failed: <expr>` when `expr` is false. `assert_eq(a, b)`
-aborts unless `a == b`, with the failure text showing `a == b`. Defining
-`NDEBUG` disables both macros, turning them into no-ops. Tests should rely on
-standard process exit codes and C-style stream output rather than a custom test
-framework.
+aborts unless `a == b`, printing `a == b` on failure. Defining `NDEBUG` disables
+both macros. Tests use standard process exit codes and normal stdout/stderr
+rather than a custom test framework.
 
 ## Command usage
 
@@ -98,12 +94,11 @@ modc test [options] [dir|file_test.mc] [-- program-args...]
 modc selftest [options]
 ```
 
-With no path, `modc test` scans the current directory (`.`) for immediate
-`*_test.mc` files (non-recursive). A directory argument scans that directory the
-same way. A path ending in `*_test.mc` runs that single file. Matched files are
-sorted alphabetically before execution. Discovering zero tests in a valid
-directory prints a “no tests” message and exits `0`. A missing or invalid path
-is an error.
+With no path, `modc test` scans `.` for immediate `*_test.mc` files
+(non-recursive). A directory argument scans that directory the same way; a path
+ending in `*_test.mc` runs that single file. Matched files are sorted
+alphabetically before running. Finding zero tests in a valid directory prints a
+"no tests" message and exits `0`. A missing or invalid path is an error.
 
 ```sh
 ./modc test -M test test/testdriver
@@ -112,20 +107,17 @@ is an error.
 make check                                      # test + selftest
 ```
 
-Supported build flags include `-D`, `-I`, `-M`, `-F`, `--no-system-includes`,
-`--target`, `-v`, and `-h`. Arguments placed after `--` are passed directly to
-each test binary at runtime (similar to `modc run`) rather than to the compiler
-or linker.
+Supported build flags: `-D`, `-I`, `-M`, `-F`, `--no-system-includes`,
+`--target`, `-v`, `-h`. Arguments after `--` are passed to each test binary at
+runtime (like `modc run`) rather than to the compiler or linker.
 
 ### Output and exit status
 
-Results are reported to standard output one line per file, with fields separated
-by tabs:
+Results print to stdout, one tab-separated line per file:
 
 ```text
 ok	test/testdriver/add_test.mc
 FAIL	pkg/broken_test.mc	(exit 1)
 ```
 
-The driver exits `0` if all tests pass or if no test files were discovered. If
-any test fails, the driver exits `1`.
+Exits `0` if all tests pass (or none are found), and `1` if any test fails.

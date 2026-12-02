@@ -19,8 +19,8 @@ const char *p = "hi";
 const char[..] v = "ab";
 ```
 
-- `const T *` — cannot store through the pointer; the pointer variable may be reassigned.
-- `const char[..]` — **element/string const** (like `const char[]`), not a frozen header. Rebind (`v = other`) is allowed; `v[i] =` is not.
+- `const T *`: cannot store through the pointer; the pointer variable may be reassigned.
+- `const char[..]`: **element/string const** (like `const char[]`), not a frozen header. Rebind (`v = other`) is allowed; `v[i] =` is not.
 - Discarding const requires an explicit cast: `char *q = (char *)p`.
 
 Mutable → const is implicit. Const → mutable is not.
@@ -28,14 +28,14 @@ Mutable → const is implicit. Const → mutable is not.
 ## Literals (limited C++)
 
 ```c
-char *p = "hello";           /* error — needs const or a cast */
-char[..] s = "hello";        /* error — needs const or a cast */
+char *p = "hello";           /* error: needs const or a cast */
+char[..] s = "hello";        /* error: needs const or a cast */
 const char *q = "hello";     /* OK */
 const char[..] v = "hello";  /* OK (locals and file-scope) */
-const char[..] w = cond ? "a" : "b"; /* OK — ranges like a lone literal */
-const char[..] x = cond ? w : "c";   /* OK — literal arm ranges to match */
-const char[..] kws[] = {"a", "b"}; /* OK — array of views */
-char buf[] = "hello";        /* OK — copies into a mutable array */
+const char[..] w = cond ? "a" : "b"; /* OK: ranges like a lone literal */
+const char[..] x = cond ? w : "c";   /* OK: literal arm ranges to match */
+const char[..] kws[] = {"a", "b"}; /* OK: array of views */
+char buf[] = "hello";        /* OK: copies into a mutable array */
 q[0] = 'x';                  /* error: not a modifiable lvalue */
 ```
 
@@ -75,7 +75,7 @@ char *strchr(const char *s, int c);
 ```
 
 One function, one symbol. The parameter is `const` so you can pass a
-read-only string, but the return type is always `char *` — a silent
+read-only string, but the return type is always `char *`, a silent
 **const discard**. The pitfall: a `const char *` argument yields a mutable
 `char *` into the same memory, so the type system will not stop a write
 through the result (undefined if the object really was const / a literal).

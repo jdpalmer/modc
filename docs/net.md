@@ -1,8 +1,8 @@
 # net
 
-Listen / accept / dial shaped like Go’s `net` package. Connection streams are
+Listen, accept, and dial modeled on Go's `net` package. Connection streams are
 owned [`fs.File`](os.md) handles (`read` / `write` / `close`, and `Poll.add_file`
-on POSIX and on Win32 for TCP sockets / named pipes).
+on POSIX and on Win32 for TCP sockets / named pipes). For the full list of generated signatures, run `modc doc net`.
 
 ```c
 import "net";
@@ -32,7 +32,7 @@ milliseconds. Timeout returns `(zero, false)`.
 `"pipe"` (Win32 named pipe).
 
 **TCP addresses:** Go-style `"127.0.0.1:0"`, `":8080"`, `"[::1]:0"`, or
-`"localhost:port"`. Port `0` is ephemeral — call `.addr()` after listen for the
+`"localhost:port"`. Port `0` is ephemeral; call `.addr()` after listen for the
 bound `host:port` string (minted into the pool). Empty host on listen binds any;
 empty host on dial means loopback. Dial resolves hostnames via `getaddrinfo`
 (`"tcp"` = dual-stack try; `"tcp4"` / `"tcp6"` restrict family). Listen still

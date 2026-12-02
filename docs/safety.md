@@ -3,9 +3,9 @@
 %C is still C at the ABI: no GC, no borrow checker, no hidden runtime that
 rewrites your program. Safety is two layers on top of that model:
 
-1. **Compile-time contracts** in `.mc` — escapes, ownership attributes,
+1. **Compile-time contracts** in `.mc`: escapes, ownership attributes,
    initialization, and rejecting unchecked indexing of raw pointers.
-2. **Runtime traps** (on by default) — bounds, null method receivers, size
+2. **Runtime traps** (on by default): bounds, null method receivers, size
    wrap, integer division faults, signed overflow, and signed `<<`. They abort
    through the [`crash`](os.md#crash) package. Pass `--release` to omit them
    for production.
@@ -57,46 +57,46 @@ width in both modes.
 
 **Defined shifts (not traps):** signed `>>` / `>>=` are **arithmetic** (sign-
 preserving; QBE `sar`). Unsigned `>>` / `>>=` are logical. That is a language
-rule, not target luck — unlike C’s implementation-defined signed right shift.
+rule, not target luck, unlike C’s implementation-defined signed right shift.
 
 ## Limitations
 
 %C does not make C memory-safe end-to-end. In particular:
 
-- **Foreign C / `#include`** — bodies are not analyzed; hermetic prototypes
+- **Foreign C / `#include`:** bodies are not analyzed; hermetic prototypes
   carry ownership attrs where known. Crossing into unchecked C leaves the
   contract world. See [memory.md](memory.md#the-foreign-c-boundary) and
   [interop.md](interop.md).
-- **Raw `T*`** — after `ptr()`, casts, or open `T[]` from headers, indexing and
+- **Raw `T*`:** after `ptr()`, casts, or open `T[]` from headers, indexing and
   `*(p + i)` are rejected in `.mc`, but `p - q`, relational compares (`p < q`),
   and one-past-the-end arithmetic remain ordinary C undefined behavior when
   the pointers are unrelated or out of range. Headers still allow `p[i]`.
-- **Ownership is not full alias analysis** — escapes/`[[releases]]`/`defer`
+- **Ownership is not full alias analysis:** escapes/`[[releases]]`/`defer`
   track locals, params, and some straight-line aliases; they do not prove
   arbitrary heap aliasing (`T *q = p; free(p); *q`) or every pointer stashed
   in a struct field. See [memory.md](memory.md) and [quickstart.md](quickstart.md).
-- **Function pointers** — calls through function pointers do not track
+- **Function pointers:** calls through function pointers do not track
   `[[provides]]` / `[[releases]]` / `[[retains]]` / escapes. Ownership attrs on
   the pointee type are informational only at an indirect call; prefer a direct
   call when the checker must see the contract.
-- **Float → integer casts** — `(int)x` / `(uint64_t)x` when `x` is NaN, ±Inf,
+- **Float → integer casts:** `(int)x` / `(uint64_t)x` when `x` is NaN, ±Inf,
   or outside the destination range is **not trapped**. Behavior is
   target/QBE-defined (architectures disagree); do not assume a portable
   sentinel or saturation. Floating `/` stays IEEE and untrapped.
-- **No C TBAA** — `%C` does not perform C-style type-based alias analysis.
+- **No C TBAA:** `%C` does not perform C-style type-based alias analysis.
   Pointer-cast type punning and reading an inactive member of an *allowed*
   user union are raw memory reinterpretation at the QBE level (still subject
   to alignment and lifetime). User `.mc` still bans pointer/non-pointer and
   aggregate overlay unions ([struct.md](struct.md)); headers may use FFI
   overlays.
-- **`--release`** — traps are gone; signed overflow wraps; some size/`copy`
+- **`--release`:** traps are gone; signed overflow wraps; some size/`copy`
   paths soft-fail instead of aborting. Production builds are closer to ordinary
   C performance and closer to ordinary C footguns.
-- **No concurrency model** — no language threads/channels/async; use host C.
+- **No concurrency model:** no language threads/channels/async; use host C.
   See [stability.md](stability.md).
-- **Traps are not a sandbox** — they abort the process; they do not isolate
+- **Traps are not a sandbox:** they abort the process; they do not isolate
   untrusted code or recover from faults (`crash` has no `recover`).
-- **Const is not runtime** — casting away `const` and writing a literal remains
+- **Const is not runtime:** casting away `const` and writing a literal remains
   undefined at run time ([const.md](const.md)).
 
 ## See also

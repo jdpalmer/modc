@@ -136,6 +136,7 @@ The `docs/` directory covers everything from writing your first program to memor
 | --- | ----- |
 | [Installation](docs/installation.md) | Build and install `modc` |
 | [Quickstart](docs/quickstart.md) | Write and build a first program |
+| [CLI](docs/cli.md) | Commands, flags, and environment variables |
 | [Safety](docs/safety.md) | Contracts, runtime traps, `--release`, limitations |
 | [Memory](docs/memory.md) | Pools, ownership, slices, escapes, C boundary |
 | [Interop](docs/interop.md) | User `.mc` versus `#include` headers |

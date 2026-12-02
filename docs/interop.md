@@ -1,6 +1,6 @@
 # Using %C with C
 
-%C uses the native C ABI: real headers, the host linker, and no FFI wrappers or code generators. The compiler reads every declaration in one of two contexts: `.mc` sources and headers brought in via `#include`. Both pass through the same frontend parser, but dialect rules adapt based on the context.
+%C uses the native C ABI: real headers, the host linker, and no FFI wrappers or code generators. The compiler reads every declaration in one of two contexts: `.mc` sources and `#include` headers. Both use the same frontend parser, with dialect rules determined by context.
 
 For a quick overview of dialect rules, see [quickstart.md](quickstart.md).
 
@@ -13,7 +13,7 @@ Every declaration processed by `modc` belongs to exactly one context:
 | **Source** | .mc files passed directly to modc or pulled in via import "...".                |
 | **Header** | Code included via #include "..." or #include <...>, along with expanded macros. |
 
-Classification is purely mechanical: if a file is a root compile translation unit (`.mc`), it is treated as user code. All other files are treated as headers.
+Classification is mechanical: `.mc` translation units are user source; all other files are headers.
 
 ## Dialect Rules vs C Headers
 
@@ -25,7 +25,7 @@ Classification is purely mechanical: if a file is a root compile translation uni
 | Declarations              | One declaration per statement                        | Multi-declarators allowed (int a, b;) |
 | Conditional Assignment    | Requires explicit parenthesization ((x = ...))       | Standard C rules                      |
 | Control Flow              | Mandatory braces for if, for, while                  | Optional braces                       |
-| Switch Statements         | requires `break` or `[[fallthrough]];`               | Implicit fallthrough allowed          |
+| Switch Statements         | Requires `break` or `[[fallthrough]];`               | Implicit fallthrough allowed          |
 | Function Declarations     | Function prototypes rejected                         | Standard C prototypes allowed         |
 | Vendor attributes         | Rejected                                             | Ignored (`__attribute__`, `__declspec`, `__asm` / Darwin aliases, calling conventions, …) |
 | C23 attributes            | `[[fallthrough]]` / `[[maybe_unused]]` / `[[nodiscard]]` / `[[retains]]` / `[[releases]]` / `[[provides]]` / `[[region]]` / `[[deprecated]]` / `[[format(printf\|scanf, N)]]` honored; `[[unsequenced]]` / `[[reproducible]]` ignored | Parsed; same semantics when present; unknown ignored |
@@ -42,7 +42,7 @@ Dependencies are typically declared directly inside user source files:
 #pragma modc c_sources(shim.c)   // fold foreign C/ObjC/C++ into .pkg.o
 ```
 
-To integrate external code, use `import` for pure %C packages while reserving `#include` paired with link pragmas for native C libraries and platform SDKs. Standard free functions without the `overload` modifier retain their original source symbol names to ensure seamless direct invocation from C, whereas object methods undergo name mangling using the `pkg_type_method__params` pattern.
+Use `import` for pure %C packages, and `#include` with link pragmas for native C libraries and platform SDKs. Free functions without `overload` keep their source symbol names for direct C calls; object methods mangle as `pkg_type_method__params`.
 
 ## Hosted include stubs
 
@@ -59,14 +59,14 @@ also `mkdtemp` / `mkstemp`, `access` / `dup`, `realpath` / `readlink` /
 Win32 surface (`windows.h` with the `*A` APIs those packages call, including
 `GetFullPathNameA` / `GetComputerNameA`). Prefer growing a stub
 when a package needs a new call; use `#pragma modc c_sources(...)` for large
-native code. Parsing full installed Windows/GTK SDK trees is **not** a goal—
+native code. Parsing full installed Windows/GTK SDK trees is **not** a goal:
 stubs plus ordinary C headers are the supported surface. In particular, do not
 `#include` the system `<math.h>` on Apple (it uses `_Float16`); use the curated
 stub and `#pragma modc c_libs(m)` when linking. Classification helpers
 `isnan` / `isinf` / `isfinite` are expression macros in the stub.
 
-On Windows (`--target=windows` / `_WIN32`), some CRT “globals” are not
-dllimport data — QBE `amd64_win` would emit `__imp_*` loads that MinGW/UCRT
+On Windows (`--target=windows` / `_WIN32`), some CRT "globals" are not
+dllimport data; QBE `amd64_win` would emit `__imp_*` loads that MinGW/UCRT
 do not provide. Stubs mirror MinGW/MSVC accessors instead:
 
 - `stdin` / `stdout` / `stderr` → `__acrt_iob_func(0|1|2)` (`stdio.h`)
@@ -89,7 +89,7 @@ includes; classic #ifndef include-guard heuristics are not used as a skip cache.
 Package logic lives in `.mc` sources. System API declarations belong in hosted
 stubs (`unistd.h`, `windows.h`, …), not in the package.
 
-During compilation, the driver automatically injects target platform macros such as `__APPLE__`, `_WIN32`, and relevant architecture flags, though it intentionally omits `__GNUC__` to suppress heavy attribute macros. When targeting Windows, keep in mind that the object file format (COFF/PE) and the calling convention (Microsoft x64 via QBE `amd64_win`) operate as distinct layers; linkers cannot automatically rewrite SysV call sequences into Win64 ABI calls.
+The driver defines target platform macros (`__APPLE__`, `_WIN32`, and architecture flags) but omits `__GNUC__` to suppress heavy attribute macros. On Windows, object format (COFF/PE) and calling convention (Microsoft x64 via QBE `amd64_win`) are separate layers; linkers cannot rewrite SysV calls into Win64 ABI calls.
 
 ## Const Across the Boundary
 
@@ -109,7 +109,7 @@ around a literal is fine). The literal is checked for arity and argument types.
 A non-literal format is a compile-time error.
 
 In `.mc`, classic unbounded sinks are `[[deprecated]]` on hermetic prototypes
-(`gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`) — calling them is a
+(`gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`); calling them is a
 compile-time error. Use `fgets`, `strncpy` / `memcpy`, `snprintf` /
 `vsnprintf`, or length-aware `char[..]` helpers instead.
 
@@ -130,7 +130,7 @@ Simple lowers: `printf("…\n")` → `puts`, `printf("%c", x)` → `putchar`.
 Hosted `strlen` / `strcmp` / `strncmp` / `puts` are likewise length-aware when
 every string argument is `char[..]` (or a string literal). `T[..]` never decays
 to a pointer: use `ptr(s)` for a counted base (`memcpy`, `read`, …). Foreign
-APIs that need a NUL C string take `cstr(s)` or `pool.cstr(s)` — `char[..]`
+APIs that need a NUL C string take `cstr(s)` or `pool.cstr(s)`; `char[..]`
 does not implicitly convert to `char *`.
 
 ### Caveats
@@ -145,4 +145,4 @@ does not implicitly convert to `char *`.
    picky about a null base even with precision 0.
 5. **Not scanf.** `scanf` `%s` still wants a mutable `char *`, not `char[..]`.
 6. **Unwrapped C sinks.** Prefer `pool.cstr` / `cstr` at `fopen` / SQLite /
-   similar — do not cast around the `char[..]` → `char *` ban.
+   similar; do not cast around the `char[..]` → `char *` ban.

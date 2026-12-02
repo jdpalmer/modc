@@ -1,16 +1,16 @@
 # Arrays in %C
 
-%C provides three distinct bracket forms for arrays. While all three share a unified mental model, they serve different operational roles at compile time and across C language boundaries.
+%C has three bracket forms for arrays, each with a distinct role at compile time and across C boundaries:
 
-| Array Kind       | Syntax  | Internal Representation & Semantics                                                                  |
+| Array Kind       | Syntax  | Representation & Semantics                                                                           |
 | ---------------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| **Fixed array**  | `T[N]`  | Fixed compile-time size N. Allocates stack storage or establishes an exact-size parameter contract.  |
-| **Open array**   | `T[]`   | C-compatible parameter syntax. Decays directly to T * with no length metadata preserved in the type. |
-| **Ranged array** | `T[..]` | Opaque `{ T *ptr; size_t len; size_t cap }` header (interned per element type T). Like `T *`: address plus bounds; ownership is convention. |
+| **Fixed array**  | `T[N]`  | Fixed compile-time size `N`. Allocates stack storage or establishes an exact-size parameter contract. |
+| **Open array**   | `T[]`   | C-compatible parameter syntax. Decays directly to `T *` with no length metadata preserved in the type. |
+| **Ranged array** | `T[..]` | Opaque `{ T *ptr; size_t len; size_t cap }` header (interned per element type `T`). Like `T *`: address plus bounds; ownership is convention. |
 
 ## Fixed Arrays `T[N]`
 
-Use a fixed array when storage allocation is owned locally and the element count is known at compile time:
+Use a fixed array when storage is local and the element count is known at compile time:
 
 ```c
 int a[4] = {0};
@@ -45,8 +45,8 @@ const char[..] view =
 ;
 ```
 
-Bytes land in the same QBE string/data pool as string literals—no host
-assembler `.incbin` required for icon-sized blobs.
+Bytes land in the same QBE string/data pool as string literals, so no host
+assembler `.incbin` is required for icon-sized blobs.
 
 **Intentionally omitted (C23 `#embed` extras):** `prefix`, `suffix`,
 `if_empty`, and `__has_embed`. Those exist for header metaprogramming and
@@ -58,13 +58,13 @@ Fixed arrays implicitly convert to `T[..]` where a ranged type is expected. In u
 
 ## Open Arrays `T[]`
 
-Open arrays represent C-compatible parameters that intentionally omit size metadata from the type signature:
+Open arrays are C-compatible parameters with no size metadata in the type:
 
 ```c
 void legacy(int a[]);   /* same as int * at the ABI */
 ```
 
-Open arrays should be reserved for external C headers and foreign function boundaries where length is not enforced by the parameter contract. In user source code, evaluating `sizeof` on an open array parameter is a compile-time error because the parameter behaves as a raw pointer, and indexing an open `T[]` parameter is rejected for the same reason — wrap with `ranged(p, n)` or take `T[N]` / `T[..]`.
+Reserve open arrays for external C headers and foreign function boundaries where length is not part of the parameter contract. In user source code, evaluating `sizeof` on an open array parameter is a compile-time error because the parameter behaves as a raw pointer, and indexing an open `T[]` parameter is rejected for the same reason; wrap with `ranged(p, n)` or take `T[N]` / `T[..]`.
 
 ## Ranged Arrays `T[..]`
 
@@ -73,7 +73,7 @@ A ranged array is an opaque `{ T *ptr; size_t len; size_t cap }` header
 `len(s)`, `cap(s)`, `ptr(s)` for the counted base pointer, and `ranged(s, …)`
 to rebind length/capacity on the same base. Rebind the header by assignment
 (`s = …`); element writes through `s[i]` are fine. The language does not
-allocate or `free` through the header — same as `T *`.
+allocate or `free` through the header, same as `T *`.
 
 **Ownership is convention, like `char *`.** The type is not “view-only” and
 not an owning container. A `char[..]` (or `T[..]`) field or local may be:
@@ -122,28 +122,28 @@ Inventory and limitations: [safety.md](safety.md). By default, `modc build` /
 `run` / `test` / `emit` insert traps via the `crash` package (message,
 cleanups, abort). Pass `--release` to omit them (production):
 
-- `a[i]` / `s[i]` — require `i < N` or `i < len(s)` (`__modc_bounds_fail`;
+- **`a[i]` / `s[i]`:** require `i < N` or `i < len(s)` (`__modc_bounds_fail`;
   when `index == len`, the message notes a likely off-by-one)
-- `void f(int a[N])` — `a[i]` uses the parameter’s fixed `N`
-- `a[lo..hi]` / `s[lo..hi]` — require `lo <= hi` and `hi <=` parent length
+- **`void f(int a[N])`:** `a[i]` uses the parameter’s fixed `N`
+- **`a[lo..hi]` / `s[lo..hi]`:** require `lo <= hi` and `hi <=` parent length
   (end exclusive; `a[2..]` checks `2 <= len`)
-- method entry — pointer receiver must be non-null (`__modc_null_fail`)
-- `alloc(T, n)` / `reserve` / `push` / `append` (and pool twins) — trap when
+- **method entry:** pointer receiver must be non-null (`__modc_null_fail`)
+- **`alloc(T, n)` / `reserve` / `push` / `append` (and pool twins):** trap when
   `count * sizeof(T)` would wrap (`__modc_size_fail`)
-- integer `/` and `%` (and `/=` / `%=`) — trap on a zero divisor or signed
+- **integer `/` and `%` (and `/=` / `%=`):** trap on a zero divisor or signed
   `MIN / -1` (`__modc_div_fail`); constant cases are a compile-time error.
   Floating-point division is unchecked (IEEE)
-- signed `+` `-` `*` and unary `-` (including `++`/`--` and compound assigns) —
+- **signed `+` `-` `*` and unary `-` (including `++`/`--` and compound assigns):**
   trap on overflow (`__modc_overflow_fail`); constant overflow is a
   compile-time error. With `--release`, signed overflow wraps (two’s
   complement). Unsigned arithmetic already wraps and is not trapped
-- `copy(dst, src)` — require `len(src) <= len(dst)` (`__modc_bounds_fail`);
+- **`copy(dst, src)`:** require `len(src) <= len(dst)` (`__modc_bounds_fail`);
   soft-fails (false, no write) under `--release`
-- signed `<<` — trap when the left operand is negative or the shifted result
+- **signed `<<`:** trap when the left operand is negative or the shifted result
   is not representable (`__modc_shift_fail`); constant cases are compile-time
   errors. Shift counts are still masked to the type width; `--release` omits
   the traps
-- signed `>>` / `>>=` — **arithmetic** (sign-preserving), not trapped; unsigned
+- **signed `>>` / `>>=`:** **arithmetic** (sign-preserving), not trapped; unsigned
   `>>` is logical. Float→int casts and related gaps: [safety.md](safety.md)
 
 In `.mc` sources, indexing a raw `T*` (or open `T[]`) is a compile-time error;
@@ -152,9 +152,9 @@ on a raw pointer is likewise rejected (`*p` alone remains allowed). Headers
 and C still allow unchecked pointer subscripting.
 
 Closed windows (string literals, `T[N]` → `T[..]`, and `s[lo..hi]`) set
-`len == cap`. Writable scratch over a block is `ranged(p, 0, n)` — length
-zero, capacity `n`. To grow length into spare capacity, assign a new header
-(`s = ranged(s, new_len, cap(s))`), do not write fields.
+`len == cap`. Writable scratch over a block is `ranged(p, 0, n)` (length
+zero, capacity `n`). To grow length into spare capacity, assign a new header
+(`s = ranged(s, new_len, cap(s))`); do not write fields.
 
 ### Constructing Ranged Arrays
 
@@ -172,7 +172,7 @@ line = "James";         /* requires const char[..]; NUL excluded from len and ca
 ```
 
 **Literal slices.** At a `T[..]` sink you can pass a fixed-array compound
-literal — no named temporary required:
+literal without a named temporary:
 
 ```c
 int sum(int[..] s);
@@ -184,20 +184,20 @@ sum((int[..]){1, 2, 3});  /* same: (T[..]){…} lowers to (T[N]){…} */
 `(T[..]){ e0, e1, … }` is sugar for a stack temp of type `T[N]` (N from the
 brace list) that then converts like any other `T[N]` → `T[..]`. Empty
 `(T[..]){ }` is an error. Field designators (`.ptr = …`) are not element
-lists — they keep the ranged header type. There is still no heap allocation
+lists; they keep the ranged header type. There is still no heap allocation
 and no VLA; the backing storage is the compound-literal temporary.
 
 Assigning a string literal to `const char[..]` sets length and capacity to the byte
-length of the text **excluding** the trailing NUL terminator. However, the
-backing read-only memory retains the NUL byte, preserving compatibility with
-standard C APIs. This works at file scope as well as in locals
+length of the text **excluding** the trailing NUL terminator. The
+backing read-only memory still keeps the NUL byte for C API compatibility.
+This works at file scope as well as in locals
 (`const char[..] kws[] = {"one", "two"};`). Mutable `char[..]` cannot bind a
 literal without a cast; use `char buf[] = "..."` to copy into a mutable array.
 See [const.md](const.md).
 
 ### Implicit conversions
 
-Implicit conversions apply predictably based on whether the target expects a ranged type or a raw C pointer.
+Implicit conversions depend on whether the target expects a ranged type or a raw C pointer.
 
 At ranged-typed parameters and assignments:
 
@@ -206,8 +206,8 @@ At ranged-typed parameters and assignments:
 
 At pointer-typed parameters and assignments (C boundary):
 
-- **`T[..]` does not decay to `T *` or `void *`** — use `ptr(s)` for a counted base pointer
-- **`char[..]` does not decay to `char *`** — use `cstr(s)` / `pool.cstr(s)` for NUL C strings (`cstr` on a dynamic slice heap-allocates and is `[[provides]]` — `free` it; literals / `char[N]` do not allocate; `pool.cstr` is region-minted)
+- **`T[..]` does not decay to `T *` or `void *`:** use `ptr(s)` for a counted base pointer
+- **`char[..]` does not decay to `char *`:** use `cstr(s)` / `pool.cstr(s)` for NUL C strings (`cstr` on a dynamic slice heap-allocates and is `[[provides]]`; `free` it; literals / `char[N]` do not allocate; `pool.cstr` is region-minted)
 - Explicit `(void*)s` / `(T*)s` still extract `.ptr` (except `char[..]` → `char *`, which stays banned)
 
 There is no implicit conversion from `T *` to `T[..]`. You must supply a length with
@@ -333,17 +333,15 @@ For string literals, prefer `const char[..]` rather than wrapping with `str_from
 
 ## Quick Reference
 
-| **Operational Need**                         | **Recommended Type / Construct**                      |
-| -------------------------------------------- | ----------------------------------------------------- |
-| **Stack Allocation**                         | Fixed array `T[N]`                                    |
-| **Unbounded C API Boundary**                 | Open array `T[]` or raw pointer `T *`                 |
+| **Need**                                     | **Use**                                                                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Stack Allocation**                         | Fixed array `T[N]`                                                                         |
+| **Unbounded C API Boundary**                 | Open array `T[]` or raw pointer `T *`                                                      |
 | **Pointer + length (+ cap)**                 | Opaque `T[..]` in locals/structs; `ranged(p, n)`, `ranged(p, len, cap)`, `len()` / `cap()` |
-| **C String Integration (`strlen`/`printf`)** | `const char[..]` / `char[..]` (queries intercept; `cstr` / `pool.cstr` at NUL sinks) |
-| **Literal Text Management**                  | `const char[..] = "..."` or `char buf[] = "..."`; `const?` for passthrough |
-| **Subrange Slicing**                         | Syntax forms `s[lo..hi]`, `s[lo..]`, or `s[..hi]`     |
-| **Who frees the bytes**                      | Convention (like `char *`): `release` / pool / stack — not the type |
-
-
+| **C String Integration (`strlen`/`printf`)** | `const char[..]` / `char[..]` (queries intercept; `cstr` / `pool.cstr` at NUL sinks)       |
+| **Literal Text Management**                  | `const char[..] = "..."` or `char buf[] = "..."`; `const?` for passthrough                 |
+| **Subrange Slicing**                         | Syntax forms `s[lo..hi]`, `s[lo..]`, or `s[..hi]`                                          |
+| **Who frees the bytes**                      | Convention (like `char *`): `release` / pool / stack, not the type                         |
 
 ## Standard Library Packages
 

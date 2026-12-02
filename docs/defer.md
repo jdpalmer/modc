@@ -3,18 +3,18 @@
 Short rule page for agents: `modc doc defer` (canonical text in
 [`src/langdoc.c`](../src/langdoc.c)).
 
-The `defer` keyword provides block-scoped resource management. Unlike Go, where deferred statements run when the surrounding function returns, %C executes deferred tasks at the end of the enclosing block. You can register a single statement or a block of code, and the compiler executes these tasks in Last-In, First-Out (LIFO) order whenever control leaves that scope through normal execution, `return`, `break`, `continue`, or `goto`.
+`defer` runs cleanup at the end of the enclosing block, not at function return like Go. Deferred statements or blocks run in Last-In, First-Out (LIFO) order whenever control leaves the scope (via normal fallthrough, `return`, `break`, `continue`, or `goto`).
 
 ## Basic Usage and Syntax
 
-The `defer` statement attaches directly to single statements or compound blocks.
+Attach `defer` to a single statement or a compound block:
 
 ```c
 defer stmt;
 defer { /* several statements */ }
 ```
 
-Placing a `defer` immediately after resource allocation replaces error handling ladders made with `goto err` labels.
+Placing `defer` right after allocation replaces `goto err` cleanup ladders:
 
 ```c
 char *p = malloc(500);
@@ -29,13 +29,10 @@ that performs its own ordinary control flow.
 
 ## Evaluation Order on return
 
-When executing a `return` statement, including multi-value returns, the compiler
-handles the statement in three distinct steps:
+On `return` (including multi-value returns), the compiler:
 
 1. Evaluates all return expressions into temporary variables.
-
-2. Executes all pending `defer` tasks for exiting blocks in LIFO order.
-
+2. Runs all pending `defer` tasks for exiting blocks in LIFO order.
 3. Returns the saved temporary values to the caller.
 
 ```c
@@ -62,15 +59,15 @@ reject straight-line use-after-free and double-free of that local after an immed
 `free(p)` / `fclose(f)` / `[[releases]]` call (uses before a deferred cleanup still run
 are allowed; the kill is at block exit).
 
-If a defer uses an owned pointer as a call argument, the same defer must also
-release it (`free` / `fclose` / `release` / `[[releases]]`) — otherwise the kill
+If a `defer` uses an owned pointer as a call argument, the same `defer` must also
+release it (`free` / `fclose` / `release` / `[[releases]]`); otherwise the kill
 set is missed and a later `return` of that pointer can slip through. Teardown
 helpers before the release are allowed (`defer { flush(f); fclose(f); }`). Pure
 side-effect defers that do not touch owned values are fine.
 
-## Practical application patterns
+## Patterns and Limits
 
-Block-level scoping makes `defer` useful for temporary state changes, lock management, and pool allocation within small scopes.
+Use `defer` for temporary state changes, lock guards, and scoped pool allocation:
 
 ```c
 mtx_lock(&m);
@@ -82,7 +79,7 @@ pool p {
 }
 ```
 
-The feature remains simple by design. It does not introduce a generalized effect system, function-level scoping, or ownership type dependencies. Native headers do not parse `defer` keywords; cleanup routines belong strictly inside user `.mc` source files.
+By design, `defer` has no generalized effect system, function-level scoping, or ownership type dependencies. Native headers do not parse `defer`; cleanup routines belong in user `.mc` source files.
 
 A `goto` may remain in its current lexical block or jump to an enclosing block.
 Jumps into child or sibling blocks are rejected, as are forward jumps that

@@ -2,11 +2,11 @@
 
 %C aims for C-like longevity: a small core, a stable mental model, and no
 C++-style feature accretion. The dialect surface below is **frozen**. New work
-should harden semantics, diagnostics, stdlib, and tooling — not reopen these
+should harden semantics, diagnostics, stdlib, and tooling, not reopen these
 lines.
 
-Short agent summary: treat this page as the “do not invent” list; detail for
-each area lives in the linked guides.
+Treat this page as the "do not invent" list; details for each area live in the
+linked guides.
 
 ## Closed by design
 

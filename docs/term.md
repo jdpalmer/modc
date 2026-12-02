@@ -1,7 +1,7 @@
 # term
 
 Full-screen TTY helpers on top of [`tty`](os.md): alternate screen, Kitty/ANSI
-key decode, and cursor/SGR escapes.
+key decode, and cursor/SGR escapes. For the full list of generated signatures, run `modc doc term`.
 
 ```c
 import "term";
@@ -27,13 +27,13 @@ defer term_close();
 ```
 
 Defaults (zero `TermConfig`; `prog` becomes `"term"`): Kitty optional, no
-mouse/paste, require a real TTY, no reserved rows, no handlers. Paste/resize
-handlers are borrowed for the session — they must outlive `term_open`.
+mouse/paste, require a real TTY, no reserved rows, no handlers. Paste and resize
+handlers are borrowed for the session and must outlive `term_open`.
 `term_set_config` / `term_open(TermConfig)` take the config by value with
 `[[retains]]`: the struct is copied, but function-pointer fields stay borrowed
 for the session (do not free or reload the handler bodies while open).
 
-Key and modifier codes (`TermKeyUp`, `TermCTL`, …) are uint32_t constants so
+Key and modifier codes (`TermKeyUp`, `TermCTL`, …) are `uint32_t` constants so
 they combine with `uint32_t` without a helper.
 
 | API | Role |
@@ -51,7 +51,7 @@ they combine with `uint32_t` without a helper.
 Host plumbing stays in `tty` (raw/cooked, size, stdio). Set `TERM_DEBUG=1` for
 a byte trace at `/tmp/term_debug.log`.
 
-Paste and resize are delivered only through `TermConfig` handlers — there is no
+Paste and resize are delivered only through `TermConfig` handlers; there is no
 stdlib event bus. `on_paste` receives an owned `char[..]` (`free(ptr(data))`
 when finished). Apps that want a ring queue keep a local `event` package and
 wire `on_paste` / `on_resize` to `event_enqueue`.

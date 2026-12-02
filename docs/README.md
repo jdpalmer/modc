@@ -1,10 +1,6 @@
 # %C documentation
 
-%C (pronounced *mod-C*) is a dialect of C with the same ABI and linker model as
-ordinary C. These pages describe how to install the compiler, write programs,
-and use the dialect features.
-
-Start with [Installation](installation.md) and the [Quickstart](quickstart.md).
+%C (pronounced *mod-C*) is a C dialect with the same ABI and linker model as ordinary C. Start with [Installation](installation.md) and the [Quickstart](quickstart.md).
 
 ## Start here
 
@@ -12,11 +8,13 @@ Start with [Installation](installation.md) and the [Quickstart](quickstart.md).
 | -------- | ----------- |
 | [Installation](installation.md) | Build and install `modc` on macOS, Linux, and Windows |
 | [Quickstart](quickstart.md) | Write and build a first program |
+| [CLI reference](cli.md) | `modc` commands, flags, and environment variables |
 
 ## Language
 
 | Document | Description |
 | -------- | ----------- |
+| [Dialect differences](dialect.md) | Control flow, `switch`/`enum`, defined behavior, and rejected C constructs |
 | [Stability](stability.md) | Frozen design lines (no generics/closures/…); extension-method policy |
 | [Safety](safety.md) | Compile-time contracts, runtime traps, `--release`, limitations |
 | [Memory](memory.md) | Pools, `[[provides]]`/`[[releases]]`, slices, escapes, C boundary |
@@ -33,6 +31,7 @@ Start with [Installation](installation.md) and the [Quickstart](quickstart.md).
 | Document | Description |
 | -------- | ----------- |
 | [Packages](packages.md) | `import`, vendoring, and the build cache |
+| [str](str.md) | Length-aware `char[..]` string helpers and `cstr_*` C boundaries |
 | [path, fs, os, tty, crash](os.md) | Slash paths, file handles, Cmd/Poll, tty, and fatal/panic |
 | [net](net.md) | TCP listen / accept / dial (`fs.File` streams) |
 | [utf8](utf8.md) | Rune decode/encode, navigation, display width, validation |
@@ -41,8 +40,4 @@ Start with [Installation](installation.md) and the [Quickstart](quickstart.md).
 | [`modc test`](modc-test.md) | Package test runner |
 | [`modc doc`](modc-doc.md) | Docs hub, language topics, shipped guides, package API |
 
-## Internals
-
-| Document | Description |
-| -------- | ----------- |
-| [Architecture](architecture.md) | Compiler pipeline and layout of `src/` |
+For compiler internals and contributor notes, see [CONTRIBUTING.md](../CONTRIBUTING.md).

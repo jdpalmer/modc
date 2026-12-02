@@ -3,11 +3,11 @@
 Short rule page for agents: `modc doc methods` (canonical text in
 [`src/langdoc.c`](../src/langdoc.c)).
 
-%C introduces the `overload` keyword for type-generic free functions and receiver syntax to attach methods to typed handles. Both features integrate with Plan 9 style anonymous embeds. This design provides clean object-oriented syntax without introducing a heavy object system, vtables, or hidden `this` pointers.
+%C adds `overload` for type-generic free functions and receiver syntax for methods on typed handles. Both work with Plan 9-style anonymous embeds, giving you method-call syntax without vtables, an object hierarchy, or an implicit `this` pointer.
 
 ## Function Overloading
 
-Function overloading requires an explicit `overload` keyword. Resolution follows Clang style rules based on parameter types and arity, never on return type alone. The compiler prefers exact matches, followed by standard C type promotions, while ambiguous calls trigger compile-time errors.
+Function overloading requires the `overload` keyword. Calls resolve by parameter types and arity (never return type alone), following Clang-style rules: exact matches win over standard C type promotions, and ambiguous calls are compile-time errors.
 
 ```c
 overload int max(int a, int b) { return a > b ? a : b; }
@@ -17,17 +17,17 @@ int a = max(1, 2);
 float f = max(1.0f, 2.0f);
 ```
 
-This mechanism keeps C semantics rather than C++ complexity. There are no templates, default arguments, operator overloading, or Argument-Dependent Lookup (ADL). Only functions marked with `overload` are name-mangled. Unmarked free functions keep their source names as linker symbols, ensuring stable C entry points and standard library functions like `sin` remain unmangled.
+There are no templates, default arguments, operator overloading, or Argument-Dependent Lookup (ADL). Only `overload` functions are name-mangled; unmarked free functions keep their source names as linker symbols so C entry points and standard library functions like `sin` stay unmangled.
 
 **Mixing with a C ABI entry:** a name may have **at most one** unmarked declaration (the unmangled linker symbol) plus any number of `overload` declarations with **different** parameter lists. Calls resolve across the whole set (unmarked + overloads). An `overload` that repeats the unmarked parameter list is an error.
 
-**Address-of:** `&f` / decaying `f` to a function pointer uses the target type (init, assignment, argument, return, cast) and requires an **exact** function-type match, like C++ `[over.over]` — including `const` / `const?` on pointer and ranged parameters and results. With more than one candidate, an untyped context (`void *p = &f`, ternary/comma arm, expression statement) is an error — declaration order must not pick a winner.
+**Address-of:** `&f` / decaying `f` to a function pointer uses the target type (init, assignment, argument, return, cast) and requires an **exact** function-type match, like C++ `[over.over]` (including `const` / `const?` on pointer and ranged parameters and results). With more than one candidate, an untyped context (`void *p = &f`, ternary/comma arm, expression statement) is an error: declaration order must not pick a winner.
 
 The `overload` keyword also defines custom iterator hooks for range-for loops.
 
 ## Methods and Receiver Syntax
 
-Method definitions use explicit receiver parameters rather than an implicit `this` pointer, while call sites use standard dot notation (`w.show()`).
+Methods take an explicit receiver parameter rather than an implicit `this` pointer, and call sites use dot notation (`w.show()`):
 
 ```c
 void (Window *w).show() {
@@ -53,7 +53,7 @@ Method declarations follow the form `ret (receiver).name(params)`. Receivers may
 
 ### Extension methods
 
-Any package that can see the receiver type may define methods on it (including outside a named `T`'s origin package). Callers must `import` the defining package to use those methods — methods are not ambient on `T` worldwide.
+Any package that can see the receiver type may define methods on it (including outside a named `T`'s origin package). Callers must `import` the defining package to use those methods; methods are not ambient on `T` worldwide.
 
 Duplicate `(receiver shape, name, parameter types)` is an error (redefinition at define time within a unit; linker name collision across objects). Do not rely on “best effort” or silent preference between two packages’ identical signatures.
 
@@ -68,11 +68,11 @@ When calling `expr.name()` on a named aggregate, passing a pointer `T *` passes 
 A method receiver `T *r` is an ordinary pointer parameter with two extra
 rules in the method body (compile errors):
 
-1. **No null tests** on the receiver — `r == NULL`, `r != NULL`, `!r`, bare
-   `if (r)`, and other forms that ask whether `r` is null. There is **no
+1. **No null tests** on the receiver (`r == NULL`, `r != NULL`, `!r`, bare
+   `if (r)`, and other forms that ask whether `r` is null). There is **no
    opt-out** for `free` / `close`.
-2. **No rebind** — `r = …` (and `++r` / `--r`). Mutating through `r`
-   (`r.field = …`) is fine. (Same idea as `T * const r`.)
+2. **No rebind** (`r = …`, `++r`, `--r`). Mutating through `r`
+   (`r.field = …`) is fine (same idea as `T * const r`).
 
 Callers must not invoke a method on a null `T *`. That is a caller bug, same
 as passing null into a C API that does not document `free(3)`-style no-ops.
@@ -87,9 +87,9 @@ defensive `if (r == NULL) return;` at the start of a method.
 
 ```c
 void (File *f).close() {
-	/* if (f == NULL) return;  — error */
+	/* if (f == NULL) return;  - error */
 	if (f.native == NULL) {
-		return;   /* already closed / never opened — ok */
+		return;   /* already closed / never opened - ok */
 	}
 	/* … */
 	f.native = NULL;
@@ -109,6 +109,6 @@ Named-struct methods use `package_type_method__params`, where **package** is the
 | `void (Window *w).set_title(int)`    | `ui_window_set_title__i`      |
 | `bool (const char[..] a).eq(…)` (`str`) | `str_RKc_eq__RKc`          |
 
-As a design convention, use methods for operations on existing object handles and plain free functions for constructors or package initialization entry points (`window_open()`, `ui_init()`, `str_dup()`).
+By convention, use methods for operations on existing object handles and plain free functions for constructors or package initialization (`window_open()`, `ui_init()`, `str_dup()`).
 
-Event callbacks remain plain C functions like `void on_click(Button *self)`. Advanced features such as method values, ADL, and operator overloading are not supported.
+Event callbacks remain plain C functions like `void on_click(Button *self)`. Method values, ADL, and operator overloading are not supported.
