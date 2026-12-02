@@ -28,7 +28,7 @@ The `modc` driver runs the %C frontend, `modc-qbe`, and your host C compiler/lin
 | `-M DIR` | Add a `%C` package search path (checked before stdlib) |
 | `-F DIR` | Add a macOS framework search path |
 | `--no-system-includes` | Omit host system include paths |
-| `--release` | Drop or soften runtime safety traps (see [safety.md](safety.md)); independent of host `cc` optimization |
+| `--release` | Drop or soften runtime safety traps (see [safety.md](safety.md)); unrelated to host `cc` `-O*` flags |
 | `--no-pager` | Print `modc doc` guides directly to stdout without `$PAGER` |
 | `--color auto\|always\|never` | Control ANSI color on diagnostics (default: `auto`) |
 | `--format text\|json` | Format driver and diagnostic stderr output as text or NDJSON |
@@ -39,7 +39,7 @@ The `modc` driver runs the %C frontend, `modc-qbe`, and your host C compiler/lin
 
 With `--format=json`, every driver and diagnostic line on `stderr` is a JSON object (`type`, optional `file`/`line`/`col`, `message`), while normal output streams (`emit`, `format`, `doc`) remain unchanged.
 
-**`--release` vs optimization:** Runtime traps follow `--release` only (`runtime_check` off). They are not tied to host optimizer flags. Default builds keep traps even if you pass `cc` opts after `--` (for example `modc build -- -O2`). Use `--release` when you intentionally want production footguns closer to ordinary C; use `modc build … -- -O2` (or `CFLAGS` via your `MODC_CC` wrapper) when you want speed **with** traps still on. See [safety.md](safety.md#runtime-traps-default-builds).
+**`--release` vs `cc` flags:** Runtime traps follow `--release` only (`runtime_check` off). Arguments after `--` are appended at **final link**, not to the `cc -c` assemble step for QBE output, so `modc build -- -O2` does **not** optimize generated `.mc` code. Default builds keep traps whether or not you pass link-side `cc` args; use `--release` only when you intentionally want production footguns closer to ordinary C. See [safety.md](safety.md#runtime-traps-default-builds).
 
 ## Environment variables
 

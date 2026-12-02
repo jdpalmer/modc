@@ -38,9 +38,9 @@ call `__modc_*_fail` helpers that share the `crash` death path (cleanups,
 one-line stderr, abort). Details: [arrays.md](arrays.md#runtime-checks-on-by-default);
 death path: [os.md](os.md#crash).
 
-Traps are controlled **only** by `--release`, not by host `cc` optimization.
-`modc build -- -O2` (or other flags after `--`) can optimize while keeping
-default traps; `--release` is a separate, intentional tradeoff. See
+Traps are controlled **only** by `--release`, not by host `cc` `-O*` flags.
+Args after `--` go to the final link step and do not optimize QBE-generated
+code; don’t use `modc build -- -O2` expecting faster `.mc` output. See
 [cli.md](cli.md).
 
 `--release` is **not** one behavior: some checks are omitted, some wrap, some
