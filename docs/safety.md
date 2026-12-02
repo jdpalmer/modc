@@ -38,6 +38,11 @@ call `__modc_*_fail` helpers that share the `crash` death path (cleanups,
 one-line stderr, abort). Details: [arrays.md](arrays.md#runtime-checks-on-by-default);
 death path: [os.md](os.md#crash).
 
+Traps are controlled **only** by `--release`, not by host `cc` optimization.
+`modc build -- -O2` (or other flags after `--`) can optimize while keeping
+default traps; `--release` is a separate, intentional tradeoff. See
+[cli.md](cli.md).
+
 `--release` is **not** one behavior: some checks are omitted, some wrap, some
 soft-fail. Don’t read “omit traps” as “same as debug without abort.”
 

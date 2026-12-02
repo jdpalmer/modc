@@ -28,7 +28,7 @@ The `modc` driver runs the %C frontend, `modc-qbe`, and your host C compiler/lin
 | `-M DIR` | Add a `%C` package search path (checked before stdlib) |
 | `-F DIR` | Add a macOS framework search path |
 | `--no-system-includes` | Omit host system include paths |
-| `--release` | Omit runtime bounds, null, and size traps; wrap signed overflow |
+| `--release` | Drop or soften runtime safety traps (see [safety.md](safety.md)); independent of host `cc` optimization |
 | `--no-pager` | Print `modc doc` guides directly to stdout without `$PAGER` |
 | `--color auto\|always\|never` | Control ANSI color on diagnostics (default: `auto`) |
 | `--format text\|json` | Format driver and diagnostic stderr output as text or NDJSON |
@@ -38,6 +38,8 @@ The `modc` driver runs the %C frontend, `modc-qbe`, and your host C compiler/lin
 | `-h, --help` | Show help |
 
 With `--format=json`, every driver and diagnostic line on `stderr` is a JSON object (`type`, optional `file`/`line`/`col`, `message`), while normal output streams (`emit`, `format`, `doc`) remain unchanged.
+
+**`--release` vs optimization:** Runtime traps follow `--release` only (`runtime_check` off). They are not tied to host optimizer flags. Default builds keep traps even if you pass `cc` opts after `--` (for example `modc build -- -O2`). Use `--release` when you intentionally want production footguns closer to ordinary C; use `modc build … -- -O2` (or `CFLAGS` via your `MODC_CC` wrapper) when you want speed **with** traps still on. See [safety.md](safety.md#runtime-traps-default-builds).
 
 ## Environment variables
 
