@@ -47,7 +47,6 @@ void (LongTypeNameForValTextTruncationABCDEFGHIJKLMNOP* r).long_method_name_past
 
 int main() {
 	LongTypeNameForValTextTruncationABCDEFGHIJKLMNOP o = { 0 };
-
 	(&o).long_method_name_past_ninety_six_chars_zzzz(42);
 	assert_eq(o.x, 42);
 	return 0;

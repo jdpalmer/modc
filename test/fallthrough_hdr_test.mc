@@ -9,6 +9,5 @@ int from_hdr() {
 
 int main() {
 	assert(from_hdr());
-
 	return 0;
 }

@@ -3,7 +3,6 @@
 int main() {
 	int a = 3;
 	unsigned u = (unsigned)-1;
-
 	if ((a << 2) != 12) {
 		return 1;
 	}

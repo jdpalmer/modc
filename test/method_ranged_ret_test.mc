@@ -5,8 +5,7 @@
 typedef struct Line {
 	char buf[8];
 	int n;
-}
-Line;
+} Line;
 
 char[..] (Line* l).view() {
 	return ranged(l.buf, l.n);

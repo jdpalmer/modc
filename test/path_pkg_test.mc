@@ -5,7 +5,7 @@ import "path";
 import "str";
 #include <string.h>
 
-int expect_z(char[..] dst, const char *want) {
+int expect_z(char[..] dst, const char* want) {
 	return str_eq_cstr(dst, want);
 }
 
@@ -41,7 +41,6 @@ int test_abs_dir_base() {
 
 int test_join() {
 	int rc = 0;
-
 	pool p {
 		{
 			auto (view, ok) = path_join(&p, "a", "b");
@@ -101,7 +100,6 @@ int test_join() {
 
 int test_clean() {
 	int rc = 0;
-
 	pool p {
 		{
 			auto (view, ok) = path_clean(&p, "a//b");

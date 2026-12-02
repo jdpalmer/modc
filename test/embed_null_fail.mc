@@ -14,5 +14,5 @@ int take(Transform t) {
 }
 
 int bad() {
-	return take((Entity *)0);
+	return take((Entity*)0);
 }

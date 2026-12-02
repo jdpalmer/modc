@@ -405,7 +405,7 @@ int autoinline_many_run() {
 	x = h77(x, 1);
 	x = h78(x, 1);
 	x = h79(x, 1);
-	return x == 3240 ? 0: 1;
+	return x == 3240 ? 0 : 1;
 }
 
 int main() {

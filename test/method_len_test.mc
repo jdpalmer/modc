@@ -4,8 +4,7 @@
 /* User method/func named len must not be hijacked by builtin len(). */
 typedef struct S {
 	int n;
-}
-S;
+} S;
 
 int (S* s).len() {
 	return s.n;

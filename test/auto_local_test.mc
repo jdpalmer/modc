@@ -21,7 +21,6 @@ void* infer_ptr(void* p) {
 int infer_array_decay() {
 	int a[4] = { 0 };
 	auto p = a;
-
 	a[0] = 10;
 	a[1] = 20;
 	int[..] s = ranged(p, 4);
@@ -45,7 +44,6 @@ int infer_ranged() {
 int infer_char_ptr() {
 	auto msg = "hi";
 	const char[..] s = ranged(msg, 2);
-
 	return (int)s[0] + (int)s[1];
 }
 
@@ -53,7 +51,7 @@ int main() {
 	int a[2] = { 0 };
 	a[0] = 1;
 	a[1] = 2;
-	void *p = a;
+	void* p = a;
 	assert_eq(infer_int(), 3);
 	assert_eq(infer_double(), 1.0);
 	assert_eq(infer_ptr(p), p);

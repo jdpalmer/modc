@@ -4,5 +4,4 @@ struct Holder {
 	int* value;
 };
 
-struct Holder holder = {
-	1 };
+struct Holder holder = { 1 };

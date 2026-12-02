@@ -4,7 +4,6 @@
 
 int main() {
 	FILE* f = fopen("/dev/null", "r");
-
 	(void)f;
 	return 0;
 }

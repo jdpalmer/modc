@@ -3,7 +3,6 @@
 
 int main() {
 	char* z = malloc(8);
-
 	if (z == NULL) {
 		return 1;
 	}

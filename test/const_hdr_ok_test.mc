@@ -3,7 +3,7 @@
 
 #include "const_hdr.h"
 
-static void sink(const char *p) {
+static void sink(const char* p) {
 	(void)p;
 }
 
@@ -15,9 +15,8 @@ int const_hdr_ok() {
 	sink("hi");
 	buf[0] = 'x';
 	buf[1] = 0;
-	char *p = buf;
+	char* p = buf;
 	char[..] room = ranged(p, 8);
-
 	room[0] = 'y';
 	(void)hdr_sink;
 	return 0;

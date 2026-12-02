@@ -52,27 +52,16 @@ void void_ok() {
 
 int main() {
 	assert_eq(simple(), 42);
-
 	if (both(1) != 1 || both(0) != 0) {
-
 		return 2;
-
 	}
-
 	if (via_switch(0) != 10 || via_switch(1) != 20 || via_switch(2) != 30) {
-
 		return 3;
-
 	}
-
 	if (via_enum((FallColor)0) != 1 || via_enum((FallColor)1) != 2 || via_enum((FallColor)2) != 3) {
-
 		return 5;
-
 	}
-
 	assert_eq(after_loop(), 3);
-
 	void_ok();
 	return 0;
 }

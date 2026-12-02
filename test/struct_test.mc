@@ -21,7 +21,10 @@ int setpt(Point* p, int x, int y) {
 }
 
 int localpt() {
-	Point p = { 3, 4 };
+	Point p = {
+		3,
+		4
+	};
 	return p.x + p.y;
 }
 
@@ -52,7 +55,7 @@ int sumlocal() {
 int ptrwalk(int* p, int n) {
 	int s = { 0 };
 	while (n > 0) {
-		s = s +*p;
+		s = s + *p;
 		p++;
 		n--;
 	}
@@ -69,7 +72,6 @@ int main() {
 	Point p = { 0 };
 	Rect r = { 0 };
 	int a[4] = { 0 };
-
 	if (localpt() != 7) {
 		return 1;
 	}

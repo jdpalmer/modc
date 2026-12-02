@@ -10,10 +10,9 @@ overload float max(float a, float b) {
 }
 
 int main() {
-	int (*pi)(int, int) = max;
-	float (*pf)(float, float) = &max;
-	int (*pj)(int, int) = (int (*)(int, int))max;
-
+	int(*pi)(int, int) = max;
+	float(*pf)(float, float) = &max;
+	int(*pj)(int, int) = (int(*)(int, int))max;
 	assert_eq(max(1, 2), 2);
 	assert_eq(max(1.0f, 2.0f), 2.0f);
 	assert_eq(pi(3, 4), 4);

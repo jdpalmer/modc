@@ -3,7 +3,6 @@
 
 int main() {
 	int* p = alloc(int);
-
 	if (p != NULL) {
 		(void)p;
 	}

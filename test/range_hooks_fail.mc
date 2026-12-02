@@ -9,6 +9,6 @@ int bad() {
 	int t = { 0 };
 	n.x = 1;
 	t = 0;
-	for (auto x: n)t = t + x;
+	for (auto x: n) t = t + x;
 	return t;
 }

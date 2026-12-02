@@ -7,5 +7,5 @@ int dummy_value() {
 }
 
 int main() {
-	return dummy_value() == 42 ? 0: 1;
+	return dummy_value() == 42 ? 0 : 1;
 }

@@ -73,7 +73,6 @@ static bool net_wait_sock(SOCKET fd, int want_read, int64_t timeout_ms) {
 	struct timeval tv;
 	struct timeval* ptv = NULL;
 	int n = 0;
-
 	FD_ZERO(&fds);
 	FD_ZERO(&efds);
 	FD_SET(fd, &fds);
@@ -185,7 +184,6 @@ static bool net_pipe_fullname(const char* in, char* out, size_t cap) {
 	const char* prefix = "\\\\.\\pipe\\";
 	size_t plen = 9;
 	size_t n;
-
 	if (in == NULL || out == NULL || cap < 16) {
 		return false;
 	}
@@ -206,17 +204,11 @@ static bool net_pipe_fullname(const char* in, char* out, size_t cap) {
 }
 
 static HANDLE net_pipe_create(const char* path) {
-	return CreateNamedPipeA(path,
-		PIPE_ACCESS_DUPLEX,
-		PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
-		PIPE_UNLIMITED_INSTANCES,
-		4096, 4096, 0, NULL);
+	return CreateNamedPipeA(path, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, PIPE_UNLIMITED_INSTANCES, 4096, 4096, 0, NULL);
 }
 
-[[provides]]
-(Listener, bool) net_listen(const char[..] network, const char[..] address) {
+[[provides]] (Listener, bool) net_listen(const char[..] network, const char[..] address) {
 	NetParsed a = { 0 };
-
 	if (!net_parse(network, address, &a)) {
 		return (net_listener0(), false);
 	}
@@ -243,7 +235,7 @@ static HANDLE net_pipe_create(const char* path) {
 			blob.fd = INVALID_SOCKET;
 			blob.kind = NetKindPipe;
 			blob.pipe = h;
-			memcpy(blob.path, path, strlen(path) + 1);
+			memcpy(blob.path, path, strlen(path)+1);
 			{
 				Listener ln = { .native = blob };
 				return (ln, true);
@@ -289,7 +281,6 @@ static HANDLE net_pipe_create(const char* path) {
 	int slen = sizeof(ss);
 	char[..] out = { 0 };
 	int n = 0;
-
 	if (p == NULL || ln.native == NULL) {
 		return (net_empty(), false);
 	}
@@ -330,8 +321,7 @@ static HANDLE net_pipe_create(const char* path) {
 	return (out, true);
 }
 
-[[provides]]
-(File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms) {
+[[provides]] (File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms) {
 	if (ln.native == NULL) {
 		return (net_file0(), false);
 	}
@@ -417,8 +407,7 @@ static HANDLE net_pipe_create(const char* path) {
 	}
 }
 
-[[provides]]
-(File, bool) (Listener* ln).accept() {
+[[provides]] (File, bool) (Listener* ln).accept() {
 	return ln.accept_timeout(-1);
 }
 
@@ -442,10 +431,8 @@ void ([[releases]] Listener* ln).close() {
 	}
 }
 
-[[provides]]
-(File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms) {
+[[provides]] (File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms) {
 	NetParsed a = { 0 };
-
 	if (!net_parse(network, address, &a)) {
 		return (net_file0(), false);
 	}
@@ -577,8 +564,7 @@ void ([[releases]] Listener* ln).close() {
 	}
 }
 
-[[provides]]
-(File, bool) net_dial(const char[..] network, const char[..] address) {
+[[provides]] (File, bool) net_dial(const char[..] network, const char[..] address) {
 	return net_dial_timeout(network, address, -1);
 }
 #endif

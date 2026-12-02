@@ -11,7 +11,6 @@ void log_msg(const char* s) {
 int main() {
 	char* a = malloc(8);
 	char* b = malloc(8);
-
 	if (a == NULL || b == NULL) {
 		free(a);
 		free(b);

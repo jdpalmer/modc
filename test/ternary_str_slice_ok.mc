@@ -10,7 +10,6 @@ int main() {
 	const char[..] a = "yes";
 	const char[..] b = which ? a : "no";
 	const char* p = which ? "yes" : "no";
-
 	(void)s;
 	(void)b;
 	(void)p;

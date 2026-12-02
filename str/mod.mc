@@ -235,11 +235,11 @@ bool (const char[..] s).ends_with(const char[..] suffix) {
 	if (n > len(s)) {
 		return false;
 	}
-	return memcmp(ptr(s[(len(s) - n) ..]), ptr(suffix), n) == 0;
+	return memcmp(ptr(s[(len(s)-n) ..]), ptr(suffix), n) == 0;
 }
 
 // First occurrence of needle in hay; (false, empty) when missing.
-(bool, const ? char[..]) (const ? char[..] hay).find(const char[..] needle) {
+(bool, const? char[..]) (const? char[..] hay).find(const char[..] needle) {
 	size_t hlen = len(hay);
 	size_t nlen = len(needle);
 	if (nlen == 0) {
@@ -257,7 +257,7 @@ bool (const char[..] s).ends_with(const char[..] suffix) {
 }
 
 // Last occurrence of needle in hay.
-(bool, const ? char[..]) (const ? char[..] hay).rfind(const char[..] needle) {
+(bool, const? char[..]) (const? char[..] hay).rfind(const char[..] needle) {
 	size_t hlen = len(hay);
 	size_t nlen = len(needle);
 	if (nlen == 0) {
@@ -281,7 +281,7 @@ bool (const char[..] s).ends_with(const char[..] suffix) {
 }
 
 // Case-insensitive forward search.
-(bool, const ? char[..]) (const ? char[..] hay).ifind(const char[..] needle) {
+(bool, const? char[..]) (const? char[..] hay).ifind(const char[..] needle) {
 	size_t hlen = len(hay);
 	size_t nlen = len(needle);
 	if (nlen == 0) {
@@ -308,7 +308,7 @@ bool (const char[..] s).ends_with(const char[..] suffix) {
 }
 
 // Case-insensitive reverse search.
-(bool, const ? char[..]) (const ? char[..] hay).irfind(const char[..] needle) {
+(bool, const? char[..]) (const? char[..] hay).irfind(const char[..] needle) {
 	size_t hlen = len(hay);
 	size_t nlen = len(needle);
 	if (nlen == 0) {
@@ -398,7 +398,7 @@ overload size_t cstr_write(char[..] dst, const char[..] src) {
 }
 
 // Split at the first byte in delims; no delimiter → (s, empty).
-(const ? char[..], const ? char[..]) (const ? char[..] s).split_once(const char[..] delims) {
+(const? char[..], const? char[..]) (const? char[..] s).split_once(const char[..] delims) {
 	for (size_t i = 0; i < len(s); i++) {
 		if (str_byte_in(delims, s[i])) {
 			return (s[0 .. i], s[(i + 1) ..]);
@@ -408,7 +408,7 @@ overload size_t cstr_write(char[..] dst, const char[..] src) {
 }
 
 // Trim leading and trailing bytes found in chars.
-const ? char[..] (const ? char[..] s).trim_set(const char[..] chars) {
+const? char[..] (const? char[..] s).trim_set(const char[..] chars) {
 	size_t lo = 0;
 	while (lo < len(s) && str_byte_in(chars, s[lo])) {
 		lo = lo + 1;
@@ -426,7 +426,7 @@ const ? char[..] (const ? char[..] s).trim_set(const char[..] chars) {
 }
 
 // Trim leading ASCII whitespace.
-const ? char[..] (const ? char[..] s).ltrim() {
+const? char[..] (const? char[..] s).ltrim() {
 	size_t i = 0;
 	while (i < len(s) && str_is_space(s[i])) {
 		i = i + 1;
@@ -435,7 +435,7 @@ const ? char[..] (const ? char[..] s).ltrim() {
 }
 
 // Trim trailing ASCII whitespace.
-const ? char[..] (const ? char[..] s).rtrim() {
+const? char[..] (const? char[..] s).rtrim() {
 	size_t n = len(s);
 	while (n != 0 && str_is_space(s[n - 1])) {
 		n = n - 1;
@@ -444,7 +444,7 @@ const ? char[..] (const ? char[..] s).rtrim() {
 }
 
 // Trim leading and trailing ASCII whitespace.
-const ? char[..] (const ? char[..] s).trim() {
+const? char[..] (const? char[..] s).trim() {
 	size_t lo = 0;
 	while (lo < len(s) && str_is_space(s[lo])) {
 		lo = lo + 1;
@@ -457,7 +457,7 @@ const ? char[..] (const ? char[..] s).trim() {
 }
 
 // Strip one trailing LF or CRLF.
-const ? char[..] (const ? char[..] s).chomp() {
+const? char[..] (const? char[..] s).chomp() {
 	size_t n = len(s);
 	if (n != 0 && s[n - 1] == '\n') {
 		n = n - 1;

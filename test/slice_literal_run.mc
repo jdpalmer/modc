@@ -2,21 +2,31 @@
 
 int sum(int[..] s) {
 	int t = 0;
-
-	for (auto x : s) {
+	for (auto x: s) {
 		t = t + x;
 	}
 	return t;
 }
 
 int main() {
-	int[..] a = (int[3]){1, 2, 3};
-	int[..] b = (int[..]){4, 5, 6};
-
-	if (sum((int[3]){1, 2, 3}) != 6) {
+	int[..] a = (int[3]){
+		1,
+		2,
+		3
+	};
+	int[..] b = (int[..]){
+		4,
+		5,
+		6
+	};
+	if (sum((int[3]){
+		1, 2, 3
+	}) != 6) {
 		return 1;
 	}
-	if (sum((int[..]){10, 20}) != 30) {
+	if (sum((int[..]){
+		10, 20
+	}) != 30) {
 		return 2;
 	}
 	if (sum(a) != 6) {

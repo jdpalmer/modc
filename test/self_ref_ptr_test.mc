@@ -9,20 +9,22 @@ typedef struct JsonValue {
 	struct JsonValue* child;
 	struct JsonValue** items;
 	size_t n;
-}
-JsonValue;
+} JsonValue;
 
 int self_ref_ptr_run() {
-	JsonValue v = { 1, 0, 0, 0 };
+	JsonValue v = {
+		1,
+		0,
+		0,
+		0
+	};
 	JsonValue* kids[1] = { 0 };
-
 	kids[0] = &v;
 	v.items = kids;
 	v.n = 1;
 	{
 		JsonValue*[..] items = ranged(v.items, (int)v.n);
 		JsonValue* p = items[0];
-
 		if (p == 0 || p.kind != 1) {
 			return 1;
 		}

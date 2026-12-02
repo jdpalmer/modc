@@ -43,8 +43,7 @@ int countdown(int n) {
 	do {
 		s = s + n;
 		n--;
-	}
-	while (n > 0);
+	} while (n > 0);
 	return s;
 }
 
@@ -87,12 +86,12 @@ int lor(int a, int b) {
 }
 
 int cond(int a, int b, int c) {
-	return a ? b: c;
+	return a ? b : c;
 }
 
 int max3(int a, int b, int c) {
-	int m = a > b ? a: b;
-	return m > c ? m: c;
+	int m = a > b ? a : b;
+	return m > c ? m : c;
 }
 
 int main() {

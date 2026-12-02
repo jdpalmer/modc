@@ -5,7 +5,6 @@
 int main() {
 	char* p = malloc(16);
 	char* q = p;
-
 	free(q);
 	p = malloc(16);
 	q = p;

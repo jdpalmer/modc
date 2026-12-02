@@ -11,16 +11,26 @@ struct Rect {
 };
 
 struct P gdot = {
-	.y = 20,.x = 10 };
+	.y = 20,
+	.x = 10
+};
 
 struct Rect grect = {
-	.min.x = 1,.min.y = 2,.max.x = 5,.max.y = 6, };
+	.min.x = 1,
+	.min.y = 2,
+	.max.x = 5,
+	.max.y = 6,
+};
 
 int garr[6] = {
-	[0] = 1,[5] = 2 };
+	[0] = 1,
+	[5] = 2
+};
 
 int gsparse[5] = {
-	[1] = 7,[3] = 9 };
+	[1] = 7,
+	[3] = 9
+};
 
 int dot_x() {
 	return gdot.x;

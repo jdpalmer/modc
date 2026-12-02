@@ -31,7 +31,6 @@ static int opoll_sock_check(SOCKET s, unsigned events, unsigned* revents) {
 	int n = 0;
 	fd_set* pr = NULL;
 	fd_set* pw = NULL;
-
 	if (revents == NULL || s == INVALID_SOCKET) {
 		return 0;
 	}
@@ -67,7 +66,7 @@ static int opoll_sock_check(SOCKET s, unsigned events, unsigned* revents) {
 	if (FD_ISSET(s, &efds)) {
 		*revents |= 8u;
 	}
-	return *revents != 0;
+	return*revents != 0;
 }
 
 static enum {
@@ -129,7 +128,7 @@ static void ocmd_clear_stdio(OsCmd* c) {
 }
 
 [[provides]] static OsCmd* ocmd_new() {
-	OsCmd* c = (OsCmd *)malloc(sizeof(*c));
+	OsCmd* c = (OsCmd*)malloc(sizeof(*c));
 	int i = 0;
 	if (c == 0) {
 		return 0;
@@ -181,7 +180,7 @@ static void ocmd_free([[releases]] OsCmd* c) {
 	free(c);
 }
 
-[[provides]] static char* ocmd_strdup(const char *s, size_t n) {
+[[provides]] static char* ocmd_strdup(const char* s, size_t n) {
 	char* p = (char*)malloc(n + 1);
 	if (p == 0) {
 		return 0;
@@ -196,7 +195,7 @@ static void ocmd_free([[releases]] OsCmd* c) {
 	return p;
 }
 
-static int ocmd_init(OsCmd* c, const char *path, size_t pathn) {
+static int ocmd_init(OsCmd* c, const char* path, size_t pathn) {
 	if (c == 0 || path == 0 || pathn == 0) {
 		return 0;
 	}
@@ -215,11 +214,11 @@ static int ocmd_init(OsCmd* c, const char *path, size_t pathn) {
 	return 1;
 }
 
-static int ocmd_add_arg(OsCmd* c, const char *s, size_t n) {
+static int ocmd_add_arg(OsCmd* c, const char* s, size_t n) {
 	if (c == 0 || c.nargs + 1 >= OsArgMax) {
 		return 0;
 	}
-	c.argv[c.nargs] = ocmd_strdup(s ? s: "", n);
+	c.argv[c.nargs] = ocmd_strdup(s ? s : "", n);
 	if (c.argv[c.nargs] == 0) {
 		return 0;
 	}
@@ -228,7 +227,7 @@ static int ocmd_add_arg(OsCmd* c, const char *s, size_t n) {
 	return 1;
 }
 
-static int ocmd_set_dir(OsCmd* c, const char *d, size_t n) {
+static int ocmd_set_dir(OsCmd* c, const char* d, size_t n) {
 	free(c.dir);
 	c.dir = 0;
 	if (n == 0) {
@@ -238,7 +237,7 @@ static int ocmd_set_dir(OsCmd* c, const char *d, size_t n) {
 	return c.dir != 0;
 }
 
-static int ocmd_set_env(OsCmd* c, const char *k, size_t kn, const char *v, size_t vn) {
+static int ocmd_set_env(OsCmd* c, const char* k, size_t kn, const char* v, size_t vn) {
 	int i = 0;
 	if (c == 0 || kn == 0) {
 		return 0;
@@ -293,8 +292,8 @@ static int ocmd_pipe(OsCmd* c, int which, HANDLE* parent_h) {
 	if (!CreatePipe(&rd, &wr, &sa, 0)) {
 		return 0;
 	}
-	HANDLE parent = which == OsStdIn ? wr: rd;
-	HANDLE child = which == OsStdIn ? rd: wr;
+	HANDLE parent = which == OsStdIn ? wr : rd;
+	HANDLE child = which == OsStdIn ? rd : wr;
 	SetHandleInformation(parent, HANDLE_FLAG_INHERIT, 0);
 	if (c.child_h[which] != 0 && c.child_h[which] != INVALID_HANDLE_VALUE) {
 		CloseHandle(c.child_h[which]);
@@ -305,7 +304,7 @@ static int ocmd_pipe(OsCmd* c, int which, HANDLE* parent_h) {
 	return 1;
 }
 
-static int ocmd_path_has_sep(const char *p) {
+static int ocmd_path_has_sep(const char* p) {
 	if (p == 0) {
 		return 0;
 	}
@@ -317,7 +316,7 @@ static int ocmd_path_has_sep(const char *p) {
 	return 0;
 }
 
-static int ocmd_resolve_path(const char *name, char *dst, size_t dstcap) {
+static int ocmd_resolve_path(const char* name, char* dst, size_t dstcap) {
 	if (name == 0 || strlen(name) == 0 || dst == 0 || dstcap < 2) {
 		return 0;
 	}
@@ -341,14 +340,14 @@ static int ocmd_resolve_path(const char *name, char *dst, size_t dstcap) {
 }
 
 /* Quote one argv element for CreateProcess command line. */
-static int ocmd_quote_arg(const char *arg, char *dst, size_t cap, size_t* used) {
+static int ocmd_quote_arg(const char* arg, char* dst, size_t cap, size_t* used) {
 	int need = 0;
 	if (arg == 0 || dst == 0 || used == 0) {
 		return 0;
 	}
 	char[..] out = ranged(dst, cap);
 	size_t o = *used;
-	const char *a = arg;
+	const char* a = arg;
 	for (; *a; a++) {
 		if (*a == ' ' || *a == '\t' || *a == '"') {
 			need = 1;
@@ -430,7 +429,7 @@ static char* ocmd_build_env_block(OsCmd* c) {
 		int k = 0;
 		char* eq = strchr(p, '=');
 		if (eq == 0) {
-			p += strlen(p) + 1;
+			p += strlen(p)+1;
 			continue;
 		}
 		size_t kn = (size_t)(eq - p);
@@ -441,16 +440,16 @@ static char* ocmd_build_env_block(OsCmd* c) {
 			}
 		}
 		if (!skip) {
-			cap += strlen(p) + 1;
+			cap += strlen(p)+1;
 		}
-		p += strlen(p) + 1;
+		p += strlen(p)+1;
 	}
 	for (; i < c.nenv; i++) {
 		char* v = c.eval[i];
 		if (v == 0 || *v == 0) {
 			continue;
 		}
-		cap += strlen(c.ekey[i]) + 1 + strlen(v) + 1;
+		cap += strlen(c.ekey[i])+1 + strlen(v)+1;
 	}
 	char* block = (char*)malloc(cap);
 	if (block == 0) {
@@ -465,7 +464,7 @@ static char* ocmd_build_env_block(OsCmd* c) {
 		int k = 0;
 		char* eq = strchr(p, '=');
 		if (eq == 0) {
-			p += strlen(p) + 1;
+			p += strlen(p)+1;
 			continue;
 		}
 		size_t kn = (size_t)(eq - p);
@@ -475,7 +474,7 @@ static char* ocmd_build_env_block(OsCmd* c) {
 				break;
 			}
 		}
-		size_t ln = strlen(p) + 1;
+		size_t ln = strlen(p)+1;
 		if (!skip) {
 			memcpy(block + len, p, ln);
 			len += ln;
@@ -505,7 +504,7 @@ static HANDLE ocmd_open_null(int wr) {
 	SECURITY_ATTRIBUTES sa = { 0 };
 	sa.nLength = sizeof(sa);
 	sa.bInheritHandle = 1;
-	HANDLE h = CreateFileA("NUL", wr ? GENERIC_WRITE: GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, 0);
+	HANDLE h = CreateFileA("NUL", wr ? GENERIC_WRITE : GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, 0);
 	if (h == INVALID_HANDLE_VALUE) {
 		return 0;
 	}
@@ -573,7 +572,7 @@ static int ocmd_start(OsCmd* c) {
 		}
 	}
 	envblock = ocmd_build_env_block(c);
-	ok = CreateProcessA(resolved, cmdline, 0, 0, 1, 0, envblock, c.dir != 0 && *c.dir != 0 ? c.dir: 0, &si, &pi);
+	ok = CreateProcessA(resolved, cmdline, 0, 0, 1, 0, envblock, c.dir != 0 && *c.dir != 0 ? c.dir : 0, &si, &pi);
 	free(envblock);
 	for (i = 0; i < 3; i++) {
 		if (nul_h[i]) {
@@ -731,7 +730,7 @@ static int opoll_wait(OsPoll* p, HANDLE* hs, const int* sock_mask, int timeout_m
 	if (p == 0) {
 		return -1;
 	}
-	HANDLE[..] hv = ranged(hs ? hs: (HANDLE*)0, hs ? OsPollMax: 0);
+	HANDLE[..] hv = ranged(hs ? hs : (HANDLE*)0, hs ? OsPollMax : 0);
 	p.nready = 0;
 	for (; i < p.n; i++) {
 		p.slot[i].ready = 0;
@@ -741,13 +740,13 @@ static int opoll_wait(OsPoll* p, HANDLE* hs, const int* sock_mask, int timeout_m
 		nready = 0;
 		for (i = 0; i < p.n; i++) {
 			if (p.slot[i].is_cmd) {
-				OsCmd* c = (OsCmd *)p.slot[i].ocmd;
+				OsCmd* c = (OsCmd*)p.slot[i].ocmd;
 				if (ocmd_poll_reap(c)) {
 					p.slot[i].ready = 1;
 					p.ready_idx[nready++] = i;
 				}
 			} else {
-				HANDLE h = hs ? hv[i]: 0;
+				HANDLE h = hs ? hv[i] : 0;
 				DWORD avail = 0;
 				unsigned rev = 0;
 				if (h == 0 || h == INVALID_HANDLE_VALUE) {

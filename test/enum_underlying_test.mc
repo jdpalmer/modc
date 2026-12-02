@@ -20,7 +20,6 @@ void bind_key(uint32_t k) {
 
 int main() {
 	uint32_t k = 0;
-
 	bind_key(FlagA | FlagKey);
 	bind_key(FlagB | (uint32_t)'A');
 	k &= ~FlagB;

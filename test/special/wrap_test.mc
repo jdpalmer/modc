@@ -1,7 +1,5 @@
-/* Portable test (was wrap.mc + wrap_main.c). */
+/* --release: signed overflow wraps (two's complement). Run via Makefile. */
 #include <assert.h>
-
-/* Signed overflow wraps (two's complement). */
 
 int wrap_add_max() {
 	int x = 2147483647;

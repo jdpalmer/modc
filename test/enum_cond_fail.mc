@@ -6,5 +6,5 @@ enum Color {
 };
 
 Color bad(bool pick) {
-	return pick ? COLOR_RED: 1;
+	return pick ? COLOR_RED : 1;
 }

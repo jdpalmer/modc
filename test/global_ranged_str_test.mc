@@ -2,9 +2,15 @@
 
 const char[..] g_one = "one";
 const char[..] g_keywords[] = {
-	"one", "two", "three" };
+	"one",
+	"two",
+	"three"
+};
 static const char[..] g_kw3[3] = {
-	"a", "bb", "ccc" };
+	"a",
+	"bb",
+	"ccc"
+};
 
 int main() {
 	assert(len(g_one) == 3);

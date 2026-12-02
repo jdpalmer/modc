@@ -74,48 +74,26 @@ int loop_goto(int n) {
 
 int main() {
 	assert_eq(classify(1), 10);
-
 	assert_eq(classify(2), 20);
-
 	assert_eq(classify(3), 30);
-
 	assert_eq(classify(4), 30);
-
 	assert_eq(classify(9), 0);
-
 	assert_eq(case_fall(1), 3);
-
 	assert_eq(case_fall(2), 2);
-
 	assert_eq(case_fall(3), 3);
-
 	assert_eq(skipto(5), 6);
-
 	assert_eq(skipto(0), 100);
-
 	assert_eq(skipto(-3), -1);
-
 	assert_eq(loop_goto(5), 10);
-
 	assert_eq(withbreak(0), 3);
-
 	if (case_range(1) != 100 || case_range(2) != 100 || case_range(3) != 100) {
-
 		return 14;
-
 	}
-
 	assert_eq(case_range(4), 0);
-
 	assert_eq(case_range(5), 50);
-
 	if (case_range(10) != 200 || case_range(12) != 200) {
-
 		return 17;
-
 	}
-
 	assert_eq(case_range(11), 200);
-
 	return 0;
 }

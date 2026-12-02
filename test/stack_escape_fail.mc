@@ -30,7 +30,7 @@ int* bad_array() {
 
 int[..] bad_subrange() {
 	int a[4] = { 0 };
-	return a[1..3];
+	return a[1 .. 3];
 }
 
 int[..] bad_ranged() {

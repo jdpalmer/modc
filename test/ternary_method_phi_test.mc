@@ -4,8 +4,7 @@
 /* Ternary arm that inlines a method must phi from the arm's exit block. */
 typedef struct Buf {
 	int n;
-}
-Buf;
+} Buf;
 
 int (Buf* b).line_count_i() {
 	if (b.n < 0) {

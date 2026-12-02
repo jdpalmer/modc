@@ -2,7 +2,6 @@
 
 bool same(const char[..] a, const char[..] b) {
 	int n = (int)len(a);
-
 	if (n != (int)len(b)) {
 		return false;
 	}
@@ -22,7 +21,6 @@ int main() {
 	int which = 1;
 	const char[..] s = which ? "yes" : "no";
 	const char[..] t = which ? s : "no";
-
 	if (!same(s, "yes")) {
 		return 1;
 	}

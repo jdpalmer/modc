@@ -197,7 +197,6 @@ int test_heap() {
 	}
 	{
 		char* z = cstr(s);
-
 		if (z == NULL || strcmp(z, "x") != 0 || len(s) != 1) {
 			free(z);
 			str_free(&s);

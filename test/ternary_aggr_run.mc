@@ -12,7 +12,7 @@ static char[..] empty() {
 }
 
 char[..] pick(Ent* cur) {
-	return cur != NULL ? cur.file_name: empty();
+	return cur != NULL ? cur.file_name : empty();
 }
 
 int ternary_aggr_run() {
@@ -30,7 +30,7 @@ int ternary_aggr_run() {
 	{
 		char[..] x = ranged("xy", 2);
 		int c = { 1 };
-		char[..] y = c ? x: empty();
+		char[..] y = c ? x : empty();
 		if (len(y) != 2) {
 			return 3;
 		}

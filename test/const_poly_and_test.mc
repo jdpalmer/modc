@@ -7,12 +7,14 @@ const? char[..] pick(const? char[..] a, const? char[..] b) {
 }
 
 int main() {
-	char buf[2] = { 'x', 'y' };
+	char buf[2] = {
+		'x',
+		'y'
+	};
 	const char[..] lit = "hi";
-	char[..] m = buf[0..2];
+	char[..] m = buf[0 .. 2];
 	const? char[..] both_const = pick(lit, "ab");
 	char[..] mixed = pick(m, lit);
-
 	assert_eq(len(both_const), 2);
 	assert_eq(len(mixed), 2);
 	mixed[0] = 'z';

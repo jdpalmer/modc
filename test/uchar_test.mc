@@ -21,10 +21,7 @@ int uchar_alias() {
 
 int main() {
 	assert(hi_byte_eq());
-
 	assert_eq(hi_byte_as_int(), 255);
-
 	assert(uchar_alias());
-
 	return 0;
 }

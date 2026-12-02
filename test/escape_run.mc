@@ -8,7 +8,6 @@ int main() {
 	char hex = '\x07';
 	char oct = '\007';
 	const char s[5] = "\a\b\f\v";
-
 	if (bel != 7) {
 		return 1;
 	}

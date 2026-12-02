@@ -20,7 +20,7 @@ int (Widget* w).id() {
 }
 
 int (Widget* w).array_len(int a[3]) {
-	return (int)len(a) + w.id_val;
+	return (int)len(a)+w.id_val;
 }
 
 int test_method() {

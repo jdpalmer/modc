@@ -19,7 +19,6 @@ int dot_nested(DotOuter* o) {
 int main() {
 	DotPt p = { 0 };
 	DotInner in = { 0 };
-
 	if (dot_set(&p, 10, 32) != 42) {
 		return 1;
 	}

@@ -3,7 +3,6 @@
 int main() {
 	int a = 1000;
 	int b = 7;
-
 	if (a + b != 1007) {
 		return 1;
 	}

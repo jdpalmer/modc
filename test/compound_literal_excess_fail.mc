@@ -5,6 +5,9 @@ typedef struct {
 } TagEntry;
 
 int main() {
-	TagEntry e = (TagEntry){ 1, 2 };
+	TagEntry e = (TagEntry){
+		1,
+		2
+	};
 	return e.x;
 }

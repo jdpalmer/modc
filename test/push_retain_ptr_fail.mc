@@ -5,9 +5,8 @@ typedef struct TagEntry {
 } TagEntry;
 
 int main() {
-	TagEntry *[..] items = { 0 };
+	TagEntry*[..] items = { 0 };
 	TagEntry* p = alloc(TagEntry);
-
 	defer release(&items);
 	/* Failure path keeps ownership of p and falls through — must free. */
 	if (!push(&items, p)) {

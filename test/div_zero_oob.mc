@@ -3,6 +3,5 @@
 int main() {
 	int d = 0;
 	int a = 1;
-
 	return a / d;
 }

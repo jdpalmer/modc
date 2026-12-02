@@ -9,7 +9,6 @@ void keep([[retains]] int* p) {
 
 int retain_path() {
 	int* p = alloc(int);
-
 	if (p != NULL) {
 		keep(p);
 	}
@@ -18,7 +17,6 @@ int retain_path() {
 
 int free_path() {
 	int* p = alloc(int);
-
 	if (p != NULL) {
 		free(p);
 	}
@@ -27,7 +25,6 @@ int free_path() {
 
 int ptr_path() {
 	int[..] data = alloc(int, 4);
-
 	if (ptr(data) != NULL) {
 		release(&data);
 	}

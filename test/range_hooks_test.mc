@@ -32,7 +32,6 @@ overload size_t range_count(Triple t, int** out_ptr) {
 
 overload int range_at(MyBuf b, size_t i) {
 	int[..] s = ranged(b.data, b.n);
-
 	return s[(int)i];
 }
 
@@ -55,13 +54,25 @@ int sum_buf(MyBuf b) {
 }
 
 int sum_buf_local() {
-	int a[4] = { 1, 2, 3, 4 };
-	MyBuf b = { a, 4 };
+	int a[4] = {
+		1,
+		2,
+		3,
+		4
+	};
+	MyBuf b = {
+		a,
+		4
+	};
 	return sum_buf(b);
 }
 
 int sum_triple() {
-	Triple t = { 10, 20, 30 };
+	Triple t = {
+		10,
+		20,
+		30
+	};
 	int s = { 0 };
 	for (auto x: t) {
 		s = s + x;

@@ -13,7 +13,7 @@ overload float max(float a, float b) {
 }
 
 int main() {
-	void *p = (1 ? max : max);
+	void* p = (1 ? max : max);
 	(void)p;
 	return 0;
 }

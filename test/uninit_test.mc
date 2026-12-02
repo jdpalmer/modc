@@ -14,7 +14,7 @@ int init_assign() {
 }
 
 int both_branches(int c) {
-	int x = c ? 1: 2;
+	int x = c ? 1 : 2;
 	return x;
 }
 
@@ -24,8 +24,7 @@ int do_assigns() {
 	do {
 		x = x + 1;
 		n--;
-	}
-	while (n > 0);
+	} while (n > 0);
 	return x;
 }
 

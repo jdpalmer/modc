@@ -9,12 +9,14 @@ int main() {
 	uint32_t u = (uint32_t)i;
 	int32_t j = (int32_t)u;
 	uint32_t from_lit = 42;
-	int64_t wide = i; /* signed widen */
+	int64_t wide = i;
+	/* signed widen */
 	int64_t x = 7;
-	size_t n = (size_t)x; /* same-width signed↔unsigned on LP64 */
+	size_t n = (size_t)x;
+	/* same-width signed↔unsigned on LP64 */
 	bool b = 1;
-	char c = b; /* bool ↔ char stays implicit */
-
+	char c = b;
+	/* bool ↔ char stays implicit */
 	(void)j;
 	(void)from_lit;
 	(void)wide;

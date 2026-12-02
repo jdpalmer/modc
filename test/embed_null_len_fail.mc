@@ -3,9 +3,8 @@
 
 typedef struct Buf {
 	char[..];
-}
-Buf;
+} Buf;
 
 int bad() {
-	return (int)len((Buf *)0);
+	return (int)len((Buf*)0);
 }

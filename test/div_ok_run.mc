@@ -3,7 +3,6 @@
 int main() {
 	int a = 42;
 	int b = 6;
-
 	if (a / b != 7) {
 		return 1;
 	}

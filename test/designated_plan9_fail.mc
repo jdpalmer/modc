@@ -6,4 +6,6 @@ struct P {
 };
 
 struct P g = {
-	y: 1, x: 2 };
+	y: 1,
+	x: 2
+};

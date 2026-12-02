@@ -23,8 +23,14 @@ struct Point {
 
 int aggr_both(int c) {
 	Point p = { 0 };
-	Point a = { 1, 2 };
-	Point b = { 3, 4 };
+	Point a = {
+		1,
+		2
+	};
+	Point b = {
+		3,
+		4
+	};
 	if (c) {
 		p = a;
 	} else {
@@ -35,7 +41,10 @@ int aggr_both(int c) {
 
 int aggr_straight() {
 	Point q = { 0 };
-	Point r = { 5, 6 };
+	Point r = {
+		5,
+		6
+	};
 	q = r;
 	return q.x;
 }

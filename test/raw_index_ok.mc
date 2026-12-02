@@ -2,7 +2,6 @@
 
 int main() {
 	float v[3] = { 0 };
-
 	v[0] = 1;
 	float[..] s = ranged(v, 3);
 	s[1] = 2;

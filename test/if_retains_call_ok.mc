@@ -20,7 +20,6 @@ bool take_box_move(Box b) {
 
 int retains_in_if() {
 	Box* p = alloc(Box);
-
 	if (!take_box(p)) {
 		return 1;
 	}
@@ -29,7 +28,6 @@ int retains_in_if() {
 
 int retains_in_if_pos() {
 	Box* p = alloc(Box);
-
 	if (take_box(p)) {
 		return 0;
 	}
@@ -39,7 +37,6 @@ int retains_in_if_pos() {
 int separate_bool_still_ok() {
 	Box* p = alloc(Box);
 	bool ok = take_box(p);
-
 	if (!ok) {
 		return 1;
 	}
@@ -48,7 +45,6 @@ int separate_bool_still_ok() {
 
 int by_value_in_if() {
 	Box b = { .x = 1 };
-
 	if (!take_box_move(b)) {
 		return 1;
 	}

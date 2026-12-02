@@ -476,7 +476,10 @@ int test_buf_tiny_writes() {
 int test_buf_utf8_split() {
 	const char[..] name = "fs_pkg_buf_utf8.bin";
 	char euro[3] = {
-		0xe2, 0x82, 0xac };
+		0xe2,
+		0x82,
+		0xac
+	};
 	char got[8] = { 0 };
 	int i = 0;
 	fs_remove(name);
@@ -597,7 +600,6 @@ int test_buf_borrow_init() {
 int test_temp() {
 	char got[16] = { 0 };
 	int rc = 0;
-
 	pool p {
 		{
 			auto (d, ok) = fs_mkdir_temp(&p, "", "modc-fs-");
@@ -617,8 +619,7 @@ int test_temp() {
 			auto (d, ok) = fs_mkdir_temp(&p, "", "modc-*-tmp");
 			if (!ok || len(d) == 0) {
 				rc = 4;
-			} else if (!d.base().starts_with("modc-") ||
-				   !d.base().ends_with("-tmp")) {
+			} else if (!d.base().starts_with("modc-") || !d.base().ends_with("-tmp")) {
 				fs_remove(d);
 				rc = 5;
 			} else if (!fs_remove(d)) {

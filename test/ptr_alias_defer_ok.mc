@@ -8,7 +8,6 @@ void use(char* p) {
 
 int heap_path() {
 	char[..] s = alloc(char, 8);
-
 	defer release(&s);
 	s[0] = 'a';
 	s[1] = 0;
@@ -21,7 +20,6 @@ int heap_path() {
 int pool_path() {
 	pool p {
 		char[..] s = { 0 };
-
 		p.copy(&s, "hello");
 		char* z = ptr(s);
 		use(z);

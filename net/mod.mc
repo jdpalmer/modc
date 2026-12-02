@@ -26,11 +26,15 @@ static enum {
 };
 
 static struct NetParsed {
-	int kind; /* NetKind* */
-	int v6;   /* TCP: 0 = IPv4, 1 = IPv6, -1 = unspecified (DNS dial) */
+	int kind;
+	/* NetKind* */
+	int v6;
+	/* TCP: 0 = IPv4, 1 = IPv6, -1 = unspecified (DNS dial) */
 	int port;
-	int numeric; /* TCP: 1 if host empty or numeric IP (no DNS) */
-	char host[NetHostCap]; /* TCP host, unix path, or pipe name */
+	int numeric;
+	/* TCP: 1 if host empty or numeric IP (no DNS) */
+	char host[NetHostCap];
+	/* TCP host, unix path, or pipe name */
 };
 
 static bool net_eq_network(const char[..] network, const char[..] want) {
@@ -84,8 +88,7 @@ static bool net_looks_ipv6(const char[..] s) {
 		char c = s[i];
 		if (c == ':') {
 			colons++;
-		} else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
-				(c >= 'A' && c <= 'F') || c == '.')) {
+		} else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '.')) {
 			return false;
 		}
 	}
@@ -121,7 +124,6 @@ static bool net_parse_path(const char[..] network, const char[..] address, NetPa
 static bool net_parse(const char[..] network, const char[..] address, NetParsed* out) {
 	int want_v6 = -1;
 	int port = 0;
-
 	if (out == NULL) {
 		return false;
 	}
@@ -158,8 +160,7 @@ static bool net_parse(const char[..] network, const char[..] address, NetParsed*
 		}
 		want_v6 = 1;
 		out.numeric = 1;
-		if (!net_parse_port(address[i + 2 ..], &port) ||
-			!net_copy_host(address[1 .. i], out)) {
+		if (!net_parse_port(address[i + 2 ..], &port) || !net_copy_host(address[1 .. i], out)) {
 			return false;
 		}
 	} else {
@@ -195,8 +196,7 @@ static bool net_parse(const char[..] network, const char[..] address, NetParsed*
 				/* DNS hostname — family decided at dial (AF_UNSPEC when v6 < 0). */
 				out.numeric = 0;
 			}
-			if (!net_parse_port(address[colon + 1 ..], &port) ||
-				!net_copy_host(host, out)) {
+			if (!net_parse_port(address[colon + 1 ..], &port) || !net_copy_host(host, out)) {
 				return false;
 			}
 		}

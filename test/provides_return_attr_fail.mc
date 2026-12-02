@@ -2,7 +2,6 @@
 
 int* make() {
 	int* z = alloc(int);
-
 	return z;
 }
 

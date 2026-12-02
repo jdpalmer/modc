@@ -85,10 +85,8 @@ bool tty_set_raw(File* f) {
 		s.valid = 1;
 	}
 	/* Full editor console mode (jem.go term_windows_console / jem.c term_open). */
-	mode &= ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT |
-		ENABLE_QUICK_EDIT_MODE);
-	mode |= ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT | ENABLE_MOUSE_INPUT |
-		ENABLE_VIRTUAL_TERMINAL_INPUT;
+	mode &= ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT | ENABLE_QUICK_EDIT_MODE);
+	mode |= ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT | ENABLE_MOUSE_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT;
 	if (!SetConsoleMode(h, mode)) {
 		return false;
 	}
@@ -151,10 +149,8 @@ void tty_reapply_editor_mode(File* f) {
 		}
 	}
 	/* Output VT processing: without it, CSI fragments print as literal "?2". */
-	if (tty_out_configured && tty_out_handle != 0 &&
-		tty_out_handle != INVALID_HANDLE_VALUE && tty_desired_out_mode != 0) {
-		if (GetConsoleMode(tty_out_handle, &current) &&
-			current != tty_desired_out_mode) {
+	if (tty_out_configured && tty_out_handle != 0 && tty_out_handle != INVALID_HANDLE_VALUE && tty_desired_out_mode != 0) {
+		if (GetConsoleMode(tty_out_handle, &current) && current != tty_desired_out_mode) {
 			(void)SetConsoleMode(tty_out_handle, tty_desired_out_mode);
 		}
 	}
@@ -170,8 +166,10 @@ void tty_reapply_editor_mode(File* f) {
 	if (!GetConsoleScreenBufferInfo(h, &info)) {
 		return (tty_wsz0(), false);
 	}
-	WinSize out = { info.srWindow.Bottom - info.srWindow.Top + 1,
-			info.srWindow.Right - info.srWindow.Left + 1 };
+	WinSize out = {
+		info.srWindow.Bottom - info.srWindow.Top + 1,
+		info.srWindow.Right - info.srWindow.Left + 1
+	};
 	return (out, true);
 }
 
@@ -208,7 +206,7 @@ bool tty_wait_readable(File* f, int timeout_ms) {
 		if (timeout_ms == 0) {
 			return false;
 		}
-		DWORD timeout = timeout_ms < 0 ? 24u * 60u * 60u * 1000u: (DWORD)timeout_ms;
+		DWORD timeout = timeout_ms < 0 ? 24u * 60u * 60u * 1000u : (DWORD)timeout_ms;
 		while (waited < timeout) {
 			Sleep(step);
 			waited = waited + step;
@@ -229,7 +227,7 @@ bool tty_wait_readable(File* f, int timeout_ms) {
 		if (timeout_ms == 0) {
 			return false;
 		}
-		DWORD timeout = timeout_ms < 0 ? 24u * 60u * 60u * 1000u: (DWORD)timeout_ms;
+		DWORD timeout = timeout_ms < 0 ? 24u * 60u * 60u * 1000u : (DWORD)timeout_ms;
 		while (waited < timeout) {
 			Sleep(1);
 			waited = waited + 1;

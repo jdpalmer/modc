@@ -32,9 +32,8 @@ ifdef UBSAN
 CFLAGS += -O1 -fsanitize=undefined
 endif
 
-ifeq ($(filter check,$(MAKECMDGOALS)),check)
-export MODC_NO_SYSTEM_INCLUDES = 1
-endif
+# Do not export MODC_NO_SYSTEM_INCLUDES for `make check`: package tests such as
+# net need host socket headers. `modc selftest` already defaults to hermetic stubs.
 
 all: $(MODC)
 
@@ -52,6 +51,7 @@ format: $(MODC)
 	done
 
 # Fail if any formattable .mc differs from modc format output.
+# Read the file list from a temp file (not a pipe) so err=1 survives the loop.
 format-check: $(MODC)
 	@mkdir -p $(BUILD)
 	@err=0; \
@@ -62,13 +62,14 @@ format-check: $(MODC)
 		! -path './test/format/str_style.mc' \
 		! -path './test/pp_file_line_ok.mc' \
 		! -path './test/pp_file_line_test.mc' \
-		| while read -r f; do \
+		>$(BUILD)/fmtchk.list; \
+	while IFS= read -r f; do \
 		cp "$$f" $(BUILD)/fmtchk.mc; \
 		if ! ./modc format $(BUILD)/fmtchk.mc 2>/dev/null; then continue; fi; \
 		if ! diff -q "$$f" $(BUILD)/fmtchk.mc >/dev/null; then \
 			echo "not formatted: $$f"; err=1; \
 		fi; \
-	done; \
+	done <$(BUILD)/fmtchk.list; \
 	exit $$err
 
 $(BUILD)/version.h: $(ROOT)/VERSION
@@ -142,6 +143,7 @@ check: $(MODC)
 		test $$? -eq 0
 	@! grep -q 'signed integer overflow' $(BUILD)/overflow_add_release.err
 	@grep -q 'wrapped' $(BUILD)/overflow_add_release.out
+	./modc test --release test/special/wrap_test.mc
 	# --release: copy soft-fails (false) instead of bounds trap
 	./modc build --release -o $(BUILD)/copy_release test/copy_oob.mc
 	@$(BUILD)/copy_release >$(BUILD)/copy_release.out 2>$(BUILD)/copy_release.err; test $$? -eq 0

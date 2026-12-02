@@ -10,10 +10,9 @@ bool take_box([[retains]] Box* p) {
 }
 
 int main() {
-	Box *[..] items = { 0 };
+	Box*[..] items = { 0 };
 	Box* p = alloc(Box);
 	Box* q = alloc(Box);
-
 	defer release(&items);
 	*p = (Box){ .x = 1 };
 	*q = (Box){ .x = 2 };

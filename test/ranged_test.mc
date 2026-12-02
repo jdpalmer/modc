@@ -116,24 +116,14 @@ int cap_ranged() {
 
 int main() {
 	assert_eq(from_array(), 10);
-
 	assert_eq(from_ptr(), 60);
-
 	assert_eq(index_write(), 15);
-
 	assert_eq(roundtrip(), 9);
-
 	assert_eq(ranged_size(), 24);
-
 	assert(from_string());
-
 	assert_eq(len_fixed(), 5);
-
 	assert_eq(len_ranged(), 3);
-
 	assert_eq(from_scratch(), 3);
-
 	assert_eq(cap_ranged(), 3);
-
 	return 0;
 }

@@ -3,7 +3,6 @@
 int main() {
 	void* p = malloc(8);
 	void* q = calloc(1, 8);
-
 	if (p != NULL) {
 		free(p);
 	}

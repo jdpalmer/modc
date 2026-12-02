@@ -50,7 +50,7 @@ int utf8_rune_len(uint32_t r) {
 }
 
 // Strict decode at offset → (rune, size). Failure → (0, 0).
-(uint32_t, size_t)(const char[..] data).decode_strict(size_t offset) {
+(uint32_t, size_t) (const char[..] data).decode_strict(size_t offset) {
 	size_t n = len(data);
 	if (offset >= n) {
 		return (0, 0);
@@ -97,7 +97,7 @@ int utf8_rune_len(uint32_t r) {
 // Empty / OOB → (0, 0) — not U+FFFD (unlike Go DecodeRune on empty).
 // Invalid or truncated sequences → (first_byte, 1), after rejecting bad trails /
 // overlongs / surrogates via the same rules as decode_strict.
-(uint32_t, size_t)(const char[..] data).decode_rune(size_t offset) {
+(uint32_t, size_t) (const char[..] data).decode_rune(size_t offset) {
 	size_t n = len(data);
 	if (offset >= n) {
 		return (0, 0);
@@ -110,7 +110,7 @@ int utf8_rune_len(uint32_t r) {
 }
 
 // Next rune start after offset (clamped). Uses tolerant decode size.
-size_t(const char[..] data).next_offset(size_t offset) {
+size_t (const char[..] data).next_offset(size_t offset) {
 	auto (r, sz) = data.decode_rune(offset);
 	(void)r;
 	if (sz == 0) {
@@ -120,13 +120,13 @@ size_t(const char[..] data).next_offset(size_t offset) {
 }
 
 // Start of the rune before offset (or 0).
-size_t(const char[..] data).prev_offset(size_t offset) {
+size_t (const char[..] data).prev_offset(size_t offset) {
 	if (offset == 0 || len(data) == 0) {
 		return 0;
 	}
 	size_t i = offset - 1;
 	if (i >= len(data)) {
-		i = len(data) - 1;
+		i = len(data)-1;
 	}
 	while (i > 0 && !utf8_rune_start(data[i])) {
 		i--;
@@ -135,7 +135,7 @@ size_t(const char[..] data).prev_offset(size_t offset) {
 }
 
 // True when data is entirely well-formed UTF-8 (including empty).
-bool(const char[..] data).is_utf8() {
+bool (const char[..] data).is_utf8() {
 	size_t offset = 0;
 	while (offset < len(data)) {
 		auto (r, used) = data.decode_strict(offset);
@@ -149,7 +149,7 @@ bool(const char[..] data).is_utf8() {
 }
 
 // Number of runes under tolerant decode (erroneous bytes count as one each).
-size_t(const char[..] data).rune_count() {
+size_t (const char[..] data).rune_count() {
 	size_t n = 0;
 	size_t i = 0;
 	while (i < len(data)) {
@@ -167,7 +167,7 @@ size_t(const char[..] data).rune_count() {
 // Length of the longest prefix that ends on a rune boundary.
 // Incomplete trailing multi-byte sequence is excluded (for buffered I/O).
 // Invalid lead before a trail → length up to that lead (exclusive).
-size_t(const char[..] data).complete_len() {
+size_t (const char[..] data).complete_len() {
 	size_t n = len(data);
 	size_t trail = 0;
 	size_t need = 1;
@@ -220,13 +220,13 @@ size_t utf8_encode_rune(uint32_t r, char[..] out) {
 	}
 	if (r < 0x10000) {
 		out[0] = (char)(0xE0 | (r >> 12));
-		out[1] = (char)(0x80 | ((r >> 6)& 0x3F));
+		out[1] = (char)(0x80 | ((r >> 6) & 0x3F));
 		out[2] = (char)(0x80 | (r & 0x3F));
 		return 3;
 	}
 	out[0] = (char)(0xF0 | (r >> 18));
-	out[1] = (char)(0x80 | ((r >> 12)& 0x3F));
-	out[2] = (char)(0x80 | ((r >> 6)& 0x3F));
+	out[1] = (char)(0x80 | ((r >> 12) & 0x3F));
+	out[2] = (char)(0x80 | ((r >> 6) & 0x3F));
 	out[3] = (char)(0x80 | (r & 0x3F));
 	return 4;
 }
@@ -247,7 +247,7 @@ int utf8_rune_width(uint32_t r) {
 
 // Display columns for data[0..byte_end). Stops on incomplete trailing bytes.
 // Zero-width runes are counted as 1 column (editor caret / fill convention).
-int(const char[..] data).prefix_cols(size_t byte_end) {
+int (const char[..] data).prefix_cols(size_t byte_end) {
 	size_t i = 0;
 	int cols = 0;
 	size_t n = len(data);

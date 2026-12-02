@@ -5,7 +5,6 @@
 int main() {
 	char[..] s = ranged("hi", 2);
 	char* z = cstr(s);
-
 	(void)z;
 	return 0;
 }

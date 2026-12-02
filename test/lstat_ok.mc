@@ -1,6 +1,6 @@
 #include <sys/stat.h>
 
-int lstat_smoke(const char *path, struct stat *st) {
+int lstat_smoke(const char* path, struct stat* st) {
 	if (lstat(path, st) != 0) {
 		return 0;
 	}

@@ -8,6 +8,6 @@ int from_hdr(int x) {
 }
 
 int main() {
- assert_eq(from_hdr(2), 1);
-	return 0; 
+	assert_eq(from_hdr(2), 1);
+	return 0;
 }

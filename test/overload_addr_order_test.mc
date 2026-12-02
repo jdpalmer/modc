@@ -14,9 +14,8 @@ overload int max(int a, int b) {
 }
 
 int main() {
-	int (*pi)(int, int) = &max;
-	float (*pf)(float, float) = max;
-
+	int(*pi)(int, int) = &max;
+	float(*pf)(float, float) = max;
 	assert_eq(pi(0, 0), 11);
 	assert_eq(pf(0.0f, 0.0f), 22.0f);
 	return 0;

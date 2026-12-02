@@ -104,20 +104,12 @@ int via_ptr_value() {
 
 int main() {
 	assert(via_call());
-
 	assert(via_assign());
-
 	assert(via_nested());
-
 	assert(named_no_upcast_compiles_field());
-
 	assert(via_value_call());
-
 	assert(via_value_assign());
-
 	assert(via_value_nested());
-
 	assert(via_ptr_value());
-
 	return 0;
 }

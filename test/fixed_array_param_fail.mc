@@ -2,7 +2,6 @@
 
 int sum8(int a[8]) {
 	int[..] s = ranged(a, 8);
-
 	return s[0];
 }
 

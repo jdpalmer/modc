@@ -2,8 +2,7 @@
 #include <stddef.h>
 
 int main() {
-	size_t n = (~(size_t)0) / sizeof(int) + 1;
-
+	size_t n = (~(size_t)0) / sizeof(int)+1;
 	alloc(int, n);
 	return 0;
 }

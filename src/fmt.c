@@ -7,7 +7,9 @@
  * Source newlines are ignored except as blank-line hints and to end
  * `#` directive lines; the printer inserts breaks after `;` / `{` / `}`
  * (not inside () / []), after `,` in multi-item enum bodies, and keeps
- * single-item enum/union/`= { … }` bodies on one line with the opening brace.
+ * single-item enum/union/`= { … }` bodies on one line with the opening brace;
+ * multi-item initializers break after `{` and after each `,`, with `}` on its
+ * own line (same shape as multi-item enums).
  */
 #include "ast.h"
 #include <errno.h>
@@ -33,8 +35,84 @@ enum {
 	BkEnumMulti = 2,
 	BkUnion = 3,
 	BkUnionMulti = 4,
-	BkInit = 5
+	BkInit = 5,
+	BkStruct = 6,
+	BkInitMulti = 7,
+	BkDo = 8
 };
+
+/* Role of `){` — compound literal vs function/method body vs control. */
+enum {
+	RlOther = 0,
+	RlFnBody = 1, /* f() { / .m() { / func-decl ){ */
+	RlControl = 2, /* if/for/while/switch ( … ) { */
+	RlCompoundLit = 3 /* (T){ … } */
+};
+
+static Tok* prev_code(Tok* tokens, int i);
+static Tok* next_code(Tok* tokens, int n, int i);
+static int lparen_is_func_decl(Tok* tokens, int n, int i);
+static int paren_expr_is_cast(Tok* tokens, int rparen_i);
+static int matching_lparen(Tok* tokens, int rparen_i);
+static int matching_rparen(Tok* tokens, int n, int lparen_i);
+
+static int
+is_ctrl_paren_kw(int kw) {
+	return kw == KwIf || kw == KwFor || kw == KwWhile || kw == KwSwitch;
+}
+
+static int
+is_assign_punct(int p) {
+	switch (p) {
+	case PnEq:
+	case PnPlusEq:
+	case PnMinusEq:
+	case PnStarEq:
+	case PnSlashEq:
+	case PnPercentEq:
+	case PnAmpEq:
+	case PnPipeEq:
+	case PnCaretEq:
+	case PnShlEq:
+	case PnShrEq:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+static int
+brace_is_multi(int kind) {
+	return kind == BkEnumMulti || kind == BkUnionMulti || kind == BkInitMulti;
+}
+
+/* Single-item enum/union/init: keep `{` on the same line. */
+static int
+brace_stays_inline(int kind) {
+	return kind == BkEnum || kind == BkUnion || kind == BkInit;
+}
+
+/*
+ * Break after `,` inside the brace body.
+ * BkEnum (single) is included so a trailing comma still wraps; BkInit is not —
+ * one-item inits stay `= { 0 }` even with a trailing comma.
+ */
+static int
+brace_break_on_comma(int kind) {
+	return kind == BkEnum || kind == BkEnumMulti || kind == BkInitMulti;
+}
+
+/* struct/enum/union body that may be followed by a declarator name. */
+static int
+brace_tag_trailer(int kind) {
+	return kind == BkStruct || kind == BkEnum || kind == BkEnumMulti ||
+	       kind == BkUnion || kind == BkUnionMulti;
+}
+
+static int
+brace_is_init(int kind) {
+	return kind == BkInit || kind == BkInitMulti;
+}
 
 // Grow the output buffer when appending would exceed capacity.
 static void
@@ -119,55 +197,109 @@ is_type_kw(int kw) {
 	}
 }
 
-static Tok* next_code(Tok* tokens, int n, int i);
+/* Skip leading [[…]] attributes; return the following code token (or t). */
+static Tok*
+skip_leading_attrs(Tok* tokens, int n, Tok* t) {
+	int i, depth;
+	Tok *second, *u, *close;
 
-// True when tokens[i] is '(' of a method declarator (T *recv).name.
+	while (t != NULL) {
+		if (t->kind != TkPunct || t->punct != PnLbrack)
+			return t;
+		second = next_code(tokens, n, (int)(t - tokens));
+		if (second == NULL || second->kind != TkPunct || second->punct != PnLbrack)
+			return t;
+		depth = 0;
+		close = NULL;
+		for (i = (int)(second - tokens) + 1; i < n; i++) {
+			u = &tokens[i];
+			if (u->kind == TkNewline || u->kind == TkComment)
+				continue;
+			if (u->kind != TkPunct)
+				continue;
+			if (u->punct == PnLbrack) {
+				depth++;
+				continue;
+			}
+			if (u->punct != PnRbrack)
+				continue;
+			if (depth > 0) {
+				depth--;
+				continue;
+			}
+			close = next_code(tokens, n, i);
+			if (close == NULL || close->kind != TkPunct || close->punct != PnRbrack)
+				return t;
+			t = next_code(tokens, n, (int)(close - tokens));
+			break;
+		}
+		if (close == NULL)
+			return t;
+	}
+	return t;
+}
+
+/*
+ * True when tokens[i] is '(' of a method declarator: (Recv).name(
+ * Recv may be T* r, T[..] s, const? char[..] s, etc.
+ */
 static int
 method_recv_lparen(Tok* tokens, int n, int i) {
-	Tok *t, *star, *name, *rp, *dot, *meth;
+	Tok *prev, *rp, *dot, *meth;
+	int rp_i;
 
 	if (i < 0 || i >= n || tokens[i].kind != TkPunct || tokens[i].punct != PnLparen)
 		return 0;
-	t = next_code(tokens, n, i);
-	if (t == NULL)
+	rp_i = matching_rparen(tokens, n, i);
+	if (rp_i < 0)
 		return 0;
-	if (t->kind == TkKw && (t->kw == KwStruct || t->kw == KwUnion || t->kw == KwEnum)) {
-		t = next_code(tokens, n, (int)(t - tokens));
-		if (t == NULL || t->kind != TkIdent)
-			return 0;
-	} else if (t->kind != TkIdent)
-		return 0;
-	star = next_code(tokens, n, (int)(t - tokens));
-	if (star == NULL || star->kind != TkPunct || star->punct != PnStar)
-		return 0;
-	while (star && star->kind == TkPunct && star->punct == PnStar)
-		star = next_code(tokens, n, (int)(star - tokens));
-	name = star;
-	if (name == NULL || name->kind != TkIdent)
-		return 0;
-	rp = next_code(tokens, n, (int)(name - tokens));
-	if (rp == NULL || rp->kind != TkPunct || rp->punct != PnRparen)
-		return 0;
-	dot = next_code(tokens, n, (int)(rp - tokens));
+	rp = &tokens[rp_i];
+	dot = next_code(tokens, n, rp_i);
 	if (dot == NULL || dot->kind != TkPunct || dot->punct != PnDot)
 		return 0;
 	meth = next_code(tokens, n, (int)(dot - tokens));
-	return meth != NULL && meth->kind == TkIdent;
-}
+	if (meth == NULL || meth->kind != TkIdent)
+		return 0;
+	/*
+	 * Decl site has a return type before '(' — not call chains like
+	 * `ranged(p, n).len` / `x = foo(a).bar()`.
+	 */
+	prev = prev_code(tokens, i);
+	if (prev == NULL)
+		return 0;
+	if (prev->kind == TkIdent || prev->kind == TkKw) {
+		Tok* before = prev_code(tokens, (int)(prev - tokens));
 
-// Control keywords that need a space before their following '('.
-static int
-kw_space_before_paren(int kw) {
-	switch (kw) {
-	case KwIf:
-	case KwFor:
-	case KwWhile:
-	case KwSwitch:
-		return 1;
-	default:
+		if (before == NULL)
+			return 1; /* file-scope: Type (Recv).m */
+		if (before->kind == TkKw) {
+			if (before->kw == KwReturn || before->kw == KwCase)
+				return 0; /* return ranged(...).m */
+			if (is_type_kw(before->kw) || before->kw == KwStatic || before->kw == KwExtern ||
+			    before->kw == KwInline || before->kw == KwOverload || before->kw == KwTypedef ||
+			    before->kw == KwConst || before->kw == KwAuto)
+				return 1;
+			return 0;
+		}
+		if (before->kind == TkIdent)
+			return 1; /* MyAlias (Recv).m */
+		if (before->kind == TkPunct) {
+			/* New declaration after ; { } */
+			if (before->punct == PnSemi || before->punct == PnLbrace || before->punct == PnRbrace)
+				return 1;
+			/* Expression / call context. */
+			return 0;
+		}
 		return 0;
 	}
+	if (prev->kind == TkPunct &&
+	    (prev->punct == PnRbrack || prev->punct == PnRparen || prev->punct == PnStar ||
+	     prev->punct == PnQuestion || prev->punct == PnGt))
+		return 1;
+	return 0;
 }
+
+static int attr_open_lbrack(Tok* tokens, int rbrack_i);
 
 // True when a token can end a postfix/unary operand (no space before next op).
 static int
@@ -221,8 +353,14 @@ starts_expr(Tok* t) {
 
 // Distinguish binary multiplication from declarator * (atom followed by expr).
 static int
-binary_star(Tok* left, Tok* right) {
-	return is_atom(left) && starts_expr(right);
+binary_star(Tok* tokens, Tok* left, Tok* right) {
+	if (!is_atom(left) || !starts_expr(right))
+		return 0;
+	/* (T)*p — cast then unary *; not (T) * p multiply. */
+	if (left->kind == TkPunct && left->punct == PnRparen &&
+	    paren_expr_is_cast(tokens, (int)(left - tokens)))
+		return 0;
+	return 1;
 }
 
 // True when + - * & may be unary (operand follows a prefix context).
@@ -234,21 +372,12 @@ unary_context(Tok* before) {
 		return before->kw == KwReturn || before->kw == KwCase;
 	if (before->kind != TkPunct)
 		return 0;
+	if (is_assign_punct(before->punct))
+		return 1;
 	switch (before->punct) {
 	case PnLparen:
 	case PnLbrack:
 	case PnLbrace:
-	case PnEq:
-	case PnPlusEq:
-	case PnMinusEq:
-	case PnStarEq:
-	case PnSlashEq:
-	case PnPercentEq:
-	case PnAmpEq:
-	case PnPipeEq:
-	case PnCaretEq:
-	case PnShlEq:
-	case PnShrEq:
 	case PnComma:
 	case PnSemi:
 	case PnColon:
@@ -342,6 +471,8 @@ operand_after_cast(Tok* cur) {
 		return 0;
 	if (cur->kind == TkIdent || cur->kind == TkNumber || cur->kind == TkCharLit || cur->kind == TkString)
 		return 1;
+	if (cur->kind == TkKw && cur->kw == KwSizeof)
+		return 1; /* (int)sizeof(x) */
 	if (cur->kind == TkPunct) {
 		switch (cur->punct) {
 		case PnLparen:
@@ -349,6 +480,8 @@ operand_after_cast(Tok* cur) {
 		case PnAmp:
 		case PnBang:
 		case PnTilde:
+		case PnPlus:
+		case PnMinus: /* (size_t)-1 */
 		case PnPlusPlus:
 		case PnMinusMinus:
 			return 1;
@@ -385,12 +518,17 @@ space_before_lparen(Tok* tokens, int n, int i) {
 	if (method_recv_lparen(tokens, n, i))
 		return 1;
 	if (prev->kind == TkKw) {
-		if (kw_space_before_paren(prev->kw) || kw_space_after(prev))
+		if (is_ctrl_paren_kw(prev->kw) || kw_space_after(prev))
 			return 1;
 		return 0;
 	}
 	if (prev->kind == TkPunct) {
-		if (prev->punct == PnComma || prev->punct == PnEq)
+		if (prev->punct == PnComma || is_assign_punct(prev->punct) ||
+		    prev->punct == PnQuestion || prev->punct == PnColon)
+			return 1; /* a ? (T)x : (U)y */
+		/* [[provides]] (T, bool) — space after attribute close. */
+		if (prev->punct == PnRbrack &&
+		    attr_open_lbrack(tokens, (int)(prev - tokens)) >= 0)
 			return 1;
 		if (prev->punct == PnPlus || prev->punct == PnMinus) {
 			left = prev_code(tokens, (int)(prev - tokens));
@@ -400,7 +538,14 @@ space_before_lparen(Tok* tokens, int n, int i) {
 		}
 		if (prev->punct == PnStar) {
 			left = prev_code(tokens, (int)(prev - tokens));
-			if (binary_star(left, next_code(tokens, n, i)))
+			if (binary_star(tokens, left, next_code(tokens, n, i)))
+				return 1;
+			return 0;
+		}
+		/* Unary &: `&(T){…}` / `&x` — no space. Binary `a & (b)` keeps space. */
+		if (prev->punct == PnAmp) {
+			left = prev_code(tokens, (int)(prev - tokens));
+			if (left && is_atom(left))
 				return 1;
 			return 0;
 		}
@@ -410,13 +555,12 @@ space_before_lparen(Tok* tokens, int n, int i) {
 	return 0;
 }
 
-// True when (…) before the current token is a cast, not a parenthesized expr.
+/* Matching '(' index for ')' at rparen_i, or -1. */
 static int
-paren_expr_is_cast(Tok* tokens, int rparen_i) {
-	int depth, i, comma;
+matching_lparen(Tok* tokens, int rparen_i) {
+	int depth, i;
 
 	depth = 0;
-	comma = 0;
 	for (i = rparen_i; i >= 0; i--) {
 		Tok* t = &tokens[i];
 
@@ -425,18 +569,157 @@ paren_expr_is_cast(Tok* tokens, int rparen_i) {
 		if (t->kind != TkPunct)
 			continue;
 		if (t->punct == PnRparen) {
-			if (depth == 0)
-				depth = 1;
-			else
-				depth++;
-		} else if (t->punct == PnLparen) {
+			depth++;
+			continue;
+		}
+		if (t->punct == PnLparen) {
 			depth--;
 			if (depth == 0)
-				return !comma;
-		} else if (t->punct == PnComma && depth == 1)
-			comma = 1;
+				return i;
+		}
 	}
-	return 0;
+	return -1;
+}
+
+/* Matching ')' index for '(' at lparen_i, or -1. */
+static int
+matching_rparen(Tok* tokens, int n, int lparen_i) {
+	int depth, i;
+
+	depth = 0;
+	for (i = lparen_i; i < n; i++) {
+		Tok* t = &tokens[i];
+
+		if (t->kind == TkNewline || t->kind == TkComment)
+			continue;
+		if (t->kind == TkEof)
+			return -1;
+		if (t->kind != TkPunct)
+			continue;
+		if (t->punct == PnLparen) {
+			depth++;
+			continue;
+		}
+		if (t->punct == PnRparen) {
+			depth--;
+			if (depth == 0)
+				return i;
+		}
+	}
+	return -1;
+}
+
+/* True when ')' at rparen_i closes a function declarator `f(…)` / `f()`. */
+static int
+lparen_is_func_decl_before_rparen(Tok* tokens, int n, int rparen_i) {
+	int lp;
+
+	lp = matching_lparen(tokens, rparen_i);
+	if (lp < 0)
+		return 0;
+	return lparen_is_func_decl(tokens, n, lp);
+}
+
+/*
+ * Classify `){`: function/method body, control statement, or compound literal.
+ * rparen_i is the index of `)`.
+ */
+static int
+rparen_lbrace_kind(Tok* tokens, int n, int rparen_i) {
+	int lp;
+	Tok* b;
+
+	if (lparen_is_func_decl_before_rparen(tokens, n, rparen_i))
+		return RlFnBody;
+	lp = matching_lparen(tokens, rparen_i);
+	b = lp >= 0 ? prev_code(tokens, lp) : NULL;
+	if (b && b->kind == TkIdent)
+		return RlFnBody; /* name() { / .name() { */
+	if (b && b->kind == TkKw && is_ctrl_paren_kw(b->kw))
+		return RlControl;
+	return RlCompoundLit; /* (T){ … } */
+}
+
+/*
+ * True when (…) before the current token is a cast, not a parenthesized expr.
+ * (int)x / (Fs*)p / (char[..]*)s are casts; (a + b)& c is grouping.
+ */
+static int
+paren_expr_is_cast(Tok* tokens, int rparen_i) {
+	int lp, depth, i;
+	int has_type_kw, has_star_or_brack, nident;
+
+	lp = matching_lparen(tokens, rparen_i);
+	if (lp < 0)
+		return 0;
+	depth = 0;
+	has_type_kw = 0;
+	has_star_or_brack = 0;
+	nident = 0;
+	for (i = rparen_i - 1; i > lp; i--) {
+		Tok* t = &tokens[i];
+
+		if (t->kind == TkNewline || t->kind == TkComment)
+			continue;
+		if (t->kind == TkPunct) {
+			if (t->punct == PnRparen) {
+				depth++;
+				continue;
+			}
+			if (t->punct == PnLparen) {
+				if (depth == 0)
+					continue; /* shouldn't reach outer '(' */
+				depth--;
+				continue;
+			}
+			if (depth != 0)
+				continue;
+			if (t->punct == PnComma)
+				return 0;
+			if (t->punct == PnStar || t->punct == PnAmp) {
+				has_star_or_brack = 1;
+				continue;
+			}
+			if (t->punct == PnLbrack || t->punct == PnRbrack || t->punct == PnDotDot) {
+				has_star_or_brack = 1;
+				continue;
+			}
+			/* Infix ops → parenthesized expression, not a cast. */
+			if (is_binary_punct(t->punct) || is_assign_punct(t->punct) ||
+			    t->punct == PnQuestion || t->punct == PnColon ||
+			    t->punct == PnPlusPlus || t->punct == PnMinusMinus ||
+			    t->punct == PnBang || t->punct == PnTilde)
+				return 0;
+			continue;
+		}
+		if (depth != 0)
+			continue;
+		if (t->kind == TkKw && is_type_kw(t->kw)) {
+			has_type_kw = 1;
+			continue;
+		}
+		if (t->kind == TkIdent) {
+			nident++;
+			continue;
+		}
+		if (t->kind == TkNumber || t->kind == TkString || t->kind == TkCharLit)
+			return 0;
+		if (t->kind == TkKw)
+			return 0;
+	}
+	return has_type_kw || has_star_or_brack || nident > 0;
+}
+
+/* No space between cast `)` and the following operand: (T)x / (T)*p / (int)sizeof. */
+static int
+tight_after_cast_rparen(Tok* tokens, Tok* rparen, Tok* cur) {
+	if (rparen == NULL || cur == NULL)
+		return 0;
+	if (rparen->kind != TkPunct || rparen->punct != PnRparen)
+		return 0;
+	if (!paren_expr_is_cast(tokens, (int)(rparen - tokens)))
+		return 0;
+	return operand_after_cast(cur);
 }
 
 // True when ( … ) at i opens a function parameter list (name/kw before '(').
@@ -460,13 +743,94 @@ func_param_lparen(Tok* tokens, int i) {
 	return 0;
 }
 
+/*
+ * True when '(' at i starts a function declarator / method receiver, not a call.
+ * malloc(n * elemsz) is a call; int f(Fs *p) / (T, bool) g(Pool *p) are decls.
+ */
+static int
+lparen_is_func_decl(Tok* tokens, int n, int i) {
+	Tok *name, *before;
+	int attr;
+
+	if (method_recv_lparen(tokens, n, i))
+		return 1;
+	if (!func_param_lparen(tokens, i))
+		return 0;
+	name = prev_code(tokens, i);
+	if (name == NULL)
+		return 0;
+	before = prev_code(tokens, (int)(name - tokens));
+	while (before && before->kind == TkPunct && before->punct == PnRbrack) {
+		attr = attr_open_lbrack(tokens, (int)(before - tokens));
+		if (attr < 0)
+			break;
+		before = prev_code(tokens, attr);
+	}
+	if (before == NULL)
+		return 0;
+	if (before->kind == TkKw &&
+	    (is_type_kw(before->kw) || before->kw == KwStatic || before->kw == KwTypedef ||
+	     before->kw == KwExtern || before->kw == KwInline || before->kw == KwOverload))
+		return 1;
+	if (before->kind == TkIdent)
+		return 1; /* MyType f( / multi-token return type */
+	if (before->kind == TkPunct && before->punct == PnDot)
+		return 1; /* .method( params ) */
+	if (before->kind == TkPunct &&
+	    (before->punct == PnStar || before->punct == PnRparen || before->punct == PnRbrack))
+		return 1; /* T* f( / (T, bool) f( / T[..] f( */
+	return 0; /* call: f( after = ; { } return … */
+}
+
+/*
+ * If tokens[rbrack_i] is the final ] of a C23 [[…]] attribute, return the
+ * index of the opening [, else -1. Attributes may contain () (e.g. format).
+ */
+static int
+attr_open_lbrack(Tok* tokens, int rbrack_i) {
+	Tok *r1, *r0, *t, *l0;
+	int i, depth;
+
+	r1 = &tokens[rbrack_i];
+	if (r1->kind != TkPunct || r1->punct != PnRbrack)
+		return -1;
+	r0 = prev_code(tokens, rbrack_i);
+	if (r0 == NULL || r0->kind != TkPunct || r0->punct != PnRbrack)
+		return -1;
+	depth = 0;
+	for (i = (int)(r0 - tokens) - 1; i >= 0; i--) {
+		t = &tokens[i];
+		if (t->kind == TkNewline || t->kind == TkComment)
+			continue;
+		if (t->kind != TkPunct)
+			continue;
+		if (t->punct == PnRbrack) {
+			depth++;
+			continue;
+		}
+		if (t->punct == PnLbrack) {
+			if (depth > 0) {
+				depth--;
+				continue;
+			}
+			l0 = prev_code(tokens, i);
+			if (l0 && l0->kind == TkPunct && l0->punct == PnLbrack)
+				return (int)(l0 - tokens);
+			return -1;
+		}
+	}
+	return -1;
+}
+
 // True when * at i sits in a declaration/parameter context (not an expression).
 static int
 decl_star_context(Tok* tokens, int n, int i) {
 	int j;
 
+	(void)n;
 	for (j = i - 1; j >= 0; j--) {
 		Tok* t = &tokens[j];
+		int attr;
 
 		if (t->kind == TkNewline || t->kind == TkComment)
 			continue;
@@ -474,35 +838,52 @@ decl_star_context(Tok* tokens, int n, int i) {
 			if (t->punct == PnHash)
 				return 1; /* after #else / #endif / … */
 			if (t->punct == PnLparen) {
-				if (method_recv_lparen(tokens, n, j) || func_param_lparen(tokens, j))
+				if (lparen_is_func_decl(tokens, n, j))
 					return 1;
+				return 0; /* call argument: a * b is multiply */
+			}
+			if (t->punct == PnComma)
+				continue; /* keep scanning; decide at '(' or '=' */
+			if (t->punct == PnSemi || t->punct == PnLbrace || t->punct == PnRbrace)
+				return 1;
+			if (t->punct == PnRbrack) {
+				Tok* before;
+
+				attr = attr_open_lbrack(tokens, j);
+				if (attr >= 0) {
+					j = attr; /* continue walks before [[ */
+					continue;
+				}
+				/* Prior param/type T[..] — keep scanning to '(' / ';'. */
+				before = prev_code(tokens, j);
+				if (before && before->kind == TkPunct && before->punct == PnDotDot)
+					continue;
 				return 0;
 			}
-			if (t->punct == PnSemi || t->punct == PnLbrace || t->punct == PnRbrace || t->punct == PnComma)
-				return 1;
-			if (is_binary_punct(t->punct) || t->punct == PnEq || t->punct == PnLbrack ||
-			    t->punct == PnRbrack || t->punct == PnQuestion || t->punct == PnColon)
+			/*
+			 * Keep scanning through #include <...> angle brackets.
+			 * Treating < / > as expression ops would make
+			 * `#include <stdio.h>` / `FILE* f` look like a binary *.
+			 */
+			if (t->punct == PnLt || t->punct == PnGt)
+				continue;
+			/* Prior Type* / & / const? / T[..] in a parameter list — keep scanning. */
+			if (t->punct == PnStar || t->punct == PnAmp || t->punct == PnQuestion ||
+			    t->punct == PnLbrack || t->punct == PnDotDot)
+				continue;
+			if (is_binary_punct(t->punct) || is_assign_punct(t->punct) || t->punct == PnColon)
 				return 0;
 			continue;
 		}
 		if (t->kind == TkKw) {
 			Tok* before;
 
-			switch (t->kw) {
-			case KwReturn:
-			case KwIf:
-			case KwFor:
-			case KwWhile:
-			case KwSwitch:
-			case KwCase:
-			case KwElse:
+			if (t->kw == KwReturn || is_ctrl_paren_kw(t->kw) || t->kw == KwCase || t->kw == KwElse) {
 				/* `#else` / `#if` — not a control statement. */
 				before = prev_code(tokens, j);
 				if (before && before->kind == TkPunct && before->punct == PnHash)
 					return 1;
 				return 0;
-			default:
-				break;
 			}
 		}
 	}
@@ -526,20 +907,28 @@ pointer_decl_star(Tok* tokens, int n, int i) {
 	/* T** p: each * after a declarator * stays a declarator. */
 	if (prev->kind == TkPunct && prev->punct == PnStar)
 		return pointer_decl_star(tokens, n, (int)(prev - tokens));
-	if (prev->kind == TkPunct && prev->punct == PnRparen && paren_expr_is_cast(tokens, (int)(prev - tokens)))
-		return 1;
 	/* char[..]* s */
 	if (prev->kind == TkPunct && prev->punct == PnRbrack) {
 		before = prev_code(tokens, (int)(prev - tokens));
 		if (before && before->kind == TkPunct && before->punct == PnDotDot)
 			return 1;
 	}
-	/* Type * name / Type ** name / Type (*fp)() */
+	/* const?* — rare; const? T* handled via Ident path after ?. */
+	if (prev->kind == TkPunct && prev->punct == PnQuestion)
+		return 0;
+	/* (Type*) cast — * before ')' */
+	if (prev->kind == TkIdent && next && next->kind == TkPunct && next->punct == PnRparen)
+		return 1;
+	/* (File *, …) return/param tuple — * before ',' */
+	if (prev->kind == TkIdent && next && next->kind == TkPunct && next->punct == PnComma)
+		return 1;
+	/* Type * name / Type*[..] / Type ** / Type (*fp) */
 	if (prev->kind == TkIdent && next &&
 	    (next->kind == TkIdent ||
-	     (next->kind == TkPunct && (next->punct == PnStar || next->punct == PnLparen))))
+	     (next->kind == TkPunct &&
+	      (next->punct == PnStar || next->punct == PnLparen || next->punct == PnLbrack))))
 		return decl_star_context(tokens, n, i);
-	if (binary_star(prev, next))
+	if (binary_star(tokens, prev, next))
 		return 0;
 	return 0;
 }
@@ -564,7 +953,9 @@ dir_space(Tok* prev, Tok* cur) {
 		return 0;
 	if (cp == PnLparen && (prev->kind == TkIdent || prev->kind == TkKw) && !cur->ws)
 		return 0;
-	if (cp == PnComma || cp == PnRparen)
+	if (pp == PnLparen || pp == PnLbrack)
+		return 0; /* c_libs(ws2_32), defined(FOO) */
+	if (cp == PnComma || cp == PnRparen || cp == PnRbrack)
 		return 0;
 	if (prev->kind == TkString || cur->kind == TkString)
 		return 1;
@@ -593,8 +984,18 @@ space_between(Tok* tokens, int n, int i) {
 
 	if (cp == PnComma || cp == PnSemi || cp == PnRparen || cp == PnRbrack)
 		return 0;
-	if (cp == PnDot || cp == PnArrow)
+	/* const? stays glued; ternary `a ? b` takes spaces. */
+	if (cp == PnQuestion) {
+		if (prev->kind == TkKw && prev->kw == KwConst)
+			return 0;
+		return 1;
+	}
+	if (cp == PnDot || cp == PnArrow) {
+		/* Designated init: `{ .field` / `, .field`; member access stays tight. */
+		if (pp == PnLbrace || pp == PnComma)
+			return 1;
 		return 0;
+	}
 	if (cp == PnDotDot) {
 		if (prev->kind == TkPunct && prev->punct == PnLbrack)
 			return 0;
@@ -602,10 +1003,19 @@ space_between(Tok* tokens, int n, int i) {
 	}
 	if (cp == PnPlusPlus || cp == PnMinusMinus)
 		return 0;
-	if (cp == PnLbrack)
+	if (cp == PnLbrack) {
+		/* Designated index: `{ [0] =` / `, [1] =`. */
+		if (pp == PnLbrace || pp == PnComma)
+			return 1;
 		return 0;
-	/* Labels / ternary: no space before `:`. C23 `enum : T` / `enum Tag : T`: space. */
+	}
+	/*
+	 * Colon spacing: `enum : T` and ternary `a ? b : c` take a space before
+	 * `:`; labels / `case` do not (`label:`, `case 1:`).
+	 */
 	if (cp == PnColon) {
+		int depth, j;
+
 		if (prev->kind == TkKw && prev->kw == KwEnum)
 			return 1;
 		if (prev->kind == TkIdent) {
@@ -614,23 +1024,59 @@ space_between(Tok* tokens, int n, int i) {
 			if (b && b->kind == TkKw && b->kw == KwEnum)
 				return 1;
 		}
+		depth = 0;
+		for (j = i - 1; j >= 0; j--) {
+			Tok* t = &tokens[j];
+
+			if (t->kind == TkNewline || t->kind == TkComment)
+				continue;
+			if (t->kind == TkKw && (t->kw == KwCase || t->kw == KwDefault) && depth == 0)
+				return 0;
+			if (t->kind != TkPunct)
+				continue;
+			if (t->punct == PnRparen || t->punct == PnRbrack || t->punct == PnRbrace) {
+				depth++;
+				continue;
+			}
+			if (t->punct == PnLparen || t->punct == PnLbrack || t->punct == PnLbrace) {
+				if (depth == 0)
+					return 0;
+				depth--;
+				continue;
+			}
+			if (depth != 0)
+				continue;
+			if (t->punct == PnQuestion)
+				return 1; /* ternary */
+			if (t->punct == PnSemi)
+				return 0;
+		}
 		return 0;
 	}
 
 	if (cp == PnLparen)
 		return space_before_lparen(tokens, n, i);
 
-	if (cp == PnLbrace)
+	if (cp == PnLbrace) {
+		/* (T){…} — no space; `f() {` / `switch (x) {` keep space. */
+		if (pp == PnRparen && rparen_lbrace_kind(tokens, n, (int)(prev - tokens)) == RlCompoundLit)
+			return 0;
 		return 1;
+	}
 
 	if (cp == PnStar) {
-		if (pp == PnEq || pp == PnPlusEq || pp == PnMinusEq || pp == PnStarEq || pp == PnSlashEq || pp == PnPercentEq || pp == PnAmpEq || pp == PnPipeEq || pp == PnCaretEq || pp == PnShlEq || pp == PnShrEq)
+		if (is_assign_punct(pp))
 			return 1;
+		if (pp == PnSemi || pp == PnQuestion || pp == PnColon)
+			return 1; /* for (; *p; …) / a ? *p : *q */
 		if (pointer_decl_star(tokens, n, i))
 			return 0;
-		if (binary_star(prev, next))
+		if (binary_star(tokens, prev, next))
 			return 1;
 		if (prev->kind == TkIdent || pp == PnStar)
+			return 1;
+		/* a && *p — space before unary * after a binary op */
+		if (pp >= 0 && is_binary_punct(pp))
 			return 1;
 		return 0;
 	}
@@ -640,7 +1086,7 @@ space_between(Tok* tokens, int n, int i) {
 			return 0;
 		return 1;
 	}
-	if (pp == PnRparen && operand_after_cast(cur) && paren_expr_is_cast(tokens, (int)(prev - tokens)))
+	if (pp == PnRparen && tight_after_cast_rparen(tokens, prev, cur))
 		return 0;
 	if (pp == PnLparen || pp == PnLbrack || pp == PnDot || pp == PnArrow)
 		return 0;
@@ -651,13 +1097,21 @@ space_between(Tok* tokens, int n, int i) {
 		if (pointer_decl_star(tokens, n, (int)(prev - tokens)) && cur->kind == TkIdent)
 			return 1;
 		left = prev_code(tokens, (int)(prev - tokens));
-		if (!binary_star(left, cur)) {
-			if (cur->kind == TkIdent || cur->kind == TkNumber || (cur->kind == TkPunct && (cur->punct == PnStar || cur->punct == PnLparen || cur->punct == PnAmp)))
+		if (!binary_star(tokens, left, cur)) {
+			if (cur->kind == TkIdent || cur->kind == TkNumber ||
+			    (cur->kind == TkPunct &&
+			     (cur->punct == PnStar || cur->punct == PnLparen || cur->punct == PnAmp ||
+			      cur->punct == PnLbrack)))
 				return 0;
 		}
 	}
 	if (pp == PnAmp) {
 		left = prev_code(tokens, (int)(prev - tokens));
+		/* (T)&x — cast then unary & */
+		if (left && tight_after_cast_rparen(tokens, left, prev) &&
+		    (cur->kind == TkIdent || cur->kind == TkKw ||
+		     (cur->kind == TkPunct && cur->punct == PnLparen)))
+			return 0;
 		if (!is_atom(left)) {
 			if (cur->kind == TkIdent || cur->kind == TkKw || (cur->kind == TkPunct && cur->punct == PnLparen))
 				return 0;
@@ -665,6 +1119,11 @@ space_between(Tok* tokens, int n, int i) {
 	}
 	if (pp == PnPlus || pp == PnMinus) {
 		left = prev_code(tokens, (int)(prev - tokens));
+		/* (size_t)-1 — unary after cast (')' is an atom, so check cast explicitly). */
+		if (left && tight_after_cast_rparen(tokens, left, prev) &&
+		    (cur->kind == TkIdent || cur->kind == TkNumber ||
+		     (cur->kind == TkPunct && cur->punct == PnLparen)))
+			return 0;
 		if (unary_context(left) && !is_atom(left)) {
 			if (cur->kind == TkIdent || cur->kind == TkNumber || (cur->kind == TkPunct && cur->punct == PnLparen))
 				return 0;
@@ -696,7 +1155,7 @@ is_enum_underlying_kw(int kw) {
 }
 
 /*
- * KwEnum / KwUnion introducing the `{` at i.
+ * KwStruct / KwEnum / KwUnion introducing the `{` at i.
  * Skips optional tag and C23 `: underlying-type` (idents / int-type kws).
  */
 static int
@@ -708,7 +1167,7 @@ tag_kw_before_lbrace(Tok* tokens, int i) {
 	saw_colon = 0;
 	nident = 0;
 	while (p) {
-		if (p->kind == TkKw && (p->kw == KwEnum || p->kw == KwUnion))
+		if (p->kind == TkKw && (p->kw == KwStruct || p->kw == KwEnum || p->kw == KwUnion))
 			return p->kw;
 		if (p->kind == TkPunct && p->punct == PnColon) {
 			if (saw_colon)
@@ -733,13 +1192,27 @@ tag_kw_before_lbrace(Tok* tokens, int i) {
 	return 0;
 }
 
-// True when `{` opens a `= { ... }` initializer (not a function/type body).
+/*
+ * True when `{` opens an initializer: `= { … }`, `(T){ … }` compound literal,
+ * or a nested brace inside an initializer. Not a function/type/control body.
+ */
 static int
-is_init_lbrace(Tok* tokens, int i) {
+is_init_lbrace(Tok* tokens, int n, int i, Out* o) {
 	Tok* p;
+	int pk;
 
 	p = prev_code(tokens, i);
-	return p && p->kind == TkPunct && p->punct == PnEq;
+	if (p && p->kind == TkPunct && p->punct == PnEq)
+		return 1;
+	if (p && p->kind == TkPunct && p->punct == PnRparen)
+		return rparen_lbrace_kind(tokens, n, (int)(p - tokens)) == RlCompoundLit;
+	if (o->depth <= 0 || o->depth > (int)sizeof(o->brace_kind))
+		return 0;
+	pk = o->brace_kind[o->depth - 1];
+	if (!brace_is_init(pk))
+		return 0;
+	/* Nested aggregate: `{`, `,`, or designated `.field = {` (eq already). */
+	return p && p->kind == TkPunct && (p->punct == PnLbrace || p->punct == PnComma);
 }
 
 // Count enumerators (enum_style) or fields (union) in the brace body at lbrace_i.
@@ -759,6 +1232,9 @@ brace_body_items(Tok* tokens, int n, int lbrace_i, int enum_style) {
 			continue;
 		if (t->kind == TkPunct) {
 			if (t->punct == PnLbrace) {
+				/* Nested `{ … }` is an item of the parent initializer/enum. */
+				if (depth == 0 && paren == 0 && brack == 0)
+					saw = 1;
 				depth++;
 				continue;
 			}
@@ -843,7 +1319,10 @@ char* fmt_source(Compiler* c) {
 
 	pending_blank = 0;
 	for (i = 0; i < n; i++) {
+		int closed_kind;
+
 		cur = &tokens[i];
+		closed_kind = -1;
 		if (cur->kind == TkEof)
 			break;
 
@@ -904,12 +1383,10 @@ char* fmt_source(Compiler* c) {
 		}
 
 		if (cur->kind == TkPunct && cur->punct == PnRbrace && o.depth > 0) {
-			int kind;
-
-			kind = (o.depth <= (int)sizeof(o.brace_kind)) ? o.brace_kind[o.depth - 1] : BkOther;
+			closed_kind = (o.depth <= (int)sizeof(o.brace_kind)) ? o.brace_kind[o.depth - 1] : BkOther;
 			o.depth--;
-			/* Multi-item enum/union: put `}` on its own line. */
-			if ((kind == BkEnumMulti || kind == BkUnionMulti) && !o.bol && o.col > 0)
+			/* Multi-item enum/union/init: put `}` on its own line. */
+			if (brace_is_multi(closed_kind) && !o.bol && o.col > 0)
 				o_nl(&o);
 		}
 
@@ -945,25 +1422,30 @@ char* fmt_source(Compiler* c) {
 				o.brack--;
 			else if (cur->punct == PnLbrace) {
 				int kw, kind, items;
+				Tok* prev;
 
 				kw = tag_kw_before_lbrace(tokens, i);
 				kind = BkOther;
-				if (kw == KwEnum || kw == KwUnion) {
+				prev = prev_code(tokens, i);
+				if (prev && prev->kind == TkKw && prev->kw == KwDo)
+					kind = BkDo;
+				else if (kw == KwStruct)
+					kind = BkStruct;
+				else if (kw == KwEnum || kw == KwUnion) {
 					items = brace_body_items(tokens, n, i, kw == KwEnum);
 					if (kw == KwEnum)
 						kind = items >= 2 ? BkEnumMulti : BkEnum;
 					else
 						kind = items >= 2 ? BkUnionMulti : BkUnion;
-				} else if (is_init_lbrace(tokens, i)) {
+				} else if (is_init_lbrace(tokens, n, i, &o)) {
 					items = brace_body_items(tokens, n, i, 1);
-					if (items < 2)
-						kind = BkInit;
+					kind = items >= 2 ? BkInitMulti : BkInit;
 				}
 				o.depth++;
 				if (o.depth <= (int)sizeof(o.brace_kind))
 					o.brace_kind[o.depth - 1] = (unsigned char)kind;
 				/* Single-item enum/union/init stay on the `{` line. */
-				if (kind != BkEnum && kind != BkUnion && kind != BkInit)
+				if (!brace_stays_inline(kind))
 					o_nl(&o);
 			}
 		}
@@ -972,11 +1454,9 @@ char* fmt_source(Compiler* c) {
 			continue;
 
 		if (cur->kind == TkPunct) {
-			if (cur->punct == PnLbrace) {
-				/* newline decided when opening brace was handled */
-			} else if (cur->punct == PnComma && o.paren == 0 && o.brack == 0 && o.depth > 0 &&
-				   o.depth <= (int)sizeof(o.brace_kind) &&
-				   (o.brace_kind[o.depth - 1] == BkEnum || o.brace_kind[o.depth - 1] == BkEnumMulti))
+			if (cur->punct == PnComma && o.paren == 0 && o.brack == 0 && o.depth > 0 &&
+			    o.depth <= (int)sizeof(o.brace_kind) &&
+			    brace_break_on_comma(o.brace_kind[o.depth - 1]))
 				o_nl(&o);
 			else if (cur->punct == PnSemi && o.paren == 0 && o.brack == 0) {
 				/* Single-field union stays `union U { int x; };` on one line. */
@@ -987,8 +1467,18 @@ char* fmt_source(Compiler* c) {
 			else if (cur->punct == PnRbrace) {
 				if (next && next->kind == TkKw && next->kw == KwElse) {
 					/* } else on same line */
+				} else if (closed_kind == BkDo && next && next->kind == TkKw && next->kw == KwWhile) {
+					/* } while — do-while only */
 				} else if (next && next->kind == TkPunct && (next->punct == PnSemi || next->punct == PnComma)) {
 					/* }; or }, */
+				} else if (brace_is_init(closed_kind)) {
+					/* initializer `}` hugs `;` / `,` / parent `}` / `)` */
+				} else if (brace_tag_trailer(closed_kind)) {
+					/* typedef/struct trailing declarator: } Name;  } *p; */
+					if (!(next && (next->kind == TkIdent ||
+						       (next->kind == TkPunct &&
+							(next->punct == PnStar || next->punct == PnLparen)))))
+						o_nl(&o);
 				} else
 					o_nl(&o);
 			}

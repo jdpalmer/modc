@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 int64_t pick(int c, int64_t x) {
-	return c ? x: 0;
+	return c ? x : 0;
 }
 
 int ternary_wide_run() {
@@ -17,7 +17,7 @@ int ternary_wide_run() {
 	if ((int)pick(0, 5) != 0) {
 		return 2;
 	}
-	if ((c ? x: 0) != 1) {
+	if ((c ? x : 0) != 1) {
 		return 3;
 	}
 	return 0;

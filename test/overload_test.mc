@@ -6,15 +6,15 @@
 /* overload keyword: compile-time resolution and mangled linker names. */
 
 overload int max(int a, int b) {
-	return a > b ? a: b;
+	return a > b ? a : b;
 }
 
 overload int64_t max(int64_t a, int64_t b) {
-	return a > b ? a: b;
+	return a > b ? a : b;
 }
 
 overload float max(float a, float b) {
-	return a > b ? a: b;
+	return a > b ? a : b;
 }
 
 int test_int() {

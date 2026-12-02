@@ -9,11 +9,9 @@ typedef struct {
 int main() {
 	Box b = { 0 };
 	char* z = malloc(16);
-
 	b.p = z;
 	{
 		char* q = b.p;
-
 		free(z);
 		*q = 'x';
 	}

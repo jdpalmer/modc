@@ -52,7 +52,7 @@ static int fs_sys_readdir(void* dp, char* name, size_t cap, size_t* nlen) {
 		return -1;
 	}
 	errno = 0;
-	struct dirent* ent = readdir((DIR *)dp);
+	struct dirent* ent = readdir((DIR*)dp);
 	if (ent == 0) {
 		if (errno != 0) {
 			return -1;
@@ -76,6 +76,6 @@ static void fs_sys_closedir([[releases]] void* dp) {
 	if (dp == 0) {
 		return;
 	}
-	closedir((DIR *)dp);
+	closedir((DIR*)dp);
 }
 #endif

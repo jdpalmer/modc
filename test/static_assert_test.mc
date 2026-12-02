@@ -29,6 +29,5 @@ int ok() {
 
 int main() {
 	assert(ok());
-
 	return 0;
 }

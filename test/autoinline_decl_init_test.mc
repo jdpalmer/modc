@@ -5,15 +5,13 @@
 
 typedef struct Cell {
 	int ch;
-}
-Cell;
+} Cell;
 
 typedef struct Screen {
 	int rows;
 	int cols;
 	Cell* cells;
-}
-Screen;
+} Screen;
 
 Cell* cell_at(Screen* s, int row, int col) {
 	if (row < 0 || col < 0 || row >= s.rows || col >= s.cols) {
@@ -32,10 +30,14 @@ void put_cell(Screen* s, int row, int col, int ch) {
 
 int autoinline_decl_init_run() {
 	Cell cells[4] = { 0 };
-	Screen scr = { 1, 4, cells };
+	Screen scr = {
+		1,
+		4,
+		cells
+	};
 	int col = 1;
 	put_cell(&scr, 0, col, 42);
-	return cells[1].ch == 42 ? 0: 1;
+	return cells[1].ch == 42 ? 0 : 1;
 }
 
 int main() {

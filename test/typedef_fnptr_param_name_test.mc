@@ -12,7 +12,7 @@ struct Buffer {
 	Line[..] lines;
 };
 
-typedef void (*BufferAfterEditFn)(Buffer *buf, int begin, int end);
+typedef void(*BufferAfterEditFn)(Buffer* buf, int begin, int end);
 
 static BufferAfterEditFn g_fn;
 
@@ -20,12 +20,12 @@ void buffer_set_after_edit(BufferAfterEditFn fn) {
 	g_fn = fn;
 }
 
-void (Buffer *buf).touch() {
+void (Buffer* buf).touch() {
 	(void)buf.lines;
 }
 
 /* Free function: locals then use of param named buf (jem buffer_clamp pattern). */
-void buffer_clamp_location(Buffer *buf, int *loc) {
+void buffer_clamp_location(Buffer* buf, int* loc) {
 	if (buf == NULL || loc == NULL) {
 		return;
 	}
@@ -38,9 +38,8 @@ void buffer_clamp_location(Buffer *buf, int *loc) {
 }
 
 /* Method: same name clash after a local decl. */
-void (Buffer *buf).load_probe() {
+void (Buffer* buf).load_probe() {
 	size_t i = 0;
-
 	(void)i;
 	(void)buf.lines;
 }
@@ -48,7 +47,6 @@ void (Buffer *buf).load_probe() {
 int typedef_fnptr_param_name_run() {
 	Buffer b = { 0 };
 	int loc = 1;
-
 	buffer_set_after_edit(NULL);
 	buffer_clamp_location(&b, &loc);
 	b.load_probe();

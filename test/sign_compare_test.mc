@@ -13,7 +13,7 @@ int both_unsigned(unsigned a, unsigned b) {
 }
 
 int sizeof_cast(int i) {
-	return i < (int) sizeof(char[8]);
+	return i < (int)sizeof(char[8]);
 }
 
 int eq_mixed_ok(int i, unsigned u) {
@@ -27,16 +27,10 @@ int lit_vs_unsigned(unsigned r) {
 
 int main() {
 	assert(both_signed(1, 2));
-
 	assert(both_unsigned(1, 2));
-
 	assert(sizeof_cast(3));
-
 	assert(eq_mixed_ok(-1, ~0u));
-
 	assert(lit_vs_unsigned(0x20));
-
 	assert(!(lit_vs_unsigned(0x80)));
-
 	return 0;
 }

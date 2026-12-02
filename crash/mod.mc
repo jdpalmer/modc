@@ -24,7 +24,7 @@ enum { CrashMaxCleanups = 8 };
 enum { CrashMsgCap = 512 };
 
 // Cleanup callback run (LIFO) before the process aborts.
-typedef void (*CrashCleanup)();
+typedef void(*CrashCleanup)();
 
 static CrashCleanup crash_cleanups[CrashMaxCleanups];
 static int crash_ncleanups = 0;
@@ -113,7 +113,6 @@ static LONG crash_vectored(EXCEPTION_POINTERS* info) {
 #else
 static void crash_on_signal(int sig) {
 	const char* name = "signal";
-
 	if (sig == SIGSEGV) {
 		name = "SIGSEGV";
 	} else if (sig == SIGABRT) {
@@ -168,13 +167,11 @@ void crash_init(CrashCleanup fn) {
 void __modc_fatal(const char* file, int line, const char* msg) {
 	if (crash_reporting == 0) {
 		char buf[CrashMsgCap] = { 0 };
-		int n = snprintf(buf, CrashMsgCap, "panic: %s\n",
-				 msg != NULL ? msg : "fatal");
+		int n = snprintf(buf, CrashMsgCap, "panic: %s\n", msg != NULL ? msg : "fatal");
 		crash_reporting = 1;
 		crash_run_cleanups();
 		if (file != NULL && *file != 0 && line > 0) {
-			n = snprintf(buf, CrashMsgCap, "%s:%d: %s\n", file, line,
-				     msg != NULL ? msg : "fatal");
+			n = snprintf(buf, CrashMsgCap, "%s:%d: %s\n", file, line, msg != NULL ? msg : "fatal");
 		}
 		if (n > 0) {
 			if (n >= CrashMsgCap) {
@@ -194,19 +191,12 @@ void __modc_bounds_fail(const char* file, int line, uint64_t index, uint64_t len
 		char hint[96] = { 0 };
 		/* index == len is the classic off-by-one (trim, exclusive end, …). */
 		if (ix == ln) {
-			(void)snprintf(hint, sizeof(hint),
-				       " (index == len; off-by-one? valid 0..%zu)",
-				       ln > 0 ? ln - 1 : 0);
+			(void)snprintf(hint, sizeof(hint), " (index == len; off-by-one? valid 0..%zu)", ln > 0 ? ln - 1 : 0);
 		}
 		crash_reporting = 1;
 		crash_run_cleanups();
 		{
-			int n = (file != NULL && *file != 0 && line > 0)
-					? snprintf(buf, CrashMsgCap,
-						   "%s:%d: bounds: index %zu >= len %zu%s\n", file,
-						   line, ix, ln, hint)
-					: snprintf(buf, CrashMsgCap,
-						   "bounds: index %zu >= len %zu%s\n", ix, ln, hint);
+			int n = (file != NULL && *file != 0 && line > 0) ? snprintf(buf, CrashMsgCap, "%s:%d: bounds: index %zu >= len %zu%s\n", file, line, ix, ln, hint) : snprintf(buf, CrashMsgCap, "bounds: index %zu >= len %zu%s\n", ix, ln, hint);
 			if (n > 0) {
 				if (n >= CrashMsgCap) {
 					n = CrashMsgCap - 1;
@@ -226,12 +216,7 @@ void __modc_size_fail(const char* file, int line, uint64_t count, uint64_t elems
 		crash_reporting = 1;
 		crash_run_cleanups();
 		{
-			int w = (file != NULL && *file != 0 && line > 0)
-					? snprintf(buf, CrashMsgCap,
-						   "%s:%d: size: count %zu * elemsz %zu overflows\n",
-						   file, line, n, esz)
-					: snprintf(buf, CrashMsgCap,
-						   "size: count %zu * elemsz %zu overflows\n", n, esz);
+			int w = (file != NULL && *file != 0 && line > 0) ? snprintf(buf, CrashMsgCap, "%s:%d: size: count %zu * elemsz %zu overflows\n", file, line, n, esz) : snprintf(buf, CrashMsgCap, "size: count %zu * elemsz %zu overflows\n", n, esz);
 			if (w > 0) {
 				if (w >= CrashMsgCap) {
 					w = CrashMsgCap - 1;
@@ -250,8 +235,7 @@ void __modc_null_fail(const char* file, int line) {
 		crash_reporting = 1;
 		crash_run_cleanups();
 		if (file != NULL && *file != 0 && line > 0) {
-			n = snprintf(buf, CrashMsgCap, "%s:%d: null method receiver\n", file,
-				     line);
+			n = snprintf(buf, CrashMsgCap, "%s:%d: null method receiver\n", file, line);
 		}
 		if (n > 0) {
 			if (n >= CrashMsgCap) {
@@ -270,8 +254,7 @@ void __modc_div_fail(const char* file, int line) {
 		crash_reporting = 1;
 		crash_run_cleanups();
 		if (file != NULL && *file != 0 && line > 0) {
-			n = snprintf(buf, CrashMsgCap, "%s:%d: division by zero or overflow\n",
-				     file, line);
+			n = snprintf(buf, CrashMsgCap, "%s:%d: division by zero or overflow\n", file, line);
 		}
 		if (n > 0) {
 			if (n >= CrashMsgCap) {
@@ -290,8 +273,7 @@ void __modc_overflow_fail(const char* file, int line) {
 		crash_reporting = 1;
 		crash_run_cleanups();
 		if (file != NULL && *file != 0 && line > 0) {
-			n = snprintf(buf, CrashMsgCap, "%s:%d: signed integer overflow\n", file,
-				     line);
+			n = snprintf(buf, CrashMsgCap, "%s:%d: signed integer overflow\n", file, line);
 		}
 		if (n > 0) {
 			if (n >= CrashMsgCap) {
@@ -310,8 +292,7 @@ void __modc_shift_fail(const char* file, int line) {
 		crash_reporting = 1;
 		crash_run_cleanups();
 		if (file != NULL && *file != 0 && line > 0) {
-			n = snprintf(buf, CrashMsgCap, "%s:%d: signed left shift overflow\n",
-				     file, line);
+			n = snprintf(buf, CrashMsgCap, "%s:%d: signed left shift overflow\n", file, line);
 		}
 		if (n > 0) {
 			if (n >= CrashMsgCap) {
@@ -328,7 +309,6 @@ void __modc_shift_fail(const char* file, int line) {
 int __modc_i64_mul_ovf(int64_t a, int64_t b) {
 	int64_t imax = 9223372036854775807L;
 	int64_t imin = -imax - 1;
-
 	if (a == 0 || b == 0) {
 		return 0;
 	}
@@ -353,9 +333,7 @@ int __modc_i64_mul_ovf(int64_t a, int64_t b) {
 void __modc_assert_fail(const char* file, int line, const char* expr) {
 	if (crash_reporting == 0) {
 		char buf[CrashMsgCap] = { 0 };
-		int n = snprintf(buf, CrashMsgCap, "%s:%d: assert failed: %s\n",
-				 file != NULL ? file : "?", line,
-				 expr != NULL ? expr : "?");
+		int n = snprintf(buf, CrashMsgCap, "%s:%d: assert failed: %s\n", file != NULL ? file : "?", line, expr != NULL ? expr : "?");
 		crash_reporting = 1;
 		crash_run_cleanups();
 		if (n > 0) {
@@ -399,8 +377,7 @@ overload void panic(const char[..] msg) {
 overload void panic(const char[..] file, int line, const char[..] msg) {
 	char fbuf[CrashMsgCap] = { 0 };
 	char mbuf[CrashMsgCap] = { 0 };
-	__modc_fatal(crash_zmsg(file, fbuf, CrashMsgCap), line,
-		     crash_zmsg(msg, mbuf, CrashMsgCap));
+	__modc_fatal(crash_zmsg(file, fbuf, CrashMsgCap), line, crash_zmsg(msg, mbuf, CrashMsgCap));
 }
 
 /* ---- Pool / slice runtime (language builtins lower to these) ----
@@ -489,7 +466,7 @@ void __modc_alloc_slice(__modc_slice* out, size_t elemsz, size_t n) {
 	if (elemsz == 0 || n == 0) {
 		return;
 	}
-	if (n > (size_t) - 1 / elemsz) {
+	if (n > (size_t)-1 / elemsz) {
 		return;
 	}
 	void* p = malloc(n * elemsz);
@@ -513,7 +490,7 @@ bool __modc_reserve(__modc_slice* s, size_t elemsz, size_t need) {
 		nc = 8;
 	}
 	while (nc < need) {
-		if (nc > (size_t) - 1 / 2) {
+		if (nc > (size_t)-1 / 2) {
 			nc = need;
 			break;
 		}
@@ -522,7 +499,7 @@ bool __modc_reserve(__modc_slice* s, size_t elemsz, size_t need) {
 	if (nc < need) {
 		nc = need;
 	}
-	if (nc > (size_t) - 1 / elemsz) {
+	if (nc > (size_t)-1 / elemsz) {
 		return false;
 	}
 	void* p = realloc(s.ptr, nc * elemsz);
@@ -637,7 +614,7 @@ bool __modc_pool_copy(__modc_pool* p, __modc_slice* dst, size_t elemsz, __modc_s
 		dst.cap = 0;
 		return true;
 	}
-	if (n > (size_t) - 1 / elemsz) {
+	if (n > (size_t)-1 / elemsz) {
 		return false;
 	}
 	char* mem = __modc_pool_bump(p, n * elemsz);
@@ -670,7 +647,7 @@ bool __modc_pool_append(__modc_pool* p, __modc_slice* s, size_t elemsz, __modc_s
 	if (n == 0) {
 		return true;
 	}
-	if (newlen > (size_t) - 1 / elemsz) {
+	if (newlen > (size_t)-1 / elemsz) {
 		return false;
 	}
 	char* mem = __modc_pool_bump(p, newlen * elemsz);
@@ -691,7 +668,11 @@ bool __modc_pool_push(__modc_pool* p, __modc_slice* s, size_t elemsz, void* elem
 	if (elem == NULL) {
 		return false;
 	}
-	__modc_slice one = { elem, 1, 1 };
+	__modc_slice one = {
+		elem,
+		1,
+		1
+	};
 	return __modc_pool_append(p, s, elemsz, &one);
 }
 
@@ -702,8 +683,7 @@ void* __modc_pool_alloc_ptr(__modc_pool* p, size_t elemsz, size_t align) {
 	return __modc_pool_bump_aligned(p, elemsz, align);
 }
 
-void __modc_pool_alloc_slice(__modc_pool* p, __modc_slice* out, size_t elemsz, size_t n,
-			     size_t align) {
+void __modc_pool_alloc_slice(__modc_pool* p, __modc_slice* out, size_t elemsz, size_t n, size_t align) {
 	if (out == NULL) {
 		return;
 	}
@@ -713,7 +693,7 @@ void __modc_pool_alloc_slice(__modc_pool* p, __modc_slice* out, size_t elemsz, s
 	if (p == NULL || elemsz == 0 || n == 0) {
 		return;
 	}
-	if (n > (size_t) - 1 / elemsz) {
+	if (n > (size_t)-1 / elemsz) {
 		return;
 	}
 	char* mem = __modc_pool_bump_aligned(p, n * elemsz, align);
@@ -725,8 +705,7 @@ void __modc_pool_alloc_slice(__modc_pool* p, __modc_slice* out, size_t elemsz, s
 	out.cap = n;
 }
 
-bool __modc_pool_join(__modc_pool* p, __modc_slice* dst, __modc_slice* sep, __modc_slice* parts,
-		      size_t nparts) {
+bool __modc_pool_join(__modc_pool* p, __modc_slice* dst, __modc_slice* sep, __modc_slice* parts, size_t nparts) {
 	if (p == NULL || dst == NULL) {
 		return false;
 	}
@@ -751,8 +730,7 @@ bool __modc_pool_join(__modc_pool* p, __modc_slice* dst, __modc_slice* sep, __mo
 	return true;
 }
 
-bool __modc_pool_replace(__modc_pool* p, __modc_slice* dst, __modc_slice* src, __modc_slice* old,
-			 __modc_slice* neu) {
+bool __modc_pool_replace(__modc_pool* p, __modc_slice* dst, __modc_slice* src, __modc_slice* old, __modc_slice* neu) {
 	if (p == NULL || dst == NULL || src == NULL) {
 		return false;
 	}
@@ -780,11 +758,19 @@ bool __modc_pool_replace(__modc_pool* p, __modc_slice* dst, __modc_slice* src, _
 			}
 		}
 		if (!found) {
-			__modc_slice tail = { base, rem, rem };
+			__modc_slice tail = {
+				base,
+				rem,
+				rem
+			};
 			return __modc_pool_append(p, dst, 1, &tail);
 		}
 		{
-			__modc_slice pre = { base, hit, hit };
+			__modc_slice pre = {
+				base,
+				hit,
+				hit
+			};
 			if (!__modc_pool_append(p, dst, 1, &pre)) {
 				return false;
 			}
@@ -868,8 +854,16 @@ int __modc_strncmp_slice(__modc_slice* a, __modc_slice* b, size_t n) {
 		bn = n;
 	}
 	{
-		__modc_slice aa = { a ? a.ptr : NULL, an, an };
-		__modc_slice bb = { b ? b.ptr : NULL, bn, bn };
+		__modc_slice aa = {
+			a ? a.ptr : NULL,
+			an,
+			an
+		};
+		__modc_slice bb = {
+			b ? b.ptr : NULL,
+			bn,
+			bn
+		};
 		return __modc_strcmp_slice(&aa, &bb);
 	}
 }
@@ -904,17 +898,14 @@ void __modc_main_args(int argc, char** argv, __modc_slice* out) {
 		__modc_slice* hdrs = (__modc_slice*)calloc(n, sizeof(__modc_slice));
 		char** p = argv;
 		size_t i = 0;
-
 		if (hdrs == NULL) {
 			return;
 		}
 		{
 			__modc_slice[..] hs = ranged(hdrs, n);
-
 			for (; i < n; i++) {
 				char* s = NULL;
 				size_t ln = 0;
-
 				if (p != NULL) {
 					s = *p;
 					p++;

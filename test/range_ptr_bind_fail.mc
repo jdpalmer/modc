@@ -29,7 +29,11 @@ overload int range_at(Triple t, size_t i) {
 }
 
 int main() {
-	Triple t = { 1, 2, 3 };
+	Triple t = {
+		1,
+		2,
+		3
+	};
 	for (auto* p: t) {
 		(void)p;
 	}

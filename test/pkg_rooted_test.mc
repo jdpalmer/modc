@@ -3,11 +3,8 @@
 
 import "pkg_rooted";
 
-int
-main()
-{
+int main() {
 	Box b = { 3 };
-
 	assert_eq(pkg_rooted_val(), 11);
 	assert_eq(b.scaled(4), 12);
 	return 0;

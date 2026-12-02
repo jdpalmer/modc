@@ -23,7 +23,8 @@ static struct FsWinFile {
 	HANDLE h;
 	unsigned flags;
 	int owns;
-	int is_sock; /* Winsock SOCKET; close with closesocket, I/O with recv/send */
+	int is_sock;
+	/* Winsock SOCKET; close with closesocket, I/O with recv/send */
 };
 
 /* Same layout as WIN32_FIND_DATAA / BY_HANDLE_FILE_INFORMATION. */
@@ -77,21 +78,21 @@ static int64_t fs_win_mtime(unsigned lo, unsigned hi) {
 	if (ticks < epoch) {
 		return 0;
 	}
-	return ((ticks - epoch)* 100ul);
+	return ((ticks - epoch) * 100ul);
 }
 
 static void* fs_win_from_handle(HANDLE h, int owns) {
 	if (fs_win_bad(h)) {
 		return 0;
 	}
-	FsWinFile* blob = (FsWinFile *)malloc(sizeof(*blob));
+	FsWinFile* blob = (FsWinFile*)malloc(sizeof(*blob));
 	if (blob == 0) {
 		return 0;
 	}
 	blob.h = h;
 	blob.flags = 1 | 2;
 	/* read|write */
-	blob.owns = owns ? 1: 0;
+	blob.owns = owns ? 1 : 0;
 	blob.is_sock = 0;
 	return blob;
 }
@@ -101,7 +102,7 @@ static void* fs_win_from_socket(void* s, int owns) {
 	if (sock == INVALID_SOCKET) {
 		return 0;
 	}
-	FsWinFile* blob = (FsWinFile *)malloc(sizeof(*blob));
+	FsWinFile* blob = (FsWinFile*)malloc(sizeof(*blob));
 	if (blob == 0) {
 		return 0;
 	}
@@ -116,7 +117,7 @@ static HANDLE fs_win_handle(void* blob) {
 	if (blob == 0) {
 		return 0;
 	}
-	FsWinFile* f = (FsWinFile *)blob;
+	FsWinFile* f = (FsWinFile*)blob;
 	if (fs_win_bad(f.h)) {
 		return 0;
 	}
@@ -127,7 +128,7 @@ static int fs_win_is_sock(void* blob) {
 	if (blob == 0) {
 		return 0;
 	}
-	FsWinFile* f = (FsWinFile *)blob;
+	FsWinFile* f = (FsWinFile*)blob;
 	return f.is_sock != 0;
 }
 
@@ -162,7 +163,7 @@ static void* fs_win_open(char* path, unsigned flags) {
 	if (fs_win_bad(h)) {
 		return 0;
 	}
-	FsWinFile* blob = (FsWinFile *)malloc(sizeof(*blob));
+	FsWinFile* blob = (FsWinFile*)malloc(sizeof(*blob));
 	if (blob == 0) {
 		CloseHandle(h);
 		return 0;
@@ -178,7 +179,7 @@ static void fs_win_close(void* blob) {
 	if (blob == 0) {
 		return;
 	}
-	FsWinFile* f = (FsWinFile *)blob;
+	FsWinFile* f = (FsWinFile*)blob;
 	if (f.owns && !fs_win_bad(f.h)) {
 		if (f.is_sock) {
 			closesocket((SOCKET)f.h);
@@ -193,7 +194,7 @@ static int fs_win_read(void* blob, void* buf, size_t n, int64_t* nout) {
 	if (blob == 0 || nout == 0) {
 		return 0;
 	}
-	FsWinFile* f = (FsWinFile *)blob;
+	FsWinFile* f = (FsWinFile*)blob;
 	if (fs_win_bad(f.h)) {
 		return 0;
 	}
@@ -204,7 +205,7 @@ static int fs_win_read(void* blob, void* buf, size_t n, int64_t* nout) {
 	if (buf == 0) {
 		return 0;
 	}
-	unsigned ask = n > 0x7fffffffu ? 0x7fffffffu:(unsigned)n;
+	unsigned ask = n > 0x7fffffffu ? 0x7fffffffu : (unsigned)n;
 	if (f.is_sock) {
 		int got = recv((SOCKET)f.h, (char*)buf, (int)ask, 0);
 		if (got == SOCKET_ERROR) {
@@ -227,7 +228,7 @@ static int fs_win_write(void* blob, void* buf, size_t n, int64_t* nout) {
 	if (blob == 0 || nout == 0) {
 		return 0;
 	}
-	FsWinFile* f = (FsWinFile *)blob;
+	FsWinFile* f = (FsWinFile*)blob;
 	if (fs_win_bad(f.h)) {
 		return 0;
 	}
@@ -238,7 +239,7 @@ static int fs_win_write(void* blob, void* buf, size_t n, int64_t* nout) {
 	if (buf == 0) {
 		return 0;
 	}
-	unsigned ask = n > 0x7fffffffu ? 0x7fffffffu:(unsigned)n;
+	unsigned ask = n > 0x7fffffffu ? 0x7fffffffu : (unsigned)n;
 	if (f.is_sock) {
 		int got = send((SOCKET)f.h, (const char*)buf, (int)ask, 0);
 		if (got == SOCKET_ERROR) {
@@ -266,7 +267,7 @@ static int fs_win_seek(void* blob, int64_t off, int whence, int64_t* npos) {
 	if (blob == 0 || npos == 0) {
 		return 0;
 	}
-	FsWinFile* f = (FsWinFile *)blob;
+	FsWinFile* f = (FsWinFile*)blob;
 	if (fs_win_bad(f.h)) {
 		return 0;
 	}
@@ -326,7 +327,7 @@ static int fs_win_stat(char* path, int* kind, int64_t* size, int64_t* mtime) {
 	DWORD typ = GetFileType(h);
 	if (typ == FILE_TYPE_DISK) {
 		memset(&info, 0, sizeof(info));
-		if (!GetFileInformationByHandle(h, (BY_HANDLE_FILE_INFORMATION *)& info)) {
+		if (!GetFileInformationByHandle(h, (BY_HANDLE_FILE_INFORMATION*)&info)) {
 			CloseHandle(h);
 			return 0;
 		}
@@ -383,11 +384,11 @@ static void* fs_win_diropen(char* path) {
 	pat[n++] = '*';
 	pat[n] = 0;
 	memset(&ent, 0, sizeof(ent));
-	HANDLE hf = FindFirstFileA(pat, (WIN32_FIND_DATAA *)& ent);
+	HANDLE hf = FindFirstFileA(pat, (WIN32_FIND_DATAA*)&ent);
 	if (fs_win_bad(hf)) {
 		return 0;
 	}
-	FsWinDir* blob = (FsWinDir *)malloc(sizeof(*blob));
+	FsWinDir* blob = (FsWinDir*)malloc(sizeof(*blob));
 	if (blob == 0) {
 		FindClose(hf);
 		return 0;
@@ -410,7 +411,7 @@ static void* fs_win_diropen(char* path) {
 			return blob;
 		}
 		memset(&ent, 0, sizeof(ent));
-		if (!FindNextFileA(hf, (WIN32_FIND_DATAA *)& ent)) {
+		if (!FindNextFileA(hf, (WIN32_FIND_DATAA*)&ent)) {
 			if (GetLastError() == FsWinNoMore) {
 				blob.eof = 1;
 			} else {
@@ -430,7 +431,7 @@ static int fs_win_next(void* blob, char** out, size_t* nlen) {
 	if (blob == 0 || out == 0 || nlen == 0) {
 		return -1;
 	}
-	FsWinDir* d = (FsWinDir *)blob;
+	FsWinDir* d = (FsWinDir*)blob;
 	*out = 0;
 	*nlen = 0;
 	if (d.have) {
@@ -448,7 +449,7 @@ static int fs_win_next(void* blob, char** out, size_t* nlen) {
 	}
 	for (;;) {
 		memset(&ent, 0, sizeof(ent));
-		if (!FindNextFileA(d.hf, (WIN32_FIND_DATAA *)& ent)) {
+		if (!FindNextFileA(d.hf, (WIN32_FIND_DATAA*)&ent)) {
 			if (GetLastError() == FsWinNoMore) {
 				d.eof = 1;
 				return 0;
@@ -473,7 +474,7 @@ static void fs_win_dirclose(void* blob) {
 	if (blob == 0) {
 		return;
 	}
-	FsWinDir* d = (FsWinDir *)blob;
+	FsWinDir* d = (FsWinDir*)blob;
 	if (!fs_win_bad(d.hf)) {
 		FindClose(d.hf);
 	}

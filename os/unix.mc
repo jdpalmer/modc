@@ -72,7 +72,7 @@ static void ocmd_clear_stdio(OsCmd* c) {
 }
 
 [[provides]] static OsCmd* ocmd_new() {
-	OsCmd* c = (OsCmd *)malloc(sizeof(*c));
+	OsCmd* c = (OsCmd*)malloc(sizeof(*c));
 	int i = 0;
 	if (c == 0) {
 		return 0;
@@ -119,7 +119,7 @@ static void ocmd_free([[releases]] OsCmd* c) {
 	free(c);
 }
 
-[[provides]] static char* ocmd_strdup(const char *s, size_t n) {
+[[provides]] static char* ocmd_strdup(const char* s, size_t n) {
 	char* p = (char*)malloc(n + 1);
 	if (p == 0) {
 		return 0;
@@ -134,7 +134,7 @@ static void ocmd_free([[releases]] OsCmd* c) {
 	return p;
 }
 
-static int ocmd_init(OsCmd* c, const char *path, size_t pathn) {
+static int ocmd_init(OsCmd* c, const char* path, size_t pathn) {
 	if (c == 0 || path == 0 || pathn == 0) {
 		return 0;
 	}
@@ -153,11 +153,11 @@ static int ocmd_init(OsCmd* c, const char *path, size_t pathn) {
 	return 1;
 }
 
-static int ocmd_add_arg(OsCmd* c, const char *s, size_t n) {
+static int ocmd_add_arg(OsCmd* c, const char* s, size_t n) {
 	if (c == 0 || c.nargs + 1 >= OsArgMax) {
 		return 0;
 	}
-	c.argv[c.nargs] = ocmd_strdup(s ? s: "", n);
+	c.argv[c.nargs] = ocmd_strdup(s ? s : "", n);
 	if (c.argv[c.nargs] == 0) {
 		return 0;
 	}
@@ -166,7 +166,7 @@ static int ocmd_add_arg(OsCmd* c, const char *s, size_t n) {
 	return 1;
 }
 
-static int ocmd_set_dir(OsCmd* c, const char *d, size_t n) {
+static int ocmd_set_dir(OsCmd* c, const char* d, size_t n) {
 	free(c.dir);
 	c.dir = 0;
 	if (n == 0) {
@@ -176,7 +176,7 @@ static int ocmd_set_dir(OsCmd* c, const char *d, size_t n) {
 	return c.dir != 0;
 }
 
-static int ocmd_set_env(OsCmd* c, const char *k, size_t kn, const char *v, size_t vn) {
+static int ocmd_set_env(OsCmd* c, const char* k, size_t kn, const char* v, size_t vn) {
 	int i = 0;
 	if (c == 0 || kn == 0) {
 		return 0;
@@ -241,11 +241,11 @@ static int ocmd_pipe(OsCmd* c, int which, int* parent_fd) {
 	return 1;
 }
 
-static int ocmd_path_is_abs(const char *p) {
+static int ocmd_path_is_abs(const char* p) {
 	return p != 0 && *p == '/';
 }
 
-static int ocmd_resolve_path(const char *name, char *dst, size_t dstcap) {
+static int ocmd_resolve_path(const char* name, char* dst, size_t dstcap) {
 	if (name == 0 || *name == 0 || dst == 0 || dstcap < 2) {
 		return 0;
 	}
@@ -257,24 +257,24 @@ static int ocmd_resolve_path(const char *name, char *dst, size_t dstcap) {
 		memcpy(dst, name, nlen + 1);
 		return 1;
 	}
-	const char *path = getenv("PATH");
+	const char* path = getenv("PATH");
 	if (path == 0) {
 		path = "/usr/bin:/bin";
 	}
-	const char *a = path;
+	const char* a = path;
 	while (*a) {
-		const char *b = a;
-		while (*b &&*b != ':') {
+		const char* b = a;
+		while (*b && *b != ':') {
 			b++;
 		}
 		size_t plen = (size_t)(b - a);
 		if (plen == 0) {
-			a = *b ? b + 1: b;
+			a = *b ? b + 1 : b;
 			continue;
 		}
 		size_t tot = plen + 1 + nlen;
 		if (tot + 1 > dstcap) {
-			a = *b ? b + 1: b;
+			a = *b ? b + 1 : b;
 			continue;
 		}
 		memcpy(dst, a, plen);
@@ -291,7 +291,7 @@ static int ocmd_resolve_path(const char *name, char *dst, size_t dstcap) {
 				return 1;
 			}
 		}
-		a = *b ? b + 1: b;
+		a = *b ? b + 1 : b;
 	}
 	return 0;
 }
@@ -410,7 +410,7 @@ static void ocmd_free_envp(char** env, OsCmd* c) {
 }
 
 static int ocmd_open_null(int wr) {
-	int fd = open("/dev/null", wr ? O_WRONLY: O_RDONLY);
+	int fd = open("/dev/null", wr ? O_WRONLY : O_RDONLY);
 	return fd;
 }
 
@@ -420,10 +420,10 @@ static int ocmd_start(OsCmd* c) {
 		return 0;
 	}
 	if (ocmd_path_is_abs(c.file) || strchr(c.file, '/') != 0) {
-		if (strlen(c.file) + 1 > sizeof(resolved)) {
+		if (strlen(c.file)+1 > sizeof(resolved)) {
 			return 0;
 		}
-		memcpy(resolved, c.file, strlen(c.file) + 1);
+		memcpy(resolved, c.file, strlen(c.file)+1);
 	} else if (!ocmd_resolve_path(c.file, resolved, sizeof(resolved))) {
 		return 0;
 	}
@@ -639,7 +639,7 @@ static int opoll_wait(OsPoll* p, int* fds, int timeout_ms) {
 	/* Reap cmds first */
 	for (i = 0; i < p.n; i++) {
 		if (p.slot[i].is_cmd) {
-			OsCmd* c = (OsCmd *)p.slot[i].ocmd;
+			OsCmd* c = (OsCmd*)p.slot[i].ocmd;
 			if (ocmd_poll_reap(c)) {
 				p.slot[i].ready = 1;
 				p.ready_idx[nready++] = i;
@@ -688,7 +688,7 @@ static int opoll_wait(OsPoll* p, int* fds, int timeout_ms) {
 				continue;
 			}
 			{
-				OsCmd* c = (OsCmd *)p.slot[i].ocmd;
+				OsCmd* c = (OsCmd*)p.slot[i].ocmd;
 				int st = 0;
 				if (c.reaped) {
 					continue;
@@ -708,9 +708,9 @@ static int opoll_wait(OsPoll* p, int* fds, int timeout_ms) {
 		}
 		/* timed wait with only cmds: poll with timeout using a dummy sleep via poll(0) —
 		   not portable. Use poll on no fds — Linux allows nfds=0. */
-		(void)poll(0, 0, timeout_ms < 0 ? -1: timeout_ms);
+		(void)poll(0, 0, timeout_ms < 0 ? -1 : timeout_ms);
 		for (i = 0; i < p.n; i++) {
-			if (p.slot[i].is_cmd && ocmd_poll_reap((OsCmd *)p.slot[i].ocmd)) {
+			if (p.slot[i].is_cmd && ocmd_poll_reap((OsCmd*)p.slot[i].ocmd)) {
 				p.slot[i].ready = 1;
 				p.ready_idx[nready++] = i;
 			}
@@ -751,7 +751,7 @@ static int opoll_wait(OsPoll* p, int* fds, int timeout_ms) {
 		if (!p.slot[i].is_cmd || p.slot[i].ready) {
 			continue;
 		}
-		if (ocmd_poll_reap((OsCmd *)p.slot[i].ocmd)) {
+		if (ocmd_poll_reap((OsCmd*)p.slot[i].ocmd)) {
 			p.slot[i].ready = 1;
 			p.ready_idx[nready++] = i;
 		}

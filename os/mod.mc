@@ -160,7 +160,6 @@ bool os_set_env(const char[..] key, const char[..] val) {
 		unsigned n = GetTempPathA(OsCap, host);
 		char[..] dst = p.alloc(char, OsCap);
 		size_t end = 0;
-
 		if (n == 0 || n >= OsCap || cap(dst) == 0 || (void*)dst == NULL) {
 			return (os_empty(), false);
 		}
@@ -180,7 +179,6 @@ bool os_set_env(const char[..] key, const char[..] val) {
 	{
 		const char* t = getenv("TMPDIR");
 		char[..] out = { 0 };
-
 		if (t == NULL || *t == 0) {
 			t = "/tmp";
 		}
@@ -188,7 +186,6 @@ bool os_set_env(const char[..] key, const char[..] val) {
 			size_t n = strlen(t);
 			char[..] src = ranged((char*)(void*)t, n);
 			size_t end = n;
-
 			while (end > 1 && src[end - 1] == '/') {
 				end--;
 			}
@@ -211,7 +208,6 @@ bool os_set_env(const char[..] key, const char[..] val) {
 		char host[OsCap] = { 0 };
 		unsigned n = GetCurrentDirectoryA(OsCap, host);
 		char[..] dst = p.alloc(char, OsCap);
-
 		if (n == 0 || n >= OsCap || cap(dst) == 0 || (void*)dst == NULL) {
 			return (os_empty(), false);
 		}
@@ -220,7 +216,6 @@ bool os_set_env(const char[..] key, const char[..] val) {
 #else
 	{
 		char[..] dst = p.alloc(char, OsCap);
-
 		if (cap(dst) == 0 || (void*)dst == NULL) {
 			return (os_empty(), false);
 		}
@@ -240,26 +235,22 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 	char host[OsCap] = { 0 };
 	char logical[OsCap] = { 0 };
 	char[..] out = { 0 };
-
 	if (p == NULL || key == NULL || *key == 0) {
 		return (os_empty(), false);
 	}
 #ifdef _WIN32
 	{
 		DWORD n = GetEnvironmentVariableA(key, host, OsCap);
-
 		if (n == 0 || n >= OsCap) {
 			return (os_empty(), false);
 		}
 		{
 			auto (view, ok) = path_from_sys(logical, ranged(host, n));
-
 			if (!ok) {
 				return (os_empty(), false);
 			}
 			{
 				size_t end = len(view);
-
 				while (end > 1 && view[end - 1] == '/') {
 					end--;
 				}
@@ -273,13 +264,11 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 #else
 	{
 		const char* v = getenv(key);
-
 		if (v == NULL || *v == 0) {
 			return (os_empty(), false);
 		}
 		{
 			size_t n = strlen(v);
-
 			if (n >= OsCap) {
 				return (os_empty(), false);
 			}
@@ -287,13 +276,11 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 			host[n] = 0;
 			{
 				auto (view, ok) = path_from_sys(logical, ranged(host, n));
-
 				if (!ok) {
 					return (os_empty(), false);
 				}
 				{
 					size_t end = len(view);
-
 					while (end > 1 && view[end - 1] == '/') {
 						end--;
 					}
@@ -327,14 +314,12 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 #else
 	{
 		auto (xdg, ok) = os_env_dir(p, "XDG_CONFIG_HOME");
-
 		if (ok) {
 			return (xdg, true);
 		}
 	}
 	{
 		auto (home, ok) = os_home(p);
-
 		if (!ok) {
 			return (os_empty(), false);
 		}
@@ -353,14 +338,12 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 #else
 	{
 		auto (xdg, ok) = os_env_dir(p, "XDG_CACHE_HOME");
-
 		if (ok) {
 			return (xdg, true);
 		}
 	}
 	{
 		auto (home, ok) = os_home(p);
-
 		if (!ok) {
 			return (os_empty(), false);
 		}
@@ -383,7 +366,6 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 #else
 	{
 		auto (xdg, ok) = os_env_dir(p, "XDG_RUNTIME_DIR");
-
 		if (ok && len(xdg) > 0 && xdg[0] == '/') {
 			return (xdg, true);
 		}
@@ -391,7 +373,6 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 #if defined(__APPLE__)
 	{
 		auto (home, ok) = os_home(p);
-
 		if (!ok) {
 			return (os_empty(), false);
 		}
@@ -400,7 +381,6 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 #else
 	{
 		char[..] out = { 0 };
-
 		if (!p.copy(&out, "/tmp")) {
 			return (os_empty(), false);
 		}
@@ -414,14 +394,12 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 (char[..], bool) os_hostname([[region]] Pool* p) {
 	char host[OsCap] = { 0 };
 	char[..] out = { 0 };
-
 	if (p == NULL) {
 		return (os_empty(), false);
 	}
 #ifdef _WIN32
 	{
 		DWORD n = OsCap;
-
 		if (!GetComputerNameA(host, &n) || n == 0) {
 			return (os_empty(), false);
 		}
@@ -437,7 +415,6 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 	host[OsCap - 1] = 0;
 	{
 		size_t n = strlen(host);
-
 		if (!p.copy(&out, ranged(host, n))) {
 			return (os_empty(), false);
 		}
@@ -482,7 +459,10 @@ void os_sleep_ms(int64_t ms) {
 	if (ms < 0) {
 		ms = 0;
 	}
-	struct timespec ts = { ms / 1000, (ms % 1000) * 1000000 };
+	struct timespec ts = {
+		ms / 1000,
+		(ms % 1000) * 1000000
+	};
 	nanosleep(&ts, 0);
 #endif
 }
@@ -524,7 +504,6 @@ void os_exit(int code) {
 (char[..], bool) os_look_path([[region]] Pool* p, const char[..] name) {
 	char host[OsPathMax] = { 0 };
 	char[..] out = { 0 };
-
 	if (p == NULL || len(name) == 0 || (void*)name == NULL) {
 		return (os_empty(), false);
 	}
@@ -539,7 +518,6 @@ void os_exit(int code) {
 	}
 	{
 		size_t n = strlen(host);
-
 		if (!p.copy(&out, ranged(host, n))) {
 			return (os_empty(), false);
 		}
@@ -550,7 +528,7 @@ void os_exit(int code) {
 // Set the program and its remaining argv; bare names are resolved via PATH on start.
 void (Cmd* c).init(const char[..] path, const char[..]* args, size_t nargs) {
 	if (c.native != NULL) {
-		ocmd_free((OsCmd *)c.native);
+		ocmd_free((OsCmd*)c.native);
 		c.native = NULL;
 	}
 	if (len(path) == 0 || (void*)path == NULL) {
@@ -584,7 +562,7 @@ bool (Cmd* c).dir(const char[..] d) {
 	if (c.native == NULL) {
 		return false;
 	}
-	OsCmd* blob = (OsCmd *)c.native;
+	OsCmd* blob = (OsCmd*)c.native;
 	if (len(d) == 0) {
 		return ocmd_set_dir(blob, NULL, 0) != 0;
 	}
@@ -596,7 +574,7 @@ bool (Cmd* c).env(const char[..] key, const char[..] val) {
 	if (c.native == NULL || len(key) == 0) {
 		return false;
 	}
-	OsCmd* blob = (OsCmd *)c.native;
+	OsCmd* blob = (OsCmd*)c.native;
 	return ocmd_set_env(blob, (const char*)(void*)key, len(key), (const char*)(void*)val, len(val)) != 0;
 }
 
@@ -605,7 +583,7 @@ bool (Cmd* c).stdio(int which, int mode) {
 	if (c.native == NULL) {
 		return false;
 	}
-	OsCmd* blob = (OsCmd *)c.native;
+	OsCmd* blob = (OsCmd*)c.native;
 	return ocmd_stdio(blob, which, mode) != 0;
 }
 
@@ -615,7 +593,7 @@ bool (Cmd* c).stdio(int which, int mode) {
 	if (c.native == NULL) {
 		return (f, false);
 	}
-	OsCmd* blob = (OsCmd *)c.native;
+	OsCmd* blob = (OsCmd*)c.native;
 #ifdef _WIN32
 	{
 		HANDLE parent = 0;
@@ -654,7 +632,7 @@ bool (Cmd* c).start() {
 	if (c.native == NULL) {
 		return false;
 	}
-	OsCmd* blob = (OsCmd *)c.native;
+	OsCmd* blob = (OsCmd*)c.native;
 	return ocmd_start(blob) != 0;
 }
 
@@ -664,7 +642,7 @@ bool (Cmd* c).start() {
 	if (c.native == NULL) {
 		return (0, false);
 	}
-	OsCmd* blob = (OsCmd *)c.native;
+	OsCmd* blob = (OsCmd*)c.native;
 	if (!ocmd_wait(blob, &code)) {
 		return (0, false);
 	}
@@ -676,8 +654,8 @@ void ([[releases]] Cmd* c).close() {
 	if (c.native == NULL) {
 		return;
 	}
-	ocmd_close((OsCmd *)c.native);
-	ocmd_free((OsCmd *)c.native);
+	ocmd_close((OsCmd*)c.native);
+	ocmd_free((OsCmd*)c.native);
 	c.native = NULL;
 }
 
@@ -687,7 +665,7 @@ void (Poll* p).init() {
 		free(p.native);
 		p.native = NULL;
 	}
-	OsPoll* blob = (OsPoll *)malloc(sizeof(OsPoll));
+	OsPoll* blob = (OsPoll*)malloc(sizeof(OsPoll));
 	if (blob == NULL) {
 		return;
 	}
@@ -709,7 +687,7 @@ bool (Poll* p).add_file([[retains]] File* f, unsigned events) {
 		return false;
 	}
 #endif
-	OsPoll* blob = (OsPoll *)p.native;
+	OsPoll* blob = (OsPoll*)p.native;
 	return opoll_add_file(blob, f, events) != 0;
 }
 
@@ -718,7 +696,7 @@ bool (Poll* p).add_cmd([[retains]] Cmd* c) {
 	if (p.native == NULL || c == NULL || c.native == NULL) {
 		return false;
 	}
-	OsPoll* blob = (OsPoll *)p.native;
+	OsPoll* blob = (OsPoll*)p.native;
 	return opoll_add_cmd(blob, c, c.native) != 0;
 }
 
@@ -727,7 +705,7 @@ bool (Poll* p).add_cmd([[retains]] Cmd* c) {
 	if (p.native == NULL) {
 		return (0, false);
 	}
-	OsPoll* blob = (OsPoll *)p.native;
+	OsPoll* blob = (OsPoll*)p.native;
 	int t = (int)timeout_ms;
 	if (timeout_ms < 0) {
 		t = -1;
@@ -744,7 +722,7 @@ bool (Poll* p).add_cmd([[retains]] Cmd* c) {
 	}
 	for (i = 0; i < blob.n; i++) {
 		if (!blob.slot[i].is_cmd && blob.slot[i].file != NULL) {
-			File* ff = (File *)blob.slot[i].file;
+			File* ff = (File*)blob.slot[i].file;
 			hs[i] = (HANDLE)file_handle(ff);
 			sock_mask[i] = file_is_socket(ff) ? 1 : 0;
 		}
@@ -758,7 +736,7 @@ bool (Poll* p).add_cmd([[retains]] Cmd* c) {
 	}
 	for (i = 0; i < blob.n; i++) {
 		if (!blob.slot[i].is_cmd && blob.slot[i].file != NULL) {
-			fds[i] = file_fd((File *)blob.slot[i].file);
+			fds[i] = file_fd((File*)blob.slot[i].file);
 		}
 	}
 	int n = opoll_wait(blob, fds, t);
@@ -774,24 +752,24 @@ int (Poll* p).ready_count() {
 	if (p.native == NULL) {
 		return 0;
 	}
-	OsPoll* blob = (OsPoll *)p.native;
+	OsPoll* blob = (OsPoll*)p.native;
 	return blob.nready;
 }
 
 // Ready entry i as (File, revents); (NULL, 0) if that entry is not a file.
-(File *, unsigned) (Poll* p).ready_file(int i) {
+(File*, unsigned) (Poll* p).ready_file(int i) {
 	if (p.native == NULL || i < 0) {
-		return ((File *)0, 0);
+		return ((File*)0, 0);
 	}
-	OsPoll* blob = (OsPoll *)p.native;
+	OsPoll* blob = (OsPoll*)p.native;
 	if (i >= blob.nready) {
-		return ((File *)0, 0);
+		return ((File*)0, 0);
 	}
 	int si = blob.ready_idx[i];
 	if (blob.slot[si].is_cmd) {
-		return ((File *)0, 0);
+		return ((File*)0, 0);
 	}
-	return ((File *)blob.slot[si].file, blob.slot[si].revents);
+	return ((File*)blob.slot[si].file, blob.slot[si].revents);
 }
 
 // Ready entry i as a Cmd, or NULL if that entry is not a command.
@@ -799,7 +777,7 @@ Cmd* (Poll* p).ready_cmd(int i) {
 	if (p.native == NULL || i < 0) {
 		return NULL;
 	}
-	OsPoll* blob = (OsPoll *)p.native;
+	OsPoll* blob = (OsPoll*)p.native;
 	if (i >= blob.nready) {
 		return NULL;
 	}
@@ -807,7 +785,7 @@ Cmd* (Poll* p).ready_cmd(int i) {
 	if (!blob.slot[si].is_cmd) {
 		return NULL;
 	}
-	return (Cmd *)blob.slot[si].cmd;
+	return (Cmd*)blob.slot[si].cmd;
 }
 
 // Drop all registrations.
@@ -815,7 +793,7 @@ void (Poll* p).reset() {
 	if (p.native == NULL) {
 		return;
 	}
-	OsPoll* blob = (OsPoll *)p.native;
+	OsPoll* blob = (OsPoll*)p.native;
 	opoll_reset(blob);
 }
 

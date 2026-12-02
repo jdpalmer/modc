@@ -17,10 +17,13 @@ bool (int[..]* a).set0(int v) {
 }
 
 int main() {
-	int buf[3] = { 1, 2, 3 };
+	int buf[3] = {
+		1,
+		2,
+		3
+	};
 	int[..] s = buf;
 	int[..]* p = &s;
-
 	if (s.sum() != 6) {
 		return 1;
 	}

@@ -6,7 +6,7 @@ overload int lenof(char[..] s) {
 }
 
 int main() {
-	int (*pc)(const char[..]) = &lenof;
+	int(*pc)(const char[..]) = &lenof;
 	(void)pc;
 	return 0;
 }

@@ -7,7 +7,6 @@ void use(char* p) {
 
 int main() {
 	char[..] s = alloc(char, 8);
-
 	s[0] = 'a';
 	s[1] = 0;
 	char* z = ptr(s);

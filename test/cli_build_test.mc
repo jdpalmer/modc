@@ -5,5 +5,5 @@ int add(int a, int b) {
 }
 
 int main() {
-	return add(20, 22) == 42 ? 0: 1;
+	return add(20, 22) == 42 ? 0 : 1;
 }

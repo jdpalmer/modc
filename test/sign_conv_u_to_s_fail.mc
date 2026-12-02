@@ -4,7 +4,6 @@
 int main() {
 	uint32_t u = 1;
 	int32_t i = u;
-
 	(void)i;
 	return 0;
 }

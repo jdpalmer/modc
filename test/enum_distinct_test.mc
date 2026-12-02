@@ -27,7 +27,7 @@ int same_enum(Color a, Color b) {
 }
 
 Color choose_color(bool pick) {
-	return pick ? COLOR_RED: COLOR_BLUE;
+	return pick ? COLOR_RED : COLOR_BLUE;
 }
 
 int enum_order(Color a, Color b) {
@@ -47,10 +47,7 @@ int mix_ok_via_int() {
 
 int main() {
 	assert(green_is_one());
-
 	assert(mix_ok_via_int());
-
 	assert_eq(as_int((Color)2), 2);
-
 	return 0;
 }

@@ -100,7 +100,10 @@ bool tty_set_cooked(File* f) {
 	if (ioctl(fd, TIOCGWINSZ, &ws) != 0) {
 		return (tty_wsz0(), false);
 	}
-	WinSize out = { ws.ws_row, ws.ws_col };
+	WinSize out = {
+		ws.ws_row,
+		ws.ws_col
+	};
 	return (out, true);
 }
 

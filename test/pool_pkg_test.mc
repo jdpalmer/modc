@@ -7,7 +7,6 @@ import "str";
 int test_copy_cat() {
 	char buf[32] = { 0 };
 	int rc = 0;
-
 	pool p {
 		char[..] out = { 0 };
 		bool ok = p.copy(&out, "hello world");
@@ -26,7 +25,6 @@ int test_append() {
 	char[..] s = { 0 };
 	int i = { 0 };
 	int rc = 0;
-
 	pool p {
 		if (!p.copy(&s, "hello")) {
 			rc = 1;
@@ -56,7 +54,6 @@ int test_append() {
 		}
 		if (rc == 0) {
 			char* z = p.cstr(s);
-
 			if (z == 0 || *z != '\0') {
 				rc = 9;
 			}
@@ -80,7 +77,6 @@ int test_join() {
 	char buf[32] = { 0 };
 	const char[..] parts[3] = { 0 };
 	int rc = 0;
-
 	parts[0] = "a";
 	parts[1] = "b";
 	parts[2] = "c";
@@ -131,7 +127,6 @@ int test_join() {
 int test_replace() {
 	char buf[32] = { 0 };
 	int rc = 0;
-
 	pool p {
 		char[..] out = { 0 };
 		bool ok = p.replace(&out, "foo bar foo", "foo", "baz");
@@ -166,7 +161,6 @@ int test_replace() {
 
 int test_reset() {
 	int rc = 0;
-
 	pool p {
 		char[..] out = { 0 };
 		bool ok = p.copy(&out, "first");
@@ -186,7 +180,6 @@ int test_reset() {
 int test_heap_and_helper() {
 	int rc = 0;
 	int[..] a = { 0 };
-
 	if (!push(&a, 42) || len(a) != 1 || a[0] != 42) {
 		rc = 1;
 	}
@@ -206,7 +199,6 @@ int test_typed_alloc() {
 	int rc = 0;
 	int[..] heap = alloc(int, 4);
 	int* hp = alloc(int);
-
 	if (len(heap) != 4 || cap(heap) != 4) {
 		rc = 1;
 	} else {
@@ -231,7 +223,6 @@ int test_typed_alloc() {
 	pool p {
 		int[..] s = p.alloc(int, 3);
 		int* q = p.alloc(int);
-
 		if (rc == 0 && (len(s) != 3 || cap(s) != 3)) {
 			rc = 5;
 		} else if (rc == 0) {
@@ -253,7 +244,6 @@ int test_typed_alloc() {
 		}
 		if (rc == 0) {
 			int[..] empty = p.alloc(int, 0);
-
 			if (len(empty) != 0 || cap(empty) != 0) {
 				rc = 9;
 			}

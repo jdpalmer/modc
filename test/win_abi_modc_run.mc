@@ -3,7 +3,10 @@
 #include "stdarg.h"
 
 Pair modc_pair(int a, int b) {
-	Pair p = { a, b };
+	Pair p = {
+		a,
+		b
+	};
 	return p;
 }
 
@@ -16,7 +19,12 @@ Pair modc_pair_id(Pair p) {
 }
 
 Quad modc_quad(int a, int b, int c, int d) {
-	Quad q = { a, b, c, d };
+	Quad q = {
+		a,
+		b,
+		c,
+		d
+	};
 	return q;
 }
 

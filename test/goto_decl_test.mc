@@ -50,22 +50,13 @@ int label_namespace() {
 
 int main() {
 	if (forward_ok(2) != 2 || forward_ok(-1) != -1) {
-
 		return 1;
-
 	}
-
 	assert_eq(back_ok(4), 6);
-
 	assert_eq(decl_before_goto(), 3);
-
 	if (label_one() != 1 || label_two() != 2) {
-
 		return 4;
-
 	}
-
 	assert_eq(label_namespace(), 3);
-
 	return 0;
 }

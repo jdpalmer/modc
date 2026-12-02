@@ -11,7 +11,6 @@ overload size_t write_cap(char dst[], const char[..] src, size_t cap) {
 	}
 	{
 		char[..] room = ranged(dst, cap);
-
 		if (n >= cap) {
 			memcpy(dst, ptr(src), cap - 1);
 			room[cap - 1] = '\0';

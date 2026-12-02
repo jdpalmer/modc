@@ -73,15 +73,15 @@ int host_headers() {
 	}
 #ifndef _WIN32
 	{
-		char *(*md)(char *) = mkdtemp;
-		int (*ms)(char *) = mkstemp;
-		char *(*rp)(const char *, char *) = realpath;
-		int (*acc)(const char *, int) = access;
-		int (*dp)(int) = dup;
-		ssize_t (*rl)(const char *, char *, size_t) = readlink;
-		int (*sy)(const char *, const char *) = symlink;
-		int (*cm)(const char *, mode_t) = chmod;
-		int (*ft)(int, off_t) = ftruncate;
+		char*(*md)(char*) = mkdtemp;
+		int(*ms)(char*) = mkstemp;
+		char*(*rp)(const char*, char*) = realpath;
+		int(*acc)(const char*, int) = access;
+		int(*dp)(int) = dup;
+		ssize_t(*rl)(const char*, char*, size_t) = readlink;
+		int(*sy)(const char*, const char*) = symlink;
+		int(*cm)(const char*, mode_t) = chmod;
+		int(*ft)(int, off_t) = ftruncate;
 		(void)md;
 		(void)ms;
 		(void)rp;

@@ -12,7 +12,7 @@
 #define IF0 2
 #endif
 
-#if defined( PP_IF_EXTRA) || ! defined( NO_SUCH_MACRO)
+#if defined(PP_IF_EXTRA) || ! defined(NO_SUCH_MACRO)
 #define IFDEF_OK 1
 #else
 #define IFDEF_OK 0
@@ -25,7 +25,7 @@
 #define ELIF_OK 0
 #endif
 
-#if ! defined( NO_SUCH_MACRO) && ( 1 + 2 == 3)
+#if ! defined(NO_SUCH_MACRO) && (1 + 2 == 3)
 #define EXPR_OK 1
 #else
 #define EXPR_OK 0
@@ -49,7 +49,7 @@
 #endif
 
 #define PP_IF_X 1
-#if ! defined( PP_IF_X) && 1
+#if ! defined(PP_IF_X) && 1
 #define AND_SKIP 0
 #else
 #define AND_SKIP 1
@@ -69,13 +69,12 @@
 #endif
 
 /* < binds tighter than == → 1 == (2 < 1) is false (not (1 == 2) < 1) */
-#if !(1 == 2 < 1)
+#if ! (1 == 2 <1)
 #define PREC_EQ 1
 #else
 #define PREC_EQ 0
 #endif
 
 int pp_if_result() {
-	return IF1 + IF0 + IFDEF_OK + ELIF_OK + EXPR_OK + NEST + OR_OK + AND_SKIP + CMT_OK +
-	       PREC_BIT + PREC_EQ;
+	return IF1 + IF0 + IFDEF_OK + ELIF_OK + EXPR_OK + NEST + OR_OK + AND_SKIP + CMT_OK + PREC_BIT + PREC_EQ;
 }

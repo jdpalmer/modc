@@ -1,12 +1,12 @@
 /* Token paste (##) and stringify (#) — Prosser subst rules */
 
-#define STR( x) #x
-#define CAT( a, b) a ## b
-#define ID( x) x
+#define STR(x) #x
+#define CAT(a, b) a ## b
+#define ID(x) x
 #define YVAL 42
-#define ECHO( x) x
-#define EMPTY_PASTE( a) x ## a
-#define VA_TAIL( fmt, ...) ( fmt, ## __VA_ARGS__)
+#define ECHO(x) x
+#define EMPTY_PASTE(a) x ## a
+#define VA_TAIL(fmt, ...) (fmt, ## __VA_ARGS__)
 
 int stringify_ident() {
 	const char[..] s = STR(hello);

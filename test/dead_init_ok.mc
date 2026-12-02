@@ -49,7 +49,10 @@ int field_addr() {
 
 int aggr_partial(int c) {
 	Point p = { 0 };
-	Point o = { 1, 2 };
+	Point o = {
+		1,
+		2
+	};
 	if (c) {
 		p = o;
 	}
@@ -57,7 +60,10 @@ int aggr_partial(int c) {
 }
 
 int ranged_index() {
-	int a[2] = { 7, 8 };
+	int a[2] = {
+		7,
+		8
+	};
 	int[..] s = ranged(a, 2);
 	s[0] = 1;
 	return s[0];

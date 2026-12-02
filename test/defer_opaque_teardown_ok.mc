@@ -8,7 +8,6 @@ void flush_file(FILE* f) {
 
 int main() {
 	FILE* f = fopen("/dev/null", "w");
-
 	if (f == NULL) {
 		return 1;
 	}

@@ -30,7 +30,6 @@ int main() {
 	(void)ok_use_then_defer();
 	{
 		char* heap = ok_no_defer();
-
 		free(heap);
 	}
 	ok_fclose();

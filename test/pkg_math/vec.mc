@@ -1,11 +1,13 @@
 typedef struct Vec2 {
 	float x;
 	float y;
-}
-Vec2;
+} Vec2;
 
 Vec2 vec2(float x, float y) {
-	Vec2 v = { x, y };
+	Vec2 v = {
+		x,
+		y
+	};
 	return v;
 }
 

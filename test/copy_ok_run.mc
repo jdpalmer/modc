@@ -1,11 +1,19 @@
 /* run: 0 */
 
 int main() {
-	int dst[4] = {0, 0, 0, 0};
-	int src[3] = {1, 2, 3};
+	int dst[4] = {
+		0,
+		0,
+		0,
+		0
+	};
+	int src[3] = {
+		1,
+		2,
+		3
+	};
 	int[..] d = dst;
 	int[..] s = src;
-
 	if (!copy(d, s)) {
 		return 1;
 	}
@@ -13,7 +21,9 @@ int main() {
 		return 2;
 	}
 	/* Fixed array destination */
-	if (!copy(dst, (int[2]){9, 8})) {
+	if (!copy(dst, (int[2]) {
+		9, 8 }
+	)) {
 		return 3;
 	}
 	if (dst[0] != 9 || dst[1] != 8 || dst[2] != 3) {

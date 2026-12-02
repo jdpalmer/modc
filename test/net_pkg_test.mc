@@ -93,8 +93,7 @@ int test_dns_dial_localhost() {
 		}
 		{
 			const char[..] portpart = addr[colon ..];
-			int n = snprintf(hostbuf, sizeof(hostbuf), "localhost%.*s",
-				(int)len(portpart), ptr(portpart));
+			int n = snprintf(hostbuf, sizeof(hostbuf), "localhost%.*s", (int)len(portpart), ptr(portpart));
 			if (n <= 0 || n >= (int)sizeof(hostbuf)) {
 				ln.close();
 				return 4;
@@ -282,8 +281,7 @@ int test_unix_roundtrip() {
 			return 1;
 		}
 		char pathbuf[256] = { 0 };
-		int n = snprintf(pathbuf, sizeof(pathbuf), "%.*s/modc-net-test.sock",
-			(int)len(dir), ptr(dir));
+		int n = snprintf(pathbuf, sizeof(pathbuf), "%.*s/modc-net-test.sock", (int)len(dir), ptr(dir));
 		if (n <= 0 || n >= (int)sizeof(pathbuf)) {
 			return 2;
 		}
@@ -293,8 +291,7 @@ int test_unix_roundtrip() {
 			return 3;
 		}
 		auto (addr, aok) = ln.addr(&p);
-		if (!aok || len(addr) != len(path) ||
-			memcmp(ptr(addr), ptr(path), len(path)) != 0) {
+		if (!aok || len(addr) != len(path) || memcmp(ptr(addr), ptr(path), len(path)) != 0) {
 			ln.close();
 			return 4;
 		}

@@ -39,7 +39,6 @@ int test_env() {
 
 int test_cwd() {
 	int rc = 0;
-
 	pool p {
 		auto (view, ok) = os_cwd(&p);
 		if (!ok || len(view) == 0) {
@@ -61,12 +60,11 @@ int test_cwd() {
 
 int test_temp_dir() {
 	int rc = 0;
-
 	pool p {
 		auto (view, ok) = os_temp_dir(&p);
 		if (!ok || len(view) == 0) {
 			rc = 1;
-		} else if (view[len(view) - 1] == '/') {
+		} else if (view[len(view)-1] == '/') {
 			rc = 2;
 		}
 	}
@@ -94,7 +92,6 @@ int test_mono() {
 
 int test_look_path() {
 	int rc = 0;
-
 	pool p {
 #ifdef _WIN32
 		auto (view, ok) = os_look_path(&p, "cmd.exe");
@@ -114,7 +111,6 @@ int test_look_path() {
 
 int test_dirs_host() {
 	int rc = 0;
-
 	pool p {
 		{
 			auto (view, ok) = os_home(&p);

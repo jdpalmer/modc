@@ -1,12 +1,12 @@
 #include "const_hdr.h"
 
-static void sink(const char *p) {
+static void sink(const char* p) {
 	(void)p;
 }
 
 int const_hdr_ok() {
 	char buf[8] = { 0 };
-	char *p = buf;
+	char* p = buf;
 	if (hdr_strlen("hi") != 2) {
 		return 1;
 	}

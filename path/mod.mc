@@ -27,7 +27,7 @@ static char[..] path_empty() {
 	return ranged((char*)0, 0);
 }
 
-static(char[..], bool) path_put(char[..] dst, const char *src, size_t n) {
+static(char[..], bool) path_put(char[..] dst, const char* src, size_t n) {
 	if (cap(dst) < n) {
 		if (cap(dst) > 0) {
 			char[..] room = ranged(dst, cap(dst));
@@ -112,7 +112,6 @@ static size_t path_trim_tail(const char[..] p, size_t n, int* root) {
 
 static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) {
 	char[..] out = { 0 };
-
 	if (p == NULL) {
 		return (path_empty(), false);
 	}
@@ -134,12 +133,12 @@ static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) 
 	size_t n = 0;
 	int aroot = 0;
 	size_t an = path_trim_tail(a, len(a), &aroot);
-	int babs = b.is_abs() ? 1: 0;
+	int babs = b.is_abs() ? 1 : 0;
 	size_t bi = 0;
 	while (bi < len(b) && path_slash(b[bi])) {
 		bi++;
 	}
-	size_t bt = len(b) - bi;
+	size_t bt = len(b)-bi;
 	while (bt > 0 && path_slash(b[bi + bt - 1])) {
 		bt--;
 	}
@@ -176,7 +175,7 @@ static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) 
 	char tmp[PathMax] = { 0 };
 	size_t n = 0;
 	size_t i = 0;
-	int abs = path.is_abs() ? 1: 0;
+	int abs = path.is_abs() ? 1 : 0;
 	if (abs) {
 		tmp[n++] = '/';
 	}
@@ -198,7 +197,7 @@ static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) 
 			continue;
 		}
 		if (clen == 2 && path[start] == '.' && path[start + 1] == '.') {
-			size_t floor = abs ? 1: 0;
+			size_t floor = abs ? 1 : 0;
 			if (n <= floor) {
 				continue;
 			}
@@ -213,7 +212,7 @@ static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) 
 			}
 			continue;
 		}
-		if (n > (abs ?(size_t)1: 0)) {
+		if (n > (abs ? (size_t)1 : 0)) {
 			if (n + 1 > PathMax) {
 				return (path_empty(), false);
 			}

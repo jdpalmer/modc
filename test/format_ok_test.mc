@@ -6,7 +6,6 @@
 int format_ok() {
 	char buf[8] = { 0 };
 	int n = 42;
-
 	buf[0] = 'h';
 	buf[1] = 'i';
 	char[..] v = ranged(buf, 2);

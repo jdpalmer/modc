@@ -93,7 +93,7 @@ int ptr_bind_array() {
 		*p = 7;
 	}
 	for (int* p: a) {
-		t = t +*p;
+		t = t + *p;
 	}
 	return t;
 }

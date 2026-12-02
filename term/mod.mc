@@ -67,10 +67,8 @@ static int g_rows = 24;
 static int g_cols = 80;
 static int g_scroll_top = -1;
 static int g_scroll_bottom = -1;
-static File g_fin = {
-	0 };
-static File g_fout = {
-	0 };
+static File g_fin = { 0 };
+static File g_fout = { 0 };
 static bool g_tty_std_ok;
 static bool g_is_tty;
 static bool g_tty_raw;
@@ -86,17 +84,23 @@ enum {
 };
 
 /* Owns a malloc'd paste header when non-NULL; free(ptr(data)) when done. */
-typedef void (*TermPasteHandler)(char[..] data);
-typedef void (*TermResizeHandler)();
+typedef void(*TermPasteHandler)(char[..] data);
+typedef void(*TermResizeHandler)();
 
 // Policy for term_open / term_resume (via term_open(cfg) or term_set_config).
 struct TermConfig {
-	bool require_kitty;   /* fail open if Kitty keyboard probe fails */
-	bool mouse;           /* enable mouse tracking + bracketed paste */
-	bool allow_non_tty;   /* degrade to 24x80 instead of failing */
-	int reserve_bottom;   /* subtract from reported rows (e.g. modeline) */
-	char prog[TermProgMax]; /* stderr message prefix */
-	char title[TermTitleMax]; /* initial OSC title; empty = leave unset */
+	bool require_kitty;
+	/* fail open if Kitty keyboard probe fails */
+	bool mouse;
+	/* enable mouse tracking + bracketed paste */
+	bool allow_non_tty;
+	/* degrade to 24x80 instead of failing */
+	int reserve_bottom;
+	/* subtract from reported rows (e.g. modeline) */
+	char prog[TermProgMax];
+	/* stderr message prefix */
+	char title[TermTitleMax];
+	/* initial OSC title; empty = leave unset */
 	TermPasteHandler on_paste;
 	TermResizeHandler on_resize;
 };
@@ -149,9 +153,9 @@ static int g_byte_timeout_ms = -1;
 /* Opt-in byte-level write tracing (TERM_DEBUG=1). */
 static bool g_term_debug_checked;
 static bool g_term_debug_on;
-static FILE *g_term_debug_fp;
+static FILE* g_term_debug_fp;
 
-static void term_debug_log(const char *tag, const char[..] buf) {
+static void term_debug_log(const char* tag, const char[..] buf) {
 	size_t i = 0;
 	size_t n = len(buf);
 	if (!g_term_debug_checked) {
@@ -182,7 +186,7 @@ static void term_debug_log(const char *tag, const char[..] buf) {
 
 /* jem.c buffers then writes; we must not discard a short write — that leaves
  * the terminal mid-CSI and the next bytes (e.g. "13;15H") print as text. */
-static bool term_write_all(const char *buf, size_t n) {
+static bool term_write_all(const char* buf, size_t n) {
 	size_t off = 0;
 	if (buf == NULL || n == 0) {
 		return true;
@@ -241,7 +245,7 @@ static void term_buf_flush() {
 #endif
 }
 
-static void term_buf_write(const char *buf, size_t n) {
+static void term_buf_write(const char* buf, size_t n) {
 	if (buf == NULL || n == 0) {
 		return;
 	}
@@ -264,7 +268,7 @@ static void term_buf_reset() {
 	g_olen = 0;
 }
 
-static void term_write_out(const char *buf, size_t n) {
+static void term_write_out(const char* buf, size_t n) {
 	(void)term_write_all(buf, n);
 }
 
@@ -275,7 +279,7 @@ static bool term_wait_readable(int timeout_ms) {
 	return tty_wait_readable(&g_fin, timeout_ms);
 }
 
-static bool term_query_size(int *rows, int *cols) {
+static bool term_query_size(int* rows, int* cols) {
 	if (!g_tty_std_ok) {
 		return false;
 	}
@@ -353,7 +357,7 @@ void term_flush() {
 	term_buf_flush();
 }
 
-static void term_emit(const char *s, size_t n) {
+static void term_emit(const char* s, size_t n) {
 	if (s == NULL || n == 0) {
 		return;
 	}
@@ -374,7 +378,7 @@ static void term_emit_cstr(const char[..] s) {
 
 /* Append decimal digits; returns new length. jem.c uses fmt_u32 the same way. */
 static int term_append_u32(char[..] dst, int n, uint32_t v) {
-	char tmp[16] = {0};
+	char tmp[16] = { 0 };
 	int tn = 0;
 	int cap = (int)len(dst);
 	if (n < 0 || n >= cap) {
@@ -403,7 +407,7 @@ static int term_append_u32(char[..] dst, int n, uint32_t v) {
 
 static void term_emit_csi(int first, bool has_second, int second, char final_b) {
 	/* Match jem.c: build ESC [ params final as raw bytes (no snprintf). */
-	char seq[32] = {0};
+	char seq[32] = { 0 };
 	int n = 0;
 	int cap = 32;
 	if (n + 2 > cap) {
@@ -449,7 +453,7 @@ static bool term_fill_in(int timeout_ms) {
 	return true;
 }
 
-static (char, bool) term_read_byte(int timeout_ms) {
+static(char, bool) term_read_byte(int timeout_ms) {
 	if (g_ipos >= g_ilen) {
 		if (!term_fill_in(timeout_ms)) {
 			return (0, false);
@@ -482,29 +486,22 @@ static uint32_t csi_modifier_flags(int modifier_param) {
 	return flags;
 }
 
-static (uint32_t, bool) cursor_key_code(int final_b, uint32_t modifiers) {
+static(uint32_t, bool) cursor_key_code(int final_b, uint32_t modifiers) {
 	uint32_t base = 0;
 	switch (final_b) {
-	case 'A':
-		base = TermKeyUp;
+		case 'A': base = TermKeyUp;
 		break;
-	case 'B':
-		base = TermKeyDown;
+		case 'B': base = TermKeyDown;
 		break;
-	case 'C':
-		base = TermKeyRight;
+		case 'C': base = TermKeyRight;
 		break;
-	case 'D':
-		base = TermKeyLeft;
+		case 'D': base = TermKeyLeft;
 		break;
-	case 'H':
-		base = TermKeyHome;
+		case 'H': base = TermKeyHome;
 		break;
-	case 'F':
-		base = TermKeyEnd;
+		case 'F': base = TermKeyEnd;
 		break;
-	default:
-		return (0, false);
+		default: return (0, false);
 	}
 	return (base | modifiers, true);
 }
@@ -519,50 +516,32 @@ static uint32_t csi_u_key_code(int codepoint, int modifier_param, int event_type
 		modifiers = csi_modifier_flags(modifier_param);
 	}
 	switch (codepoint) {
-	case 27:
-		return (uint32_t)27 | modifiers;
-	case 13:
-		return TermKeyEnter | (modifiers &
-			(TermCTL | TermSHIFT | TermMETA));
-	case 10:
-		return TermCTL | (uint32_t)'J';
-	case 9:
-		if ((modifiers & TermSHIFT) != 0) {
+		case 27: return (uint32_t)27 | modifiers;
+		case 13: return TermKeyEnter | (modifiers & (TermCTL | TermSHIFT | TermMETA));
+		case 10: return TermCTL | (uint32_t)'J';
+		case 9: if ((modifiers & TermSHIFT) != 0) {
 			return TermSHIFT | TermKeyTab;
 		}
 		return TermKeyTab;
-	case 127:
-		return TermCTL | (uint32_t)'H';
-	case 32:
-		if ((modifiers & TermCTL) != 0) {
+		case 127: return TermCTL | (uint32_t)'H';
+		case 32: if ((modifiers & TermCTL) != 0) {
 			return TermCTL | (uint32_t)' ';
 		}
 		return (uint32_t)32 | modifiers;
-	case TermKittyKeyLeft:
-		return TermKeyLeft | modifiers;
-	case TermKittyKeyUp:
-		return TermKeyUp | modifiers;
-	case TermKittyKeyDown:
-		return TermKeyDown | modifiers;
-	case TermKittyKeyRight:
-		return TermKeyRight | modifiers;
-	case TermKittyKeyHome:
-		return TermKeyHome | modifiers;
-	case TermKittyKeyEnd:
-		return TermKeyEnd | modifiers;
-	case TermKittyKeyPageUp:
-		return TermKeyPageUp | modifiers;
-	case TermKittyKeyPageDown:
-		return TermKeyPageDown | modifiers;
-	case TermKittyKeyDelete:
-		return TermKeyDelete | modifiers;
-	default:
-		break;
+		case TermKittyKeyLeft: return TermKeyLeft | modifiers;
+		case TermKittyKeyUp: return TermKeyUp | modifiers;
+		case TermKittyKeyDown: return TermKeyDown | modifiers;
+		case TermKittyKeyRight: return TermKeyRight | modifiers;
+		case TermKittyKeyHome: return TermKeyHome | modifiers;
+		case TermKittyKeyEnd: return TermKeyEnd | modifiers;
+		case TermKittyKeyPageUp: return TermKeyPageUp | modifiers;
+		case TermKittyKeyPageDown: return TermKeyPageDown | modifiers;
+		case TermKittyKeyDelete: return TermKeyDelete | modifiers;
+		default: break;
 	}
 	if (codepoint >= 32 && codepoint < 128) {
 		modifiers &= ~TermSHIFT;
-		if ((modifiers & TermCTL) != 0 &&
-			(modifiers & TermMETA) == 0) {
+		if ((modifiers & TermCTL) != 0 && (modifiers & TermMETA) == 0) {
 			if (codepoint >= 'a' && codepoint <= 'z') {
 				codepoint = codepoint - ('a' - 'A');
 			}
@@ -655,8 +634,8 @@ static void term_enable_modes() {
 
 /* Emit OSC 0 title. Control bytes are dropped so a hostile buffer name cannot
  * break out of the sequence. */
-static void term_title_emit(const char *title) {
-	char safe[TermTitleMax] = {0};
+static void term_title_emit(const char* title) {
+	char safe[TermTitleMax] = { 0 };
 	size_t n = 0;
 	size_t i = 0;
 	if (title == NULL) {
@@ -701,7 +680,7 @@ static void term_title_pop() {
 
 // term_set_title sets the terminal tab/window title (OSC 0). No-ops if unchanged.
 void term_set_title(const char[..] title) {
-	const char *t = ptr(title);
+	const char* t = ptr(title);
 	if (t == NULL) {
 		t = "";
 	}
@@ -732,8 +711,7 @@ bool term_open() {
 			fprintf(stderr, "%s: not a TTY\n", g_cfg.prog);
 			return false;
 		}
-		fprintf(stderr, "%s: not a TTY; continuing with default size 24x80\n",
-			g_cfg.prog);
+		fprintf(stderr, "%s: not a TTY; continuing with default size 24x80\n", g_cfg.prog);
 		g_rows = 24;
 		g_cols = 80;
 		g_is_tty = false;
@@ -742,8 +720,7 @@ bool term_open() {
 	}
 	g_is_tty = true;
 	if (!term_query_size(&rows, &cols)) {
-		fprintf(stderr, "%s: could not get terminal size; using 24x80\n",
-			g_cfg.prog);
+		fprintf(stderr, "%s: could not get terminal size; using 24x80\n", g_cfg.prog);
 		rows = 24 + g_cfg.reserve_bottom;
 		if (rows < 24) {
 			rows = 24;
@@ -768,17 +745,11 @@ bool term_open() {
 		if (g_cfg.require_kitty) {
 			tty_set_cooked(&g_fin);
 			g_tty_raw = false;
-			fprintf(stderr,
-				"%s: this terminal does not support the Kitty keyboard protocol.\n",
-				g_cfg.prog);
-			fprintf(stderr,
-				"%s: please use Kitty, WezTerm, Ghostty, foot, or Windows Terminal.\n",
-				g_cfg.prog);
+			fprintf(stderr, "%s: this terminal does not support the Kitty keyboard protocol.\n", g_cfg.prog);
+			fprintf(stderr, "%s: please use Kitty, WezTerm, Ghostty, foot, or Windows Terminal.\n", g_cfg.prog);
 			return false;
 		}
-		fprintf(stderr,
-			"%s: Kitty keyboard protocol unavailable; using basic keys\n",
-			g_cfg.prog);
+		fprintf(stderr, "%s: Kitty keyboard protocol unavailable; using basic keys\n", g_cfg.prog);
 	}
 	term_enable_modes();
 	term_title_push();
@@ -993,7 +964,7 @@ void term_write(const char[..] s) {
 	term_emit_cstr(s);
 }
 
-overload void term_write(const char *s, size_t n) {
+overload void term_write(const char* s, size_t n) {
 	term_emit(s, n);
 }
 
@@ -1022,17 +993,22 @@ void term_set_mouse_pos(int col, int row) {
 }
 
 static bool term_paste_terminator(const char[..] data) {
-	char terminator[6] = {0x1B, '[', '2', '0', '1', '~'};
+	char terminator[6] = {
+		0x1B,
+		'[',
+		'2',
+		'0',
+		'1',
+		'~'
+	};
 	size_t n = len(data);
-	return n >= sizeof(terminator) &&
-		memcmp(ptr(data) + n - sizeof(terminator), terminator,
-			sizeof(terminator)) == 0;
+	return n >= sizeof(terminator) && memcmp(ptr(data)+n - sizeof(terminator), terminator, sizeof(terminator)) == 0;
 }
 
 static void term_read_bracketed_paste() {
 	enum { PasteMax = 64 * 1024 };
-	char *raw = malloc((size_t)PasteMax + 6);
-	char recent[6] = {0};
+	char* raw = malloc((size_t)PasteMax + 6);
+	char recent[6] = { 0 };
 	size_t used = 0;
 	size_t recent_len = 0;
 	bool truncated = false;
@@ -1049,8 +1025,8 @@ static void term_read_bracketed_paste() {
 		if (recent_len < sizeof(recent)) {
 			recent[recent_len++] = byte;
 		} else {
-			memmove(recent, recent + 1, sizeof(recent) - 1);
-			recent[sizeof(recent) - 1] = byte;
+			memmove(recent, recent + 1, sizeof(recent)-1);
+			recent[sizeof(recent)-1] = byte;
 		}
 		if (truncated) {
 			if (term_paste_terminator(ranged(recent, recent_len))) {
@@ -1084,14 +1060,13 @@ static void term_read_bracketed_paste() {
 	}
 }
 
-static uint32_t term_decode_csi(bool *incomplete) {
-	int params[8] = {0};
+static uint32_t term_decode_csi(bool* incomplete) {
+	int params[8] = { 0 };
 	int nparams = 0;
 	int val = 0;
 	bool in_num = false;
 	bool is_u = false;
 	bool is_mouse = false;
-
 	/* Blocking (-1) for dedicated reads; timed for term_try_read_key only. */
 	for (;;) {
 		auto (b, ok) = term_read_byte(g_byte_timeout_ms);
@@ -1170,20 +1145,12 @@ static uint32_t term_decode_csi(bool *incomplete) {
 				}
 				uint32_t mod = nparams >= 2 ? csi_modifier_flags(params[1]) : 0;
 				switch (params[0]) {
-				case 1:
-				case 7:
-					return TermKeyHome | mod;
-				case 3:
-					return TermKeyDelete | mod;
-				case 4:
-				case 8:
-					return TermKeyEnd | mod;
-				case 5:
-					return TermKeyPageUp | mod;
-				case 6:
-					return TermKeyPageDown | mod;
-				default:
-					return 0;
+					case 1: case 7: return TermKeyHome | mod;
+					case 3: return TermKeyDelete | mod;
+					case 4: case 8: return TermKeyEnd | mod;
+					case 5: return TermKeyPageUp | mod;
+					case 6: return TermKeyPageDown | mod;
+					default: return 0;
 				}
 			}
 			if (b == 't' && nparams >= 1 && params[0] == 48) {
@@ -1206,10 +1173,9 @@ static uint32_t term_decode_csi(bool *incomplete) {
 }
 
 static uint32_t term_decode_utf8(char first) {
-	char buf[4] = {0};
+	char buf[4] = { 0 };
 	int need = 1;
 	int i = 1;
-
 	buf[0] = first;
 	if ((first & 0xE0) == 0xC0) {
 		need = 2;
@@ -1234,7 +1200,7 @@ static uint32_t term_decode_utf8(char first) {
 	}
 }
 
-static (uint32_t, bool) term_read_key_impl(bool rewind_on_partial) {
+static(uint32_t, bool) term_read_key_impl(bool rewind_on_partial) {
 	for (;;) {
 		int start = g_ipos;
 		auto (b, ok) = term_read_byte(g_byte_timeout_ms);
@@ -1327,4 +1293,3 @@ static (uint32_t, bool) term_read_key_impl(bool rewind_on_partial) {
 	g_byte_timeout_ms = per_byte;
 	return term_read_key_impl(true);
 }
-

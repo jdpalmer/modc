@@ -5,7 +5,6 @@ int main() {
 	int a = 2147483647;
 	int b = 1;
 	int s = a + b;
-
 	printf("wrapped %d\n", s);
 	return 0;
 }

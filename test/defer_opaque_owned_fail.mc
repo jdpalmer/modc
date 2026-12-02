@@ -8,7 +8,6 @@ void my_free(char* p) {
 
 int main() {
 	char* p = malloc(8);
-
 	defer my_free(p);
 	return 0;
 }

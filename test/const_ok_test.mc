@@ -3,7 +3,7 @@
 
 #include "const_hdr.h"
 
-static int sink(const char *p) {
+static int sink(const char* p) {
 	if (p == 0) {
 		return 0;
 	}
@@ -15,7 +15,7 @@ static int view_len(const char[..] s) {
 }
 
 int const_ok() {
-	const char *p = "hi";
+	const char* p = "hi";
 	const char[..] v = "ab";
 	char buf[4] = { 0 };
 	if (sink("hi") != 2) {
@@ -28,12 +28,11 @@ int const_ok() {
 		return 3;
 	}
 	char[..] w = ranged(buf, 0, 4);
-	char *m = buf;
+	char* m = buf;
 	char[..] room = ranged(m, 4);
-
 	room[0] = 'z';
 	/* explicit discard */
-	m = (char *)p;
+	m = (char*)p;
 	(void)m;
 	(void)w;
 	return 0;

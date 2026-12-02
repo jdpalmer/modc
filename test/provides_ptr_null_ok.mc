@@ -3,7 +3,6 @@
 
 int main() {
 	int[..] data = alloc(int, 4);
-
 	if (ptr(data) == NULL) {
 		return 0;
 	}

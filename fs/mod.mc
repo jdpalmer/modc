@@ -126,7 +126,7 @@ static int fs_fd(File* f) {
 	if (f == NULL || f.native == NULL) {
 		return -1;
 	}
-	FsFd* blob = (FsFd *)f.native;
+	FsFd* blob = (FsFd*)f.native;
 	return blob.fd;
 }
 
@@ -159,8 +159,7 @@ static int fs_oflags(unsigned flags) {
 #endif
 
 // Open path with OpenRead/OpenWrite/... flags; the caller closes the File.
-[[provides]]
-(File, bool) file_open(const char[..] path, unsigned flags) {
+[[provides]] (File, bool) file_open(const char[..] path, unsigned flags) {
 	File f = { 0 };
 #ifdef _WIN32
 	char zbuf[FsPathMax] = { 0 };
@@ -184,7 +183,7 @@ static int fs_oflags(unsigned flags) {
 	if (fd < 0) {
 		return (f, false);
 	}
-	FsFd* blob = (FsFd *)malloc(sizeof(FsFd));
+	FsFd* blob = (FsFd*)malloc(sizeof(FsFd));
 	if (blob == NULL) {
 		close(fd);
 		return (f, false);
@@ -197,8 +196,7 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Take ownership of an existing fd. On success, File.close closes the fd. fd < 0 fails.
-[[provides]]
-(File, bool) file_from_fd(int fd) {
+[[provides]] (File, bool) file_from_fd(int fd) {
 	File f = { 0 };
 #ifdef _WIN32
 	(void)fd;
@@ -207,7 +205,7 @@ static int fs_oflags(unsigned flags) {
 	if (fd < 0) {
 		return (f, false);
 	}
-	FsFd* blob = (FsFd *)malloc(sizeof(FsFd));
+	FsFd* blob = (FsFd*)malloc(sizeof(FsFd));
 	if (blob == NULL) {
 		return (f, false);
 	}
@@ -219,8 +217,7 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Wrap an existing fd without taking ownership. File.close frees the blob only.
-[[provides]]
-(File, bool) file_from_fd_borrow(int fd) {
+[[provides]] (File, bool) file_from_fd_borrow(int fd) {
 	File f = { 0 };
 #ifdef _WIN32
 	(void)fd;
@@ -229,7 +226,7 @@ static int fs_oflags(unsigned flags) {
 	if (fd < 0) {
 		return (f, false);
 	}
-	FsFd* blob = (FsFd *)malloc(sizeof(FsFd));
+	FsFd* blob = (FsFd*)malloc(sizeof(FsFd));
 	if (blob == NULL) {
 		return (f, false);
 	}
@@ -241,12 +238,11 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Take ownership of a Win32 HANDLE. On success, File.close closes it.
-[[provides]]
-(File, bool) file_from_handle(void* h) {
+[[provides]] (File, bool) file_from_handle(void* h) {
 	File f = { 0 };
 #ifdef _WIN32
 	void* blob = NULL;
-	if (h == NULL || h == (void*)(intptr_t) - 1) {
+	if (h == NULL || h == (void*)(intptr_t)-1) {
 		return (f, false);
 	}
 	blob = fs_win_from_handle(h, 1);
@@ -262,12 +258,11 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Wrap a Win32 HANDLE without taking ownership. File.close frees the blob only.
-[[provides]]
-(File, bool) file_from_handle_borrow(void* h) {
+[[provides]] (File, bool) file_from_handle_borrow(void* h) {
 	File f = { 0 };
 #ifdef _WIN32
 	void* blob = NULL;
-	if (h == NULL || h == (void*)(intptr_t) - 1) {
+	if (h == NULL || h == (void*)(intptr_t)-1) {
 		return (f, false);
 	}
 	blob = fs_win_from_handle(h, 0);
@@ -283,12 +278,11 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Take ownership of a Winsock SOCKET (Win32). close uses closesocket; I/O uses recv/send.
-[[provides]]
-(File, bool) file_from_winsock(void* s) {
+[[provides]] (File, bool) file_from_winsock(void* s) {
 	File f = { 0 };
 #ifdef _WIN32
 	void* blob = NULL;
-	if (s == NULL || s == (void*)(intptr_t) - 1) {
+	if (s == NULL || s == (void*)(intptr_t)-1) {
 		return (f, false);
 	}
 	blob = fs_win_from_socket(s, 1);
@@ -448,7 +442,7 @@ void ([[releases]] File* f).close() {
 	if (f.native == NULL) {
 		return;
 	}
-	FsFd* blob = (FsFd *)f.native;
+	FsFd* blob = (FsFd*)f.native;
 	if (blob.owns && blob.fd >= 0) {
 		close(blob.fd);
 	}
@@ -497,7 +491,7 @@ static File* fs_bufr_file(FsBufR* b) {
 	return b.borrow;
 }
 
-static int fs_file_write_all(File* f, const char *p, size_t n) {
+static int fs_file_write_all(File* f, const char* p, size_t n) {
 	size_t off = 0;
 	if (f == NULL || (n > 0 && p == NULL)) {
 		return 0;
@@ -640,14 +634,13 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 }
 
 // Open path for buffered writing; the Writer owns the File. cap 0 uses DefaultBufCap.
-[[provides]]
-(Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap) {
+[[provides]] (Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap) {
 	Writer w = { 0 };
 	auto (f, ok) = file_open(path, flags);
 	if (!ok) {
 		return (w, false);
 	}
-	FsBufW* blob = (FsBufW *)malloc(sizeof(FsBufW));
+	FsBufW* blob = (FsBufW*)malloc(sizeof(FsBufW));
 	if (blob == NULL) {
 		f.close();
 		return (w, false);
@@ -663,13 +656,12 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 }
 
 // Buffer writes to a borrowed File; close does not close it. cap 0 uses DefaultBufCap.
-[[provides]]
-(Writer, bool) writer_from_file([[retains]] File* f, size_t cap) {
+[[provides]] (Writer, bool) writer_from_file([[retains]] File* f, size_t cap) {
 	Writer w = { 0 };
 	if (f == NULL || f.native == NULL) {
 		return (w, false);
 	}
-	FsBufW* blob = (FsBufW *)malloc(sizeof(FsBufW));
+	FsBufW* blob = (FsBufW*)malloc(sizeof(FsBufW));
 	if (blob == NULL) {
 		return (w, false);
 	}
@@ -687,7 +679,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 	if (w.native == NULL) {
 		return (0, false);
 	}
-	FsBufW* b = (FsBufW *)w.native;
+	FsBufW* b = (FsBufW*)w.native;
 	File* f = fs_bufw_file(b);
 	if (f == NULL || f.native == NULL || b.buf == NULL) {
 		return (0, false);
@@ -696,7 +688,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 	if (want == 0) {
 		return (0, true);
 	}
-	const char *p = (const char*)(void*)src;
+	const char* p = (const char*)(void*)src;
 	if (p == NULL) {
 		return (0, false);
 	}
@@ -710,7 +702,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 			}
 			if (b.len > 0) {
 				size_t room = b.cap - b.len;
-				size_t take = rem < room ? rem: room;
+				size_t take = rem < room ? rem : room;
 				memcpy(b.buf + b.len, p + done, take);
 				b.len = b.len + take;
 				done = done + take;
@@ -752,7 +744,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 				}
 				room = b.cap - b.len;
 			}
-			take = rem < room ? rem: room;
+			take = rem < room ? rem : room;
 			memcpy(b.buf + b.len, p + done, take);
 			b.len = b.len + take;
 			done = done + take;
@@ -771,7 +763,7 @@ bool (Writer* w).flush() {
 	if (w.native == NULL) {
 		return false;
 	}
-	FsBufW* b = (FsBufW *)w.native;
+	FsBufW* b = (FsBufW*)w.native;
 	return fs_bufw_flush_safe(b) != 0;
 }
 
@@ -780,7 +772,7 @@ void ([[releases]] Writer* w).close() {
 	if (w.native == NULL) {
 		return;
 	}
-	FsBufW* b = (FsBufW *)w.native;
+	FsBufW* b = (FsBufW*)w.native;
 	(void)fs_bufw_flush_all(b);
 	if (b.owns) {
 		b.owned.close();
@@ -791,14 +783,13 @@ void ([[releases]] Writer* w).close() {
 }
 
 // Open path for buffered reading; the Reader owns the File. cap 0 uses DefaultBufCap.
-[[provides]]
-(Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap) {
+[[provides]] (Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap) {
 	Reader r = { 0 };
 	auto (f, ok) = file_open(path, flags);
 	if (!ok) {
 		return (r, false);
 	}
-	FsBufR* blob = (FsBufR *)malloc(sizeof(FsBufR));
+	FsBufR* blob = (FsBufR*)malloc(sizeof(FsBufR));
 	if (blob == NULL) {
 		f.close();
 		return (r, false);
@@ -814,13 +805,12 @@ void ([[releases]] Writer* w).close() {
 }
 
 // Buffer reads from a borrowed File; close does not close it. cap 0 uses DefaultBufCap.
-[[provides]]
-(Reader, bool) reader_from_file([[retains]] File* f, size_t cap) {
+[[provides]] (Reader, bool) reader_from_file([[retains]] File* f, size_t cap) {
 	Reader r = { 0 };
 	if (f == NULL || f.native == NULL) {
 		return (r, false);
 	}
-	FsBufR* blob = (FsBufR *)malloc(sizeof(FsBufR));
+	FsBufR* blob = (FsBufR*)malloc(sizeof(FsBufR));
 	if (blob == NULL) {
 		return (r, false);
 	}
@@ -838,7 +828,7 @@ void ([[releases]] Writer* w).close() {
 	if (r.native == NULL) {
 		return (0, false);
 	}
-	FsBufR* b = (FsBufR *)r.native;
+	FsBufR* b = (FsBufR*)r.native;
 	File* f = fs_bufr_file(b);
 	if (f == NULL || f.native == NULL || b.buf == NULL) {
 		return (0, false);
@@ -872,7 +862,7 @@ void ([[releases]] Writer* w).close() {
 			b.end = (size_t)n;
 		}
 		avail = b.end - b.off;
-		take = avail < (want - got) ? avail:(want - got);
+		take = avail < (want - got) ? avail : (want - got);
 		memcpy(out + got, b.buf + b.off, take);
 		b.off = b.off + take;
 		got = got + take;
@@ -885,7 +875,7 @@ void ([[releases]] Reader* r).close() {
 	if (r.native == NULL) {
 		return;
 	}
-	FsBufR* b = (FsBufR *)r.native;
+	FsBufR* b = (FsBufR*)r.native;
 	if (b.owns) {
 		b.owned.close();
 	}
@@ -964,7 +954,6 @@ static(char[..], bool) fs_default_temp_dir(char[..] dst) {
 	char host[FsPathMax] = { 0 };
 	unsigned n = 0;
 	size_t end = 0;
-
 	if (cap(dst) == 0 || (void*)dst == NULL) {
 		return (fs_empty(), false);
 	}
@@ -997,14 +986,12 @@ static(char[..], bool) fs_default_temp_dir(char[..] dst) {
 	}
 	{
 		const char* t = getenv("TMPDIR");
-
 		if (t == NULL || *t == 0) {
 			t = "/tmp";
 		}
 		{
 			size_t n = strlen(t);
 			char[..] room = ranged(dst, cap(dst));
-
 			if (n > cap(dst)) {
 				room[0] = 0;
 				return (fs_empty(), false);
@@ -1012,7 +999,6 @@ static(char[..], bool) fs_default_temp_dir(char[..] dst) {
 			memcpy(ptr(dst), t, n);
 			{
 				size_t end = n;
-
 				while (end > 1 && room[end - 1] == '/') {
 					end--;
 				}
@@ -1031,16 +1017,13 @@ static uint64_t fs_temp_seq;
 static uint64_t fs_temp_seed() {
 #ifdef _WIN32
 	uint64_t x = GetTickCount64();
-
 	x ^= (uint64_t)(size_t)&fs_temp_seq << 17;
 	return x;
 #else
 	struct timespec ts = { 0 };
-
 	(void)clock_gettime(CLOCK_MONOTONIC, &ts);
 	{
 		uint64_t x = ((uint64_t)ts.tv_sec << 32) ^ (uint64_t)ts.tv_nsec;
-
 		x ^= (uint64_t)getpid() << 16;
 		return x;
 	}
@@ -1048,16 +1031,31 @@ static uint64_t fs_temp_seed() {
 }
 
 static void fs_temp_rand_hex(char[..] out) {
-	char hex[17] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e',
-			 'f', 0 };
-
+	char hex[17] = {
+		'0',
+		'1',
+		'2',
+		'3',
+		'4',
+		'5',
+		'6',
+		'7',
+		'8',
+		'9',
+		'a',
+		'b',
+		'c',
+		'd',
+		'e',
+		'f',
+		0
+	};
 	if (cap(out) < 17) {
 		return;
 	}
 	{
 		uint64_t x = fs_temp_seed();
 		size_t i = 0;
-
 		fs_temp_seq++;
 		x ^= fs_temp_seq * 0x9e3779b97f4a7c15UL;
 		for (; i < 16; i++) {
@@ -1076,7 +1074,6 @@ static size_t fs_temp_leaf(const char[..] pattern, char[..] leaf) {
 	size_t pn = len(pattern);
 	size_t star = pn;
 	char[..] rndv = ranged(rnd, 20);
-
 	if (cap(leaf) == 0) {
 		return 0;
 	}
@@ -1093,30 +1090,28 @@ static size_t fs_temp_leaf(const char[..] pattern, char[..] leaf) {
 	}
 	if (star < pn) {
 		size_t need = star + 16 + (pn - star - 1);
-
 		if (need + 1 > cap(leaf)) {
 			return 0;
 		}
 		if (star > 0) {
 			memcpy(ptr(leaf), ptr(pattern), star);
 		}
-		memcpy(ptr(leaf) + star, ptr(rndv), 16);
+		memcpy(ptr(leaf)+star, ptr(rndv), 16);
 		if (pn > star + 1) {
-			memcpy(ptr(leaf) + star + 16, ptr(pattern) + star + 1, pn - star - 1);
+			memcpy(ptr(leaf)+star + 16, ptr(pattern)+star + 1, pn - star - 1);
 		}
 		leaf[need] = 0;
 		return need;
 	}
 	{
 		size_t need = pn + 16;
-
 		if (need + 1 > cap(leaf)) {
 			return 0;
 		}
 		if (pn > 0) {
 			memcpy(ptr(leaf), ptr(pattern), pn);
 		}
-		memcpy(ptr(leaf) + pn, ptr(rndv), 16);
+		memcpy(ptr(leaf)+pn, ptr(rndv), 16);
 		leaf[need] = 0;
 		return need;
 	}
@@ -1129,7 +1124,6 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 	}
 	{
 		size_t n = len(dir);
-
 		if (cap(rootbuf) == 0 || n >= cap(rootbuf)) {
 			if (cap(rootbuf) > 0) {
 				char[..] room = ranged(rootbuf, cap(rootbuf));
@@ -1139,7 +1133,6 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 		}
 		{
 			char[..] room = ranged(rootbuf, cap(rootbuf));
-
 			if (n > 0) {
 				memcpy(ptr(room), ptr(dir), n);
 			}
@@ -1157,14 +1150,12 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 (char[..], bool) fs_mkdir_temp([[region]] Pool* p, const char[..] dir, const char[..] pattern) {
 	char rootbuf[FsPathMax] = { 0 };
 	char leaf[256] = { 0 };
-
 	if (p == NULL) {
 		return (fs_empty(), false);
 	}
 	{
 		auto (base, rok) = fs_temp_base(rootbuf, dir);
 		int tries = 0;
-
 		if (!rok) {
 			return (fs_empty(), false);
 		}
@@ -1173,16 +1164,13 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 			char[..] out = { 0 };
 			int got = 0;
 			int stop = 0;
-
 			if (ln == 0) {
 				break;
 			}
 			{
 				char[..] leafv = ranged(leaf, ln);
-
 				pool once {
 					auto (joined, jok) = path_join(&once, base, leafv);
-
 					if (!jok) {
 						stop = 1;
 					} else if (fs_mkdir(joined)) {
@@ -1219,11 +1207,8 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
  * Create and open a unique file under dir (empty dir → default temp root).
  * Path view is minted into p. Caller closes and fs_remove's.
  */
-[[provides]]
-(File, char[..], bool) fs_create_temp([[region]] Pool* p, const char[..] dir,
-				      const char[..] pattern) {
+[[provides]] (File, char[..], bool) fs_create_temp([[region]] Pool* p, const char[..] dir, const char[..] pattern) {
 	File f = { 0 };
-
 	if (p == NULL) {
 		return (f, fs_empty(), false);
 	}
@@ -1232,7 +1217,6 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 		char leaf[256] = { 0 };
 		auto (base, rok) = fs_temp_base(rootbuf, dir);
 		int tries = 0;
-
 		if (!rok) {
 			return (f, fs_empty(), false);
 		}
@@ -1242,35 +1226,28 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 			void* keep = NULL;
 			int got = 0;
 			int stop = 0;
-
 			if (ln == 0) {
 				break;
 			}
 			{
 				char[..] leafv = ranged(leaf, ln);
-
 				pool once {
 					auto (joined, jok) = path_join(&once, base, leafv);
-
 					if (!jok) {
 						stop = 1;
 					} else {
 #ifdef _WIN32
 						char zbuf[FsPathMax] = { 0 };
-
 						if (!fs_syspath(joined, zbuf, FsPathMax)) {
 							stop = 1;
 						} else {
-							HANDLE h = CreateFileA(zbuf, GENERIC_READ | GENERIC_WRITE,
-									FsWinShare, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
-
+							HANDLE h = CreateFileA(zbuf, GENERIC_READ | GENERIC_WRITE, FsWinShare, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
 							if (fs_win_bad(h)) {
 								if (GetLastError() != ERROR_FILE_EXISTS) {
 									stop = 1;
 								}
 							} else {
 								void* blob = fs_win_from_handle(h, 1);
-
 								if (blob == NULL) {
 									CloseHandle(h);
 									stop = 1;
@@ -1285,20 +1262,17 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 						}
 #else
 						char zbuf[FsPathMax] = { 0 };
-
 						if (!fs_syspath(joined, zbuf, FsPathMax)) {
 							stop = 1;
 						} else {
-							int fd = open(zbuf, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC,
-									384); /* 0600 */
-
+							int fd = open(zbuf, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 384);
+							/* 0600 */
 							if (fd < 0) {
 								if (errno != EEXIST) {
 									stop = 1;
 								}
 							} else {
-								FsFd* blob = (FsFd *)malloc(sizeof(FsFd));
-
+								FsFd* blob = (FsFd*)malloc(sizeof(FsFd));
 								if (blob == NULL) {
 									close(fd);
 									unlink(zbuf);
@@ -1338,14 +1312,12 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 	char host[FsPathMax] = { 0 };
 	char logical[FsPathMax] = { 0 };
 	char[..] out = { 0 };
-
 	if (p == NULL || !fs_syspath(path, zbuf, FsPathMax)) {
 		return (fs_empty(), false);
 	}
 #ifdef _WIN32
 	{
 		DWORD n = GetFullPathNameA(zbuf, FsPathMax, host, 0);
-
 		if (n == 0 || n >= FsPathMax) {
 			return (fs_empty(), false);
 		}
@@ -1367,7 +1339,6 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 	{
 		size_t n = strlen(host);
 		auto (view, ok) = path_from_sys(logical, ranged(host, n));
-
 		if (!ok) {
 			return (fs_empty(), false);
 		}
@@ -1385,7 +1356,6 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 	char host[FsPathMax] = { 0 };
 	char logical[FsPathMax] = { 0 };
 	char[..] out = { 0 };
-
 	if (p == NULL || !fs_syspath(path, zbuf, FsPathMax)) {
 		return (fs_empty(), false);
 	}
@@ -1397,14 +1367,12 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 #else
 	{
 		ssize_t n = readlink(zbuf, host, FsPathMax - 1);
-
 		if (n < 0) {
 			return (fs_empty(), false);
 		}
 		host[n] = 0;
 		{
 			auto (view, ok) = path_from_sys(logical, ranged(host, (size_t)n));
-
 			if (!ok) {
 				return (fs_empty(), false);
 			}
@@ -1482,8 +1450,7 @@ static int fs_dotname(char* name, size_t n) {
 }
 
 // Open a directory for iteration; fails if path is not a directory.
-[[provides]]
-(Dir, bool) dir_open(const char[..] path) {
+[[provides]] (Dir, bool) dir_open(const char[..] path) {
 	Dir d = { 0 };
 #ifdef _WIN32
 	char zbuf[FsPathMax] = { 0 };
@@ -1506,7 +1473,7 @@ static int fs_dotname(char* name, size_t n) {
 	if (dp == NULL) {
 		return (d, false);
 	}
-	FsDir* blob = (FsDir *)malloc(sizeof(FsDir));
+	FsDir* blob = (FsDir*)malloc(sizeof(FsDir));
 	if (blob == NULL) {
 		fs_sys_closedir(dp);
 		return (d, false);
@@ -1541,7 +1508,7 @@ static int fs_dotname(char* name, size_t n) {
 	if (d.native == NULL) {
 		return (fs_empty(), false);
 	}
-	FsDir* blob = (FsDir *)d.native;
+	FsDir* blob = (FsDir*)d.native;
 	if (blob.dp == NULL) {
 		return (fs_empty(), false);
 	}
@@ -1574,7 +1541,7 @@ void ([[releases]] Dir* d).close() {
 	if (d.native == NULL) {
 		return;
 	}
-	FsDir* blob = (FsDir *)d.native;
+	FsDir* blob = (FsDir*)d.native;
 	if (blob.dp != NULL) {
 		fs_sys_closedir(blob.dp);
 	}

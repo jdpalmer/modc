@@ -30,7 +30,6 @@ int main() {
 	stash = NULL;
 	{
 		char* failed = take_or_fail(0);
-
 		if (failed != NULL) {
 			free(failed);
 			return 1;
