@@ -31,13 +31,13 @@ User `.mc` unions may hold scalars and/or pointers, but:
 
 Those patterns remain legal in C headers for FFI (for example `SDL_Event`). Prefer a tagged struct with a scalar/pointer `union` payload, or separate types, in `%C` code.
 
-## Field Access: Unified Dot Notation
+## Field access: unified dot notation
 
 In `.mc` files, use `.` for field access on both values and pointers. The arrow operator (`->`) is restricted to header files ([interop.md](interop.md)).
 
 ```c
 Point p = {0};
-Point *ptr = &p;
+Point* ptr = &p;
 
 p.x = 10;
 ptr.x = 20;     // Replaces ptr->x
@@ -45,7 +45,7 @@ ptr.x = 20;     // Replaces ptr->x
 
 Each `.` peels at most **one level** of pointer indirection (or array decay) before field lookup; multi-level auto-dereferencing is not performed.
 
-## Anonymous Embeds (Plan 9 Style)
+## Anonymous embeds (Plan 9 style)
 
 Unnamed struct members contribute their fields directly to the enclosing struct.
 
@@ -68,7 +68,7 @@ e.x = 1.0f;
 When a function expects a pointer to an embedded type, you can pass a pointer to the outer struct (provided the embed relationship is unambiguous). The compiler automatically offsets the pointer address:
 
 ```c
-void draw_transform(Transform *t);
+void draw_transform(Transform* t);
 
 Entity e = {0};
 draw_transform(&e);   /* &Entity → &embedded Transform */
@@ -119,19 +119,19 @@ struct Named {
 Nested unique embeds still upcast through the chain (`Outer` → `Mid` →
 `Transform` when each step is a unique anonymous embed).
 
-## Package-Private Pointer Fields
+## Package-private pointer fields
 
-Prefixing a struct or union pointer field with `static` restricts its visibility to the defining package. Importers cannot read or write the field, making it useful for internal system handles (`GtkWidget *`, `HWND`) without exposing raw SDK dependencies.
+Prefixing a struct or union pointer field with `static` restricts its visibility to the defining package. Importers cannot read or write the field, making it useful for internal system handles (`GtkWidget*`, `HWND`) without exposing raw SDK dependencies.
 
 ```c
 struct Window {
-    static GtkWidget *widget;   /* package-private */
+    static GtkWidget* widget;   /* package-private */
     int id;
 };
 ```
 
 `static` hides a pointer field from importing packages while keeping its slot in the struct's memory layout. Applying `static` to non-pointer fields is rejected by the compiler. See [packages.md](packages.md) for more on field visibility.
 
-## Methods and Overloading
+## Methods and overloading
 
-Anonymous embeds work with methods for mixin-style calls (`entity.id()` when `Entity` embeds `Widget` and `Widget` implements `(Widget *).id`), and with `overload` for generic dispatch across component types. See [methods.md](methods.md).
+Anonymous embeds work with methods for mixin-style calls (`entity.id()` when `Entity` embeds `Widget` and `Widget` implements `(Widget*).id`), and with `overload` for generic dispatch across component types. See [methods.md](methods.md).

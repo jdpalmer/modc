@@ -2,7 +2,7 @@
 
 `modc format` rewrites `.mc` files in place in a single deterministic style with no configuration. It runs strictly at the lexer level, preserving comments while re-emitting tokens according to fixed K&R rules. Because it does not run the preprocessor or parser, it never expands macros, resolves types, or reformats included headers.
 
-For language conventions beyond formatting, see [quickstart.md](quickstart.md).
+For language conventions beyond formatting, see [dialect.md](dialect.md).
 
 ## Command
 

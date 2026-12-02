@@ -12,13 +12,13 @@ import "fs";
 ## API
 
 ```c
-struct Listener { static void *native; };  /* zero = closed */
+struct Listener { static void* native; };  /* zero = closed */
 
 [[provides]] (Listener, bool) net_listen(const char[..] network, const char[..] address);
-(char[..], bool) (Listener *ln).addr([[region]] Pool *p);  /* bound address string */
-[[provides]] (File, bool) (Listener *ln).accept();
-[[provides]] (File, bool) (Listener *ln).accept_timeout(int64_t timeout_ms);
-void ([[releases]] Listener *ln).close();
+(char[..], bool) (Listener* ln).addr([[region]] Pool* p);  /* bound address string */
+[[provides]] (File, bool) (Listener* ln).accept();
+[[provides]] (File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms);
+void ([[releases]] Listener* ln).close();
 
 [[provides]] (File, bool) net_dial(const char[..] network, const char[..] address);
 [[provides]] (File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms);
@@ -47,7 +47,7 @@ listener closes the pending instance; connected clients stay open.
 
 Cross-platform note: `"unix"` fails on Win32; `"pipe"` fails on POSIX.
 
-**Not in this cut:** UDP, HTTP.
+**Not yet:** UDP, HTTP.
 
 ## Example
 

@@ -24,7 +24,7 @@ To keep `.mc` code predictable, the compiler rejects several classic C traps and
 - Comma operators and nested ternary expressions
 - `->` in `.mc` code (`.`, i.e. dot access, automatically dereferences pointers)
 - Multiple variable declarators on one line (`int a = 1, b = 2;`)
-- `void *` pointer arithmetic, indexing raw `T*` or open `T[]` (use `T[..]` or `ranged()`), and `*(p + i)`
+- `void*` pointer arithmetic, indexing raw `T*` or open `T[]` (use `T[..]` or `ranged()`), and `*(p + i)`
 - Implicit narrowing conversions and unrelated pointer casts
 - Pointer-primitive unions and unions that overlay structs
 - Unsequenced modifications (`i = i++`) and assignments inside conditionals (`if (x = 1)`)

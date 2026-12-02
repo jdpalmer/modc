@@ -4,7 +4,7 @@
 
 Declare third-party dependencies in `modc.ini`, fetch them with `modc vendor`, and bring them into scope using `import`.
 
-This guide covers package mechanics, import resolution, and the interaction between vendoring and linking. For a brief intro to `import`, see the Packages section in [quickstart.md](quickstart.md).
+This guide covers package mechanics, import resolution, and the interaction between vendoring and linking. For a brief intro to `import`, see [Your first package](#your-first-package) below.
 
 **Distribution unit:** depend on `.mc` source packages (and `modc vendor`).
 `.pkg.o` / `.pkg.mc` are a local build cache, not a cross-version `%C`↔`%C`
@@ -83,25 +83,25 @@ package identity when they sit beside other packages in a mixed directory, so
 
 ## Methods and linker names
 
-Methods attach to a struct or union pointer type, declared as `void (Window *w).show()` and called using dot-syntax (`w.show()`). They may be defined outside the type’s origin package; import the defining package to use them. Linker symbols are mangled as `{type_package}_{type}_{method}__{params}` (the type’s origin package, not the defining file; `__v` when there are no post-receiver params). The type tag is converted to lowercase, and any slashes (`/`) in the import path become underscores (`_`). For example, if `Window` originates in package `modui`, `(Window *w).show` resolves to `modui_window_show__v` even when another package defines the method. Standard free functions retain their source name unless explicitly marked with `overload`. See [methods.md](methods.md) for complete rules.
+Methods attach to a struct or union pointer type, declared as `void (Window* w).show()` and called using dot-syntax (`w.show()`). They may be defined outside the type’s origin package; import the defining package to use them. Linker symbols are mangled as `{type_package}_{type}_{method}__{params}` (the type’s origin package, not the defining file; `__v` when there are no post-receiver params). The type tag is converted to lowercase, and any slashes (`/`) in the import path become underscores (`_`). For example, if `Window` originates in package `modui`, `(Window* w).show` resolves to `modui_window_show__v` even when another package defines the method. Standard free functions retain their source name unless explicitly marked with `overload`. See [methods.md](methods.md) for complete rules.
 
 ## Package-private fields
 
 Placing `static` before a pointer field inside a struct or union makes that field package-private. Inside the defining package, it keeps its full type and normal access. Outside importers see the memory layout slot, but cannot read or write the field directly.
 
-Use this to encapsulate backend native handles (`GtkWidget *`, `HWND`, etc.) without exposing third-party SDK types in your public API. Non-pointer `static` fields are rejected by the compiler.
+Use this to encapsulate backend native handles (`GtkWidget*`, `HWND`, etc.) without exposing third-party SDK types in your public API. Non-pointer `static` fields are rejected by the compiler.
 
 ```c
 /* ui_gtk/mod.mc: backend package; not imported by apps */
 #include <gtk/gtk.h>
 
 struct Window {
-    static GtkWidget *widget;
+    static GtkWidget* widget;
     int id;
 };
 
 int
-window_get_id(Window *w)
+window_get_id(Window* w)
 {
     w.widget = 0;   /* OK: same package, fully typed */
     return w.id;
@@ -115,7 +115,7 @@ import "modui";
 int
 main()
 {
-    Window *w;
+    Window* w;
 
     w = window_open(640, 480, "hi");
     /* w.widget = 0;  error: field 'widget' is static (package-private) */
@@ -123,13 +123,13 @@ main()
 }
 ```
 
-Importers can manipulate `Window` and `Window *` directly because the memory layout accounts for the pointer slot, without gaining access to `GtkWidget` types unless they explicitly `#include <gtk/gtk.h>`. Header symbols included in another package are never re-exported, except when the includer is a package `bridge.mc`, whose includes form the package C surface (package-visible, linked to host objects). See `test/pkg_encap*`.
+Importers can manipulate `Window` and `Window*` directly because the memory layout accounts for the pointer slot, without gaining access to `GtkWidget` types unless they explicitly `#include <gtk/gtk.h>`. Header symbols included in another package are never re-exported, except when the includer is a package `bridge.mc`, whose includes form the package C surface (package-visible, linked to host objects). See `test/pkg_encap*`.
 
 ## Pools and `char[..]`
 
-`T[..]` / `char[..]` is a length-aware header like `T *`: ownership is
+`T[..]` / `char[..]` is a length-aware header like `T*`: ownership is
 convention, not a language attribute. Prefer `char[..]` in structs and APIs
-when you need bounds; use `char *` at foreign NUL boundaries.
+when you need bounds; use `char*` at foreign NUL boundaries.
 
 **Heap builtins:** `alloc(T)` → `T*`, `alloc(T, n)` → `T[..]` (uninitialized;
 `NULL` / empty on OOM). Mutate in place: `reserve` / `push` / `append` /
@@ -190,11 +190,10 @@ For routine string reads/compares/search, use `char[..]` methods (`s.eq`,
 `const?` passthrough parameters): pass `"..."` where a `const` / `const?`
 `char[..]` is expected (for example `a.eq("x")`). You do not need
 `str_from_cstr` for literals; that helper and `*_cstr` are for foreign
-NUL-terminated `char *`. Heap owners: `str_dup` / `str_append` / `str_free`
+NUL-terminated `char*`. Heap owners: `str_dup` / `str_append` / `str_free`
 (or bare `append` / `release`). Region builds: `pool p { … }` (`p.copy`,
 `p.append`, `p.join`, `p.replace`). Export to C with `cstr_write(buf, s)`,
-`cstr(s)`, or `p.cstr(s)`. See [quickstart.md](quickstart.md),
-[arrays.md](arrays.md), and [const.md](const.md).
+`cstr(s)`, or `p.cstr(s)`. See [arrays.md](arrays.md) and [const.md](const.md).
 
 ## How imports resolve
 
@@ -343,7 +342,7 @@ Packages declare system library and native linking requirements directly within 
 #include <GLFW/glfw3.h>
 
 GLFWwindow *
-window_open(int w, int h, char *title)
+window_open(int w, int h, char* title)
 {
     return glfwCreateWindow(w, h, title, 0, 0);
 }
@@ -357,7 +356,7 @@ import "engine/window";
 int
 main()
 {
-    GLFWwindow *w;
+    GLFWwindow* w;
 
     w = window_open(800, 600, "hi");
     return w == 0 ? 1 : 0;

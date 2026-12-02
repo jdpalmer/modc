@@ -173,7 +173,7 @@ Hermetic libc prototypes carry the same attribute (and `[[nodiscard]]`) for
 `malloc` / `calloc` / `realloc` / `aligned_alloc` / `strdup` / `strndup`,
 `fopen` / `fdopen` / `popen` / `tmpfile` / `freopen`, and `opendir`. Built-ins
 such as `alloc` and heap `cstr(s)` provide ownership even without a header
-Symbol.
+symbol.
 
 **`[[releases]]`** belongs on cleanups (`str_free`, `f.close()`, and similar).
 Hermetic prototypes mark `free`, `fclose` / `pclose`, and `closedir`; the
@@ -261,7 +261,7 @@ casts “to please the checker”: if the types are related by embed, the implic
 upcast is enough. Unrelated pointer casts remain a separate dialect rule and
 do not establish a subtype relationship.
 
-When the factory should hand ownership to the *caller* instead of a parent,
+When the factory should hand ownership to the* caller* instead of a parent,
 mark it `[[provides]]` and do **not** pass the value to a `[[retains]]`
 parameter before returning (or re-provide after a retain only if that matches
 the real lifetime).
@@ -409,7 +409,7 @@ does not count as retaining. How `[[retains]]` fits the ownership model is
 under
 [Ownership attributes](#ownership-attributes-provides--releases--retains).
 
-See [quickstart.md](quickstart.md) and [defer.md](defer.md).
+See [defer.md](defer.md).
 
 ### Slices and the C edge (`T[..]`, `ptr()`, `cstr()`)
 

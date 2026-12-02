@@ -56,7 +56,7 @@ diagnostic:
 // fail: F:cannot use null pointer to Buf
 
 int bad() {
-    return (int)len((Buf *)0);
+    return (int)len((Buf*)0);
 }
 ```
 
@@ -74,7 +74,7 @@ Discovered by `modc selftest`. Optional flags:
 
 ### `*_run.mc` (emit / link / run)
 
-Leftover interop and IR-assert cases for selftest: C `*_main.c` / `*_host.c`
+Lower-level emit and link cases for selftest: C `*_main.c` / `*_host.c`
 drivers, `.qbe.expect`, `.emitflags`. Prefer `*_test.mc` when the case has a
 plain `%C` `main`.
 

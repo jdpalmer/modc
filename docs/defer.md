@@ -3,9 +3,9 @@
 Short rule page for agents: `modc doc defer` (canonical text in
 [`src/langdoc.c`](../src/langdoc.c)).
 
-`defer` runs cleanup at the end of the enclosing block, not at function return like Go. Deferred statements or blocks run in Last-In, First-Out (LIFO) order whenever control leaves the scope (via normal fallthrough, `return`, `break`, `continue`, or `goto`).
+`defer` runs cleanup at the end of the enclosing block, not at function return like Go. Deferred statements or blocks run in LIFO (last-in, first-out) order whenever control leaves the scope (via normal fallthrough, `return`, `break`, `continue`, or `goto`).
 
-## Basic Usage and Syntax
+## Basic usage and syntax
 
 Attach `defer` to a single statement or a compound block:
 
@@ -17,7 +17,7 @@ defer { /* several statements */ }
 Placing `defer` right after allocation replaces `goto err` cleanup ladders:
 
 ```c
-char *p = malloc(500);
+char* p = malloc(500);
 defer free(p);
 /* … use p … */
 /* free runs on every exit path from this block */
@@ -27,7 +27,7 @@ Deferred statements cannot contain `return`, `break`, `continue`, `goto`,
 labels, `[[fallthrough]]`, or another `defer`. Cleanup code may call a function
 that performs its own ordinary control flow.
 
-## Evaluation Order on return
+## Evaluation order on return
 
 On `return` (including multi-value returns), the compiler:
 
@@ -36,8 +36,8 @@ On `return` (including multi-value returns), the compiler:
 3. Returns the saved temporary values to the caller.
 
 ```c
-void write_log(char *path) {
-    FILE *f = fopen(path, "w");
+void write_log(char* path) {
+    FILE* f = fopen(path, "w");
     if (f == NULL) {
         return;
     }
@@ -65,7 +65,7 @@ set is missed and a later `return` of that pointer can slip through. Teardown
 helpers before the release are allowed (`defer { flush(f); fclose(f); }`). Pure
 side-effect defers that do not touch owned values are fine.
 
-## Patterns and Limits
+## Patterns and limits
 
 Use `defer` for temporary state changes, lock guards, and scoped pool allocation:
 

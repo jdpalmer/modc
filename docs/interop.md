@@ -2,9 +2,9 @@
 
 %C uses the native C ABI: real headers, the host linker, and no FFI wrappers or code generators. The compiler reads every declaration in one of two contexts: `.mc` sources and `#include` headers. Both use the same frontend parser, with dialect rules determined by context.
 
-For a quick overview of dialect rules, see [quickstart.md](quickstart.md).
+For a quick overview of dialect rules, see [dialect.md](dialect.md).
 
-## Context Model
+## Context model
 
 Every declaration processed by `modc` belongs to exactly one context:
 
@@ -15,7 +15,7 @@ Every declaration processed by `modc` belongs to exactly one context:
 
 Classification is mechanical: `.mc` translation units are user source; all other files are headers.
 
-## Dialect Rules vs C Headers
+## Dialect rules vs C headers
 
 | Topic                     | Source                                               | Headers                               |
 | ------------------------- | ---------------------------------------------------- | ------------------------------------- |
@@ -32,7 +32,7 @@ Classification is mechanical: `.mc` translation units are user source; all other
 | C23 `enum : type`         | Fixed underlying integer type; anon enumerators are that type (flags); tagged enums stay distinct | Same |
 | Tag / ordinary names      | Unified: no tag↔func/var clash                       | Homonyms allowed (POSIX `if_nameindex`, …); bare name prefers the function/var |
 
-## Build System & Driver Integration
+## Build system and driver integration
 
 Dependencies are typically declared directly inside user source files:
 
@@ -91,7 +91,7 @@ stubs (`unistd.h`, `windows.h`, …), not in the package.
 
 The driver defines target platform macros (`__APPLE__`, `_WIN32`, and architecture flags) but omits `__GNUC__` to suppress heavy attribute macros. On Windows, object format (COFF/PE) and calling convention (Microsoft x64 via QBE `amd64_win`) are separate layers; linkers cannot rewrite SysV calls into Win64 ABI calls.
 
-## Const Across the Boundary
+## Const across the boundary
 
 User `.mc` source and headers both spell `const` (and user source may use
 `const?` for passthrough). Header `const T *` maps to the same
@@ -131,7 +131,7 @@ Hosted `strlen` / `strcmp` / `strncmp` / `puts` are likewise length-aware when
 every string argument is `char[..]` (or a string literal). `T[..]` never decays
 to a pointer: use `ptr(s)` for a counted base (`memcpy`, `read`, …). Foreign
 APIs that need a NUL C string take `cstr(s)` or `pool.cstr(s)`; `char[..]`
-does not implicitly convert to `char *`.
+does not implicitly convert to `char*`.
 
 ### Caveats
 
@@ -143,6 +143,6 @@ does not implicitly convert to `char *`.
    printed length (irrelevant for paths; relevant for huge buffers).
 4. **Empty / null views.** `len == 0` is fine conceptually; some libcs are
    picky about a null base even with precision 0.
-5. **Not scanf.** `scanf` `%s` still wants a mutable `char *`, not `char[..]`.
+5. **Not scanf.** `scanf` `%s` still wants a mutable `char*`, not `char[..]`.
 6. **Unwrapped C sinks.** Prefer `pool.cstr` / `cstr` at `fopen` / SQLite /
-   similar; do not cast around the `char[..]` → `char *` ban.
+   similar; do not cast around the `char[..]` → `char*` ban.

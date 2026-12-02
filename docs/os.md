@@ -2,15 +2,15 @@
 
 These packages are a small standard library for paths, files, the process, and
 terminals. They are neither POSIX nor Win32. Public code sees slash paths, `File`
-handles, and multi-return results. There is no `errno` text in this cut.
+handles, and multi-return results. There is no `errno` text yet.
 For the full list of generated signatures, run `modc doc path`, `modc doc fs`, `modc doc os`, or `modc doc tty`.
 
 **Ok-tuple order:** mint/I/O factories return `(T, bool)` (`path_join`,
 `file_open`, `os_cwd`, `str_dup`, …). Lookups and searches that answer
 “present?” return `(bool, T)` (`os_env`, `s.find`, `s.to_long`).
 
-Native OS types stay behind a package-private `static void *`. Do not copy a
-`File` by value (the same hazard as copying a `FILE*`). Pass `File *`, or call
+Native OS types stay behind a package-private `static void*`. Do not copy a
+`File` by value (the same hazard as copying a `FILE*`). Pass `File*`, or call
 methods on a local `File` the compiler addresses for you. Zero-init
 `File f = {0}` is closed.
 
@@ -40,8 +40,8 @@ Pass `char[N]` or `ranged(p, 0, n)` for writable space.
 - `bool (const char[..] p).is_abs()`: true if `p` starts with `/`. Drive letters are not absolute until `path_from_sys`.
 - `const? char[..] (const? char[..] p).dir()`: view; `""` if none; `"/"` if root.
 - `const? char[..] (const? char[..] p).base()`: view; trailing slashes ignored; `"/"` for root.
-- `(char[..], bool) path_join([[region]] Pool *p, const char[..] a, const char[..] b)`: mint `a/b` into `p`, collapsing slashes at the boundary. An absolute `b` does not replace `a`; leading slashes on `b` are dropped. If `a` is empty and `b` started with `/`, the result stays absolute.
-- `(char[..], bool) path_clean([[region]] Pool *p, const char[..] path)`: mint a cleaned path into `p` (`//`, `.`, and `..` collapsed). `..` does not climb above root or the start of a relative path.
+- `(char[..], bool) path_join([[region]] Pool* p, const char[..] a, const char[..] b)`: mint `a/b` into `p`, collapsing slashes at the boundary. An absolute `b` does not replace `a`; leading slashes on `b` are dropped. If `a` is empty and `b` started with `/`, the result stays absolute.
+- `(char[..], bool) path_clean([[region]] Pool* p, const char[..] path)`: mint a cleaned path into `p` (`//`, `.`, and `..` collapsed). `..` does not climb above root or the start of a relative path.
 - `(char[..], bool) path_to_sys(char[..] dst, const char[..] p)`: host form. Identity except on Win32, where `/` becomes `\` and a logical drive `/C:/…` becomes `C:\…`.
 - `(char[..], bool) path_from_sys(char[..] dst, const char[..] sys)`: logical form. Identity except on Win32, where `\` becomes `/` and a host drive `C:\…` becomes `/C:/…` (so `p.is_abs()` is true).
 
@@ -51,7 +51,7 @@ No `stat`, `open`, or host separators in this package.
 
 ```c
 struct File {
-    static void *native;   /* package-private; NULL = closed */
+    static void* native;   /* package-private; NULL = closed */
 };
 
 enum : unsigned {
@@ -73,65 +73,65 @@ struct FileInfo {
 };
 
 struct Dir {
-    static void *native;   /* package-private; NULL = closed */
+    static void* native;   /* package-private; NULL = closed */
 };
 
 enum { DefaultBufCap = 4096 };
 
 struct Writer {
-    static void *native;
+    static void* native;
 };
 
 struct Reader {
-    static void *native;
+    static void* native;
 };
 
 [[provides]] (File, bool) file_open(const char[..] path, unsigned flags);
 [[provides]] (File, bool) file_from_fd(int fd);        /* POSIX; takes ownership */
 [[provides]] (File, bool) file_from_fd_borrow(int fd); /* POSIX; close does not close fd */
-[[provides]] (File, bool) file_from_handle(void *h);   /* Win32; takes ownership */
-[[provides]] (File, bool) file_from_handle_borrow(void *h); /* Win32; close does not CloseHandle */
-int file_fd(File *f);                              /* -1 if closed / non-POSIX */
-void *file_handle(File *f);                        /* NULL if closed / non-Win32 */
-(int64_t, bool) (File *f).read(char[..] dst);
-(int64_t, bool) (File *f).write(const char[..] src);
-(int64_t, bool) (File *f).seek(int64_t off, int whence);
-void ([[releases]] File *f).close();
+[[provides]] (File, bool) file_from_handle(void* h);   /* Win32; takes ownership */
+[[provides]] (File, bool) file_from_handle_borrow(void* h); /* Win32; close does not CloseHandle */
+int file_fd(File* f);                              /* -1 if closed / non-POSIX */
+void* file_handle(File* f);                        /* NULL if closed / non-Win32 */
+(int64_t, bool) (File* f).read(char[..] dst);
+(int64_t, bool) (File* f).write(const char[..] src);
+(int64_t, bool) (File* f).seek(int64_t off, int whence);
+void ([[releases]] File* f).close();
 
 [[provides]] (Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap);
-[[provides]] (Writer, bool) writer_from_file([[retains]] File *f, size_t cap);
-(int64_t, bool) (Writer *w).write(const char[..] src);
-bool (Writer *w).flush();
-void ([[releases]] Writer *w).close();
+[[provides]] (Writer, bool) writer_from_file([[retains]] File* f, size_t cap);
+(int64_t, bool) (Writer* w).write(const char[..] src);
+bool (Writer* w).flush();
+void ([[releases]] Writer* w).close();
 
 [[provides]] (Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap);
-[[provides]] (Reader, bool) reader_from_file([[retains]] File *f, size_t cap);
-(int64_t, bool) (Reader *r).read(char[..] dst);
-void ([[releases]] Reader *r).close();
+[[provides]] (Reader, bool) reader_from_file([[retains]] File* f, size_t cap);
+(int64_t, bool) (Reader* r).read(char[..] dst);
+void ([[releases]] Reader* r).close();
 
 (FileInfo, bool) fs_stat(const char[..] path);
 [[provides]] (Dir, bool) dir_open(const char[..] path);
-(char[..], bool) ([[borrows]] Dir *d).next();
-void ([[releases]] Dir *d).close();
+(char[..], bool) ([[borrows]] Dir* d).next();
+void ([[releases]] Dir* d).close();
 
 bool fs_remove(const char[..] path);          /* file or empty directory */
 bool fs_rename(const char[..] from, const char[..] to);
 bool fs_mkdir(const char[..] path);           /* one level; no mkdir -p */
-(char[..], bool) fs_mkdir_temp([[region]] Pool *p, const char[..] dir, const char[..] pattern);
-[[provides]] (File, char[..], bool) fs_create_temp([[region]] Pool *p, const char[..] dir, const char[..] pattern);
-(char[..], bool) fs_realpath([[region]] Pool *p, const char[..] path);
-(char[..], bool) fs_readlink([[region]] Pool *p, const char[..] path);
+(char[..], bool) fs_mkdir_temp([[region]] Pool* p, const char[..] dir, const char[..] pattern);
+[[provides]] (File, char[..], bool) fs_create_temp([[region]] Pool* p, const char[..] dir, const char[..] pattern);
+(char[..], bool) fs_realpath([[region]] Pool* p, const char[..] path);
+(char[..], bool) fs_readlink([[region]] Pool* p, const char[..] path);
 ```
 
 Ownership attrs match the package iface: factories are `[[provides]]`,
 teardown is `[[releases]]`, `writer_from_file` / `reader_from_file` are
-`[[retains]]` on the borrowed `File *`, and `Dir.next` is `[[borrows]]`.
+`[[retains]]` on the borrowed `File*`, and `Dir.next` is `[[borrows]]`.
 
 An open file descriptor of 0 is stored in a heap blob, never as `native`
 itself, so a closed handle stays NULL. `close` is idempotent on an
 already-closed handle (`native == NULL`). Receivers follow the usual
 live-handle rule in [methods.md](methods.md): do not call methods on a
-null `File *` (the compiler inserts a null trap unless `--release`).
+null `File*` (the compiler inserts a null trap unless `--release`).
 
 Result rules:
 
@@ -155,7 +155,7 @@ trail) so data is not lost, then releases the buffer. Large writes flush
 pending data then write through with the same trail-hold rule. On a `File`
 error, unsent buffer contents are left best-effort unchanged. `Reader`
 refills from `File` when empty; `(0, true)` is EOF when the file is at EOF
-and the buffer is empty. There is no seek on `Writer` / `Reader` in this cut.
+and the buffer is empty. There is no seek on `Writer` / `Reader` yet.
 
 `fs_stat` follows symlinks. A missing path and a dangling symlink are both `!ok`, and the info is zeroed (`kind == 0`). There is no `fs_exists`. `KindOther` is anything that exists and is neither a regular file nor a directory. `size` is meaningful only for `KindFile`. `mtime_ns` is wall-clock time, not `os_mono_ns`.
 
@@ -177,27 +177,27 @@ open `File` (`[[provides]]`; close it).
 
 `fs_realpath` resolves to an absolute logical path (follows symlinks).
 `fs_readlink` returns the symlink target as a logical path (unsupported on
-Win32 in this cut; returns `!ok`).
+Win32 yet; returns `!ok`).
 
-Not in this cut: permissions, owner, atime, `lstat`, symlink kind, `fstat`, recursive walk, or `mmap`. Win32 I/O uses `CreateFile` / `FindFirstFile` and follows the same result rules. `path_to_sys` is applied before each call, so callers pass logical slash paths.
+Not yet: permissions, owner, atime, `lstat`, symlink kind, `fstat`, recursive walk, or `mmap`. Win32 I/O uses `CreateFile` / `FindFirstFile` and follows the same result rules. `path_to_sys` is applied before each call, so callers pass logical slash paths.
 
 ## `os`
 
 - `(bool, char[..]) os_env(const char[..] key)`: present? + view into the process environment (bool-first lookup), valid until the next `os_set_env` of that key (on Win32, until the next `os_env` or `os_set_env`). A missing key is `(false, empty)`.
 - `bool os_set_env(const char[..] key, const char[..] val)`: empty `val` unsets. False on failure, or if a NUL-terminated copy cannot be made (internal stack buffer, 4 KiB).
-- `(char[..], bool) os_temp_dir([[region]] Pool *p)`: default temporary directory as a logical slash path minted into `p` (`$TMPDIR` or `/tmp` on POSIX; `GetTempPath` on Win32). Does not create the directory. Trailing slashes are trimmed except for a root path.
-- `(char[..], bool) os_cwd([[region]] Pool *p)`: current directory as a logical slash path minted into `p`. False if the call fails or `p` is null.
-- `(char[..], bool) os_home([[region]] Pool *p)`: user home (`$HOME` / `USERPROFILE`).
-- `(char[..], bool) os_user_config_dir([[region]] Pool *p)`: `$XDG_CONFIG_HOME` or `~/.config`; `APPDATA` on Win32.
-- `(char[..], bool) os_cache_dir([[region]] Pool *p)`: `$XDG_CACHE_HOME` or `~/.cache`; `LOCALAPPDATA` on Win32.
-- `(char[..], bool) os_runtime_dir([[region]] Pool *p)`: `$XDG_RUNTIME_DIR` when absolute; else macOS `~/Library/Caches`, Win32 `LOCALAPPDATA`, or `/tmp`.
-- `(char[..], bool) os_hostname([[region]] Pool *p)`: host name (`gethostname` / `GetComputerName`).
+- `(char[..], bool) os_temp_dir([[region]] Pool* p)`: default temporary directory as a logical slash path minted into `p` (`$TMPDIR` or `/tmp` on POSIX; `GetTempPath` on Win32). Does not create the directory. Trailing slashes are trimmed except for a root path.
+- `(char[..], bool) os_cwd([[region]] Pool* p)`: current directory as a logical slash path minted into `p`. False if the call fails or `p` is null.
+- `(char[..], bool) os_home([[region]] Pool* p)`: user home (`$HOME` / `USERPROFILE`).
+- `(char[..], bool) os_user_config_dir([[region]] Pool* p)`: `$XDG_CONFIG_HOME` or `~/.config`; `APPDATA` on Win32.
+- `(char[..], bool) os_cache_dir([[region]] Pool* p)`: `$XDG_CACHE_HOME` or `~/.cache`; `LOCALAPPDATA` on Win32.
+- `(char[..], bool) os_runtime_dir([[region]] Pool* p)`: `$XDG_RUNTIME_DIR` when absolute; else macOS `~/Library/Caches`, Win32 `LOCALAPPDATA`, or `/tmp`.
+- `(char[..], bool) os_hostname([[region]] Pool* p)`: host name (`gethostname` / `GetComputerName`).
 - `bool os_chdir(const char[..] path)`: `path` is logical; Win32 converts with `path_to_sys`.
 - `void os_sleep_ms(int64_t ms)`: `ms < 0` is treated as 0. On Win32, values
   above one billion milliseconds are clamped; on POSIX there is no upper clamp.
 - `int64_t os_mono_ns()`: monotonic nanoseconds since an arbitrary epoch; 0 if unavailable.
 - `void os_exit(int code)`: does not return.
-- `(char[..], bool) os_look_path([[region]] Pool *p, const char[..] name)`: resolve a bare name via `PATH` (or return `name` when it contains `/`). Path view is minted into `p`.
+- `(char[..], bool) os_look_path([[region]] Pool* p, const char[..] name)`: resolve a bare name via `PATH` (or return `name` when it contains `/`). Path view is minted into `p`.
 
 ### `Cmd`
 
@@ -205,23 +205,23 @@ Argv spawn (no shell). Do not copy `Cmd` by value. Zero-init then `init`.
 
 ```c
 struct Cmd {
-    static void *native;
+    static void* native;
 };
 
 enum { StdIn = 0, StdOut = 1, StdErr = 2 };
 enum { IoInherit = 0, IoNull = 1 };
 
-void (Cmd *c).init(const char[..] path, const char[..]* args, size_t nargs);
-bool (Cmd *c).dir(const char[..] d);
-bool (Cmd *c).env(const char[..] key, const char[..] val);
-bool (Cmd *c).stdio(int which, int mode);   /* IoInherit | IoNull */
-(File, bool) (Cmd *c).pipe(int which);      /* parent end; StdIn write, StdOut/Err read */
-bool (Cmd *c).start();
-(int, bool) (Cmd *c).wait();            /* block; may already be reaped by Poll */
-void (Cmd *c).close();                  /* kill+reap if still running */
+void (Cmd* c).init(const char[..] path, const char[..]* args, size_t nargs);
+bool (Cmd* c).dir(const char[..] d);
+bool (Cmd* c).env(const char[..] key, const char[..] val);
+bool (Cmd* c).stdio(int which, int mode);   /* IoInherit | IoNull */
+(File, bool) (Cmd* c).pipe(int which);      /* parent end; StdIn write, StdOut/Err read */
+bool (Cmd* c).start();
+(int, bool) (Cmd* c).wait();            /* block; may already be reaped by Poll */
+void (Cmd* c).close();                  /* kill+reap if still running */
 ```
 
-- `init`: `path` is the program; `args` are the remaining argv. Bare names are resolved with LookPath on `start`.
+- `init`: `path` is the program; `args` are the remaining argv. Bare names are resolved with `os_look_path` on `start`.
 - Unset stdio defaults to inherit. `IoNull` connects that stream to `/dev/null` (or `NUL`). `pipe` overrides that stream.
 - No `try_wait`: use `Poll` to learn that a child has exited, then `wait` for the status (Poll may reap; `wait` still returns the code).
 
@@ -233,27 +233,27 @@ Wait on `File` and/or `Cmd` without a `File*`/`Cmd*` union slot.
 enum : unsigned { PollIn = 1, PollOut = 2, PollHup = 4, PollErr = 8 };
 
 struct Poll {
-    static void *native;
+    static void* native;
 };
 
-void (Poll *p).init();
-bool (Poll *p).add_file([[retains]] File *f, unsigned events);
-bool (Poll *p).add_cmd([[retains]] Cmd *c);
-(int, bool) (Poll *p).wait(int64_t timeout_ms); /* n_ready; 0 = timeout */
-int (Poll *p).ready_count();
-(File*, unsigned) (Poll *p).ready_file(int i);
-Cmd* (Poll *p).ready_cmd(int i);
-void (Poll *p).reset();
-void (Poll *p).close();
+void (Poll* p).init();
+bool (Poll* p).add_file([[retains]] File* f, unsigned events);
+bool (Poll* p).add_cmd([[retains]] Cmd* c);
+(int, bool) (Poll* p).wait(int64_t timeout_ms); /* n_ready; 0 = timeout */
+int (Poll* p).ready_count();
+(File*, unsigned) (Poll* p).ready_file(int i);
+Cmd* (Poll* p).ready_cmd(int i);
+void (Poll* p).reset();
+void (Poll* p).close();
 ```
 
-- Duplicate `add_*` of the same object fails. Cap is 16 registrations in this cut.
+- Duplicate `add_*` of the same object fails. Cap is currently 16 registrations.
 - `timeout_ms < 0` blocks; `0` is non-blocking.
 - After `wait`, index `0 .. ready_count-1`; each slot is either a file (`ready_file`) or a cmd (`ready_cmd`).
 - Win32 `add_file`: named pipes use `PeekNamedPipe`; Winsock sockets from
   `file_from_winsock` use `select` (readable / writable / error).
 
-Not in this cut: PTY/foreground, shell-form (`sh -c` / `cmd.exe /C`), `Cmd.wait` timeout, signals, or process groups.
+Not yet: PTY/foreground, shell-form (`sh -c` / `cmd.exe /C`), `Cmd.wait` timeout, signals, or process groups.
 
 ## `tty`
 
@@ -267,12 +267,12 @@ import "tty";
 
 struct WinSize { int rows; int cols; };
 
-bool tty_isatty(File *f);
-bool tty_set_raw(File *f);      /* save attrs; enter raw */
-bool tty_set_cooked(File *f);   /* restore attrs from set_raw */
-void tty_reapply_editor_mode(File *f); /* Win32: restore VT/editor modes; POSIX: no-op */
-(WinSize, bool) tty_size(File *f);
-bool tty_wait_readable(File *f, int timeout_ms); /* <0 block; 0 non-block */
+bool tty_isatty(File* f);
+bool tty_set_raw(File* f);      /* save attrs; enter raw */
+bool tty_set_cooked(File* f);   /* restore attrs from set_raw */
+void tty_reapply_editor_mode(File* f); /* Win32: restore VT/editor modes; POSIX: no-op */
+(WinSize, bool) tty_size(File* f);
+bool tty_wait_readable(File* f, int timeout_ms); /* <0 block; 0 non-block */
 (File, bool) tty_stdin();   /* borrow fd/handle 0 */
 (File, bool) tty_stdout();
 (File, bool) tty_stderr();

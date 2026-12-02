@@ -10,10 +10,10 @@ Short rule page for agents: `modc doc auto` (canonical text in
 `auto` only applies to initialized local variables. The variable gets the exact type of its initializer after standard C array-to-pointer and function-to-pointer decay.
 
 ```c
-auto n = 3;           /* int */
-auto p = malloc(8);   /* void * */
+auto n = 3;           /* int*/
+auto p = malloc(8);   /* void* */
 auto q = 1.0;         /* double */
-auto s = "hi";        /* const char * (decay); see const.md */
+auto s = "hi";        /* const char* (decay); see const.md */
 auto cloud = ranged(particles, 100);  /* Particle[..] */
 ```
 
@@ -64,4 +64,4 @@ User source files cannot use `inline` (reserved for imported headers). Instead, 
 
 Functions containing `defer`, `goto` labels, `switch` blocks, or variadic arguments are not inlined. Small aggregate returns (`char[..]`, tuples, small structs) may inline via the same slot-as-result pattern used for hidden return buffers; larger aggregates stay as calls. Inlining is purely an optimization heuristic and does not alter program semantics.
 
-See also the `auto` and multi-return tour in [quickstart.md](quickstart.md).
+See also the short multi-return example in [quickstart.md](quickstart.md).

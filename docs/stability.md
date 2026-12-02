@@ -15,7 +15,7 @@ linked guides.
 | Polymorphism | `overload` + Plan 9 embeds + `T[..]` + ordinary C function pointers. **No** templates, `_Generic`, interfaces, vtables, generics, method values, or capturing closures. |
 | Errors | Multi-return `(T, bool)` / similar + `[[nodiscard]]` + `defer`. **No** `?` operator, error interfaces, or exceptions. |
 | Concurrency | **No** language threads, channels, or async. Use host C (`#include`, pthreads, `<stdatomic.h>`, …) when needed; no dialect sugar for `_Atomic` / `_Thread_local`. |
-| Object model | Named aggregates use **pointer** receivers `(T *r)` (live, non-null). **No** by-value `(T r)` methods on named structs/unions. `T[..]` / `T[..]*` receivers are the exception (headers are values). |
+| Object model | Named aggregates use **pointer** receivers `(T* r)` (live, non-null). **No** by-value `(T r)` methods on named structs/unions. `T[..]` / `T[..]*` receivers are the exception (headers are values). |
 | Ownership attrs | Closed set: `[[provides]]`, `[[releases]]`, `[[retains]]`, `[[borrows]]`, `[[region]]` (plus `[[nodiscard]]` for discard). **No** lifetime parameters or new ownership attributes. Gaps stay at the C boundary. |
 | Distribution / ABI | Ship and depend on **`.mc` source packages**. `.pkg.o` / `.pkg.mc` are a local build cache. **Stable binary ABI** is unmangled C entry points (`extern` / unmarked free functions). Method and `overload` mangling may change only under documented one-time rules (always-suffixed params); do not treat `%C`↔`%C` object link as a cross-version contract. |
 

@@ -4,33 +4,33 @@ Short rule page for agents: `modc doc const` (canonical text in
 [`src/langdoc.c`](../src/langdoc.c)).
 
 %C spells C-style **pointee `const`** in user source and headers. String
-literals are **const** (limited C++ rule): they bind to `const char *` /
-`const char[..]` / `const?` sinks, not to mutable `char *` or `char[..]`.
+literals are **const** (limited C++ rule): they bind to `const char*` /
+`const char[..]` / `const?` sinks, not to mutable `char*` or `char[..]`.
 Read-only APIs take `const` so call sites stay cast-free; stores through
 read-only views are diagnosed.
 
 ## Spelling
 
 ```c
-int len(const char *s);
+int len(const char* s);
 bool (const char[..] a).eq(const char[..] b);
 
-const char *p = "hi";
+const char* p = "hi";
 const char[..] v = "ab";
 ```
 
 - `const T *`: cannot store through the pointer; the pointer variable may be reassigned.
 - `const char[..]`: **element/string const** (like `const char[]`), not a frozen header. Rebind (`v = other`) is allowed; `v[i] =` is not.
-- Discarding const requires an explicit cast: `char *q = (char *)p`.
+- Discarding const requires an explicit cast: `char* q = (char*)p`.
 
 Mutable → const is implicit. Const → mutable is not.
 
 ## Literals (limited C++)
 
 ```c
-char *p = "hello";           /* error: needs const or a cast */
+char* p = "hello";           /* error: needs const or a cast */
 char[..] s = "hello";        /* error: needs const or a cast */
-const char *q = "hello";     /* OK */
+const char* q = "hello";     /* OK */
 const char[..] v = "hello";  /* OK (locals and file-scope) */
 const char[..] w = cond ? "a" : "b"; /* OK: ranges like a lone literal */
 const char[..] x = cond ? w : "c";   /* OK: literal arm ranges to match */
@@ -48,8 +48,8 @@ For APIs that return a view into an argument (find, trim, `p.dir()`, …), spell
 `const?` so constness follows the call site:
 
 ```c
-const? char[..] const? char[..] s.trim();
-(bool, const? char[..]) const? char[..] hay.find(const char[..] needle);
+const? char[..] (const? char[..] s).trim();
+(bool, const? char[..]) (const? char[..] hay).find(const char[..] needle);
 ```
 
 - At the call site, a const argument yields a const result; a mutable argument
@@ -61,7 +61,7 @@ const? char[..] const? char[..] s.trim();
 - String literals match `const?` sinks.
 
 Use ordinary `const` when the result is always read-only (or newly allocated
-mutable storage, which should be plain `char[..]` / `char *`).
+mutable storage, which should be plain `char[..]` / `char*`).
 
 ## `strchr` and friends (C vs C++ vs %C)
 
@@ -71,20 +71,20 @@ const-safety stress test.
 ### C
 
 ```c
-char *strchr(const char *s, int c);
+char* strchr(const char* s, int c);
 ```
 
 One function, one symbol. The parameter is `const` so you can pass a
-read-only string, but the return type is always `char *`, a silent
-**const discard**. The pitfall: a `const char *` argument yields a mutable
-`char *` into the same memory, so the type system will not stop a write
+read-only string, but the return type is always `char*`, a silent
+**const discard**. The pitfall: a `const char*` argument yields a mutable
+`char*` into the same memory, so the type system will not stop a write
 through the result (undefined if the object really was const / a literal).
 
 ### C++
 
 ```c
-const char *strchr(const char *s, int c);
-      char *strchr(      char *s, int c);
+const char* strchr(const char* s, int c);
+      char* strchr(      char* s, int c);
 ```
 
 Two overloads restore const correctness: const in → const out, mutable in →
@@ -95,23 +95,23 @@ this, and mixing C and C++ declarations is easy to get wrong at the boundary.
 ### %C
 
 ```c
-const? char *strchr(const? char *s, int c);
+const? char* strchr(const? char* s, int c);
 ```
 
 One prototype, one libc symbol. `const?` means “same constness as the
 argument at this call site”: a const (or literal) argument gives
-`const char *`; a mutable `char *` gives `char *`. No overload pair, no
+`const char*`; a mutable `char*` gives `char*`. No overload pair, no
 silent discard. Host `<string.h>` / `<stdlib.h>` use this for the
 passthrough search APIs:
 
 ```c
-const? char *strchr(const? char *s, int c);
-const? char *strrchr(const? char *s, int c);
-const? char *strstr(const? char *haystack, const char *needle);
-const? char *strpbrk(const? char *s, const char *accept);
-const? void *memchr(const? void *s, int c, size_t n);
-const? void *bsearch(const void *key, const? void *base, size_t nmemb, size_t size,
-    int (*compar)(const void *, const void *));
+const? char* strchr(const? char* s, int c);
+const? char* strrchr(const? char* s, int c);
+const? char* strstr(const? char* haystack, const char* needle);
+const? char* strpbrk(const? char* s, const char* accept);
+const? void* memchr(const? void* s, int c, size_t n);
+const? void* bsearch(const void* key, const? void* base, size_t nmemb, size_t size,
+    int (*compar)(const void*, const void*));
 ```
 
 Not rewritten: APIs that allocate (`strdup`), return static storage
@@ -123,7 +123,7 @@ Imported plain `const T *` (for example `strlen`) still maps to
 ## Escape hatch
 
 ```c
-char *s = (char *)"hello";
+char* s = (char*)"hello";
 char[..] v = (char[..])"hello";
 ```
 

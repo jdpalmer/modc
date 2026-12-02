@@ -76,7 +76,7 @@ Notice there are no forward declarations for `make_coords` or `dist2`, no `struc
 ```sh
 modc format hello.mc   # format in place to the canonical style
 modc doc str           # inspect API docs for a package
-modc test              # run *_test.mc tests in the current project
+modc test              # run* _test.mc tests in the current project
 ```
 
 ## Where to go next

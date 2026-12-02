@@ -125,7 +125,7 @@ its exports.
 
 - `modc doc .`: document the current directory. `modc doc` always searches `.`
   for packages (implicit `-M .`), so sibling packages in an app tree resolve
-  without an extra flag (`modc doc buffer` from a jem-style root).
+  without an extra flag (`modc doc buffer` from an app tree with sibling packages).
 - When `.` (or another directory) has sibling package subdirectories, output
   also lists `Local packages:` and a path-aware hint (`modc doc <pkg>` from
   cwd, or `modc doc -M <dir> <pkg>` for another directory).
@@ -171,7 +171,7 @@ add returns the sum of a and b.
 ```
 
 - Functions: `name(type pname, …) -> ret` (varargs as `...`).
-- Methods: `(T *recv).name(…) -> ret`.
+- Methods: `(T* recv).name(…) -> ret`.
 - Types and attributes: `const` / `const?`, `[[provides]]`, `[[nodiscard]]`,
   and parameter attributes (`[[releases]]`, `[[retains]]`, `[[region]]`,
   `[[borrows]]`) appear on signatures.

@@ -1,6 +1,6 @@
 # %C documentation
 
-%C (pronounced *mod-C*) is a C dialect with the same ABI and linker model as ordinary C. Start with [Installation](installation.md) and the [Quickstart](quickstart.md).
+%C (pronounced "mod-C") is a C dialect with the same ABI and linker model as ordinary C. Start with [Installation](installation.md) and the [Quickstart](quickstart.md).
 
 ## Start here
 

@@ -19,7 +19,7 @@ brew uninstall modc
 
 Homebrew automatically pulls in `modc-qbe` (the patched QBE backend). You still need a host C compiler on your system (such as Xcode Command Line Tools on macOS, or `clang`/`gcc` on Linux). Verify the install with `modc -V` (which prints the `YY.MM.R` calendar version).
 
-Other package managers (`apt`, Chocolatey, etc.) are not shipped yet; use the source build instructions below.
+Other package managers (`apt`, Chocolatey, etc.) are not available yet; use the source build instructions below.
 
 ## Building from source
 

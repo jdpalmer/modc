@@ -20,7 +20,7 @@ int main() {
 
 ## Views vs. owned strings
 
-A `char[..]` is a `{ char *ptr; size_t len; size_t cap }` view. Ownership is by convention:
+A `char[..]` is a `{ char* ptr; size_t len; size_t cap }` view. Ownership is by convention:
 
 - **Views (do not free):** string literals, stack slices, pool allocations, `str_empty()`, `str_from_bytes(p, n)`, and `str_from_cstr(p)` (`NULL` yields an empty view).
 - **Heap-owned:** `str_dup(src)` returns `(char[..], bool)` and allocates with `malloc`; release it with `str_free(&s)`. Mutators `str_reserve`, `str_append`, `str_append_byte`, and `str_set` grow or replace heap-owned buffers. Never call `str_free` on a literal, subslice, or pool view.

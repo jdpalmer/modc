@@ -2,7 +2,7 @@
   <img src="logo.svg" alt="%C" width="128" height="128">
 </p>
 
-**%C** (pronounced "mod-C") is a **modern dialect of C** with the ergonomics you wish C had: zero overhead, zero FFI, and near seamless compatibility with your existing headers, libraries, and linker. Get `defer`, type inference, multiple returns, ranged iteration, and checked lifetimes without a runtime or a borrow checker. A beautifully simple language that fits in your head (or the context window of our agentic friends).
+**%C** (pronounced "mod-C") is a **modern dialect of C** with the ergonomics you wish C had: zero overhead, zero FFI, and near-seamless compatibility with your existing headers, libraries, and linker. Get `defer`, type inference, multiple returns, ranged iteration, and checked lifetimes without a runtime or a borrow checker. A beautifully simple language that fits in your head (or the context window of our agentic friends).
 
 ## Features
 
@@ -14,7 +14,7 @@
 
 * **Function overloading** and **Plan 9-style struct composition** for lightweight polymorphism
 
-* **Go-style receiver syntax**: `(T *r).name(…)`
+* **Go-style receiver syntax**: `(T* r).name(…)`
 
 * **Dot accessors** automatically dereference (no more arrows!)
 
@@ -28,13 +28,13 @@
 
 * **Built-in memory primitives**: `pool p { }` bump regions and heap `T[..]` helpers (`reserve`, `push`, `append`, `release`)
 
-* **Ranged `for` loops**: `for (auto x : expr)` by value, or `for (auto *p : expr)` by pointer
+* **Ranged `for` loops**: `for (auto x : expr)` by value, or `for (auto* p : expr)` by pointer
 
 * **Safer `switch` statements**: case ranges (`0 .. 10`), explicit `[[fallthrough]];`, and exhaustive enum checking
 
 * **Multiple return values** for more consistent data/control flow
 
-* **Common C antipatterns rejected by default**: `void *` arithmetic, implicit narrowing, unrelated pointer casts, unsequenced `i = i++`, assignments in conditionals, pointer-primitive unions, and struct-overlay unions
+* **Common C antipatterns rejected by default**: `void*` arithmetic, implicit narrowing, unrelated pointer casts, unsequenced `i = i++`, assignments in conditionals, pointer-primitive unions, and struct-overlay unions
 
 * **Defined behavior where C leaves gaps**: unsigned `char`, fixed numeric widths, and predictable signed overflow (traps by default, wraps with `--release`)
 

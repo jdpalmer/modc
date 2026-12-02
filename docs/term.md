@@ -12,7 +12,7 @@ Open with a config (or `term_set_config` then `term_open()`):
 ```c
 TermConfig cfg = {0};
 cstr_write(cfg.prog, "myapp");
-cfg.require_kitty = true;   /* jem-style hard gate */
+cfg.require_kitty = true;   /* hard-require Kitty */
 cfg.mouse = true;           /* mouse + bracketed paste */
 cfg.allow_non_tty = true;   /* degrade to 24×80 */
 cfg.reserve_bottom = 1;     /* hide one row (modeline) */
@@ -46,7 +46,7 @@ they combine with `uint32_t` without a helper.
 | `term_rows` / `term_cols` / `term_refresh_size` | geometry (`reserve_bottom` applied) |
 | `term_set_title` | OSC 0 title (`const char[..]`) |
 
-`term_write` takes `const char[..]`; an overload accepts `(const char *s, size_t n)` for C-sized buffers.
+`term_write` takes `const char[..]`; an overload accepts `(const char* s, size_t n)` for C-sized buffers.
 
 Host plumbing stays in `tty` (raw/cooked, size, stdio). Set `TERM_DEBUG=1` for
 a byte trace at `/tmp/term_debug.log`.

@@ -5,10 +5,10 @@
 | Array Kind       | Syntax  | Representation & Semantics                                                                           |
 | ---------------- | ------- | ---------------------------------------------------------------------------------------------------- |
 | **Fixed array**  | `T[N]`  | Fixed compile-time size `N`. Allocates stack storage or establishes an exact-size parameter contract. |
-| **Open array**   | `T[]`   | C-compatible parameter syntax. Decays directly to `T *` with no length metadata preserved in the type. |
-| **Ranged array** | `T[..]` | Opaque `{ T *ptr; size_t len; size_t cap }` header (interned per element type `T`). Like `T *`: address plus bounds; ownership is convention. |
+| **Open array**   | `T[]`   | C-compatible parameter syntax. Decays directly to `T*` with no length metadata preserved in the type. |
+| **Ranged array** | `T[..]` | Opaque `{ T* ptr; size_t len; size_t cap }` header (interned per element type `T`). Like `T*`: address plus bounds; ownership is convention. |
 
-## Fixed Arrays `T[N]`
+## Fixed arrays `T[N]`
 
 Use a fixed array when storage is local and the element count is known at compile time:
 
@@ -56,26 +56,26 @@ only if a real stub or dogfood file needs them.
 
 Fixed arrays implicitly convert to `T[..]` where a ranged type is expected. In user translation units, declaring a parameter as `void f(int a[N])` enforces an exact `T[N]` matching requirement at call sites. Within `f`, `len(a)` returns `N`, indexing uses that length (unless `--release`), and `a[lo..hi]` is allowed like a fixed array.
 
-## Open Arrays `T[]`
+## Open arrays `T[]`
 
 Open arrays are C-compatible parameters with no size metadata in the type:
 
 ```c
-void legacy(int a[]);   /* same as int * at the ABI */
+void legacy(int a[]);   /* same as int* at the ABI */
 ```
 
 Reserve open arrays for external C headers and foreign function boundaries where length is not part of the parameter contract. In user source code, evaluating `sizeof` on an open array parameter is a compile-time error because the parameter behaves as a raw pointer, and indexing an open `T[]` parameter is rejected for the same reason; wrap with `ranged(p, n)` or take `T[N]` / `T[..]`.
 
-## Ranged Arrays `T[..]`
+## Ranged arrays `T[..]`
 
-A ranged array is an opaque `{ T *ptr; size_t len; size_t cap }` header
+A ranged array is an opaque `{ T* ptr; size_t len; size_t cap }` header
 (interned per element type). User code does not name those fields; use
 `len(s)`, `cap(s)`, `ptr(s)` for the counted base pointer, and `ranged(s, …)`
 to rebind length/capacity on the same base. Rebind the header by assignment
 (`s = …`); element writes through `s[i]` are fine. The language does not
-allocate or `free` through the header, same as `T *`.
+allocate or `free` through the header, same as `T*`.
 
-**Ownership is convention, like `char *`.** The type is not “view-only” and
+**Ownership is convention, like `char*`.** The type is not “view-only” and
 not an owning container. A `char[..]` (or `T[..]`) field or local may be:
 
 - the only handle to a `malloc` / `realloc` block (`str_free(&s)` /
@@ -90,9 +90,9 @@ variables. Passing such a view into a callee for the duration of the call is
 fine unless that parameter is `[[retains]]` (or inferred) on a `%C`
 function.
 
-Do not invent a parallel `{ char *p; size_t len; size_t cap }` struct to “own”
+Do not invent a parallel `{ char* p; size_t len; size_t cap }` struct to “own”
 what `char[..]` already is. Prefer storing `char[..]` in structs when you
-need length-aware text; keep `char *` for foreign NUL C boundaries, then
+need length-aware text; keep `char*` for foreign NUL C boundaries, then
 convert once with `ranged` / `str_from_cstr`. Heap growth:
 `reserve` / `push` / `append` / `release` (or `str_reserve` / `str_append` /
 `str_free` in `str`).
@@ -156,7 +156,7 @@ Closed windows (string literals, `T[N]` → `T[..]`, and `s[lo..hi]`) set
 zero, capacity `n`). To grow length into spare capacity, assign a new header
 (`s = ranged(s, new_len, cap(s))`); do not write fields.
 
-### Constructing Ranged Arrays
+### Constructing ranged arrays
 
 ```c
 int a[4] = {0};
@@ -206,14 +206,14 @@ At ranged-typed parameters and assignments:
 
 At pointer-typed parameters and assignments (C boundary):
 
-- **`T[..]` does not decay to `T *` or `void *`:** use `ptr(s)` for a counted base pointer
-- **`char[..]` does not decay to `char *`:** use `cstr(s)` / `pool.cstr(s)` for NUL C strings (`cstr` on a dynamic slice heap-allocates and is `[[provides]]`; `free` it; literals / `char[N]` do not allocate; `pool.cstr` is region-minted)
-- Explicit `(void*)s` / `(T*)s` still extract `.ptr` (except `char[..]` → `char *`, which stays banned)
+- **`T[..]` does not decay to `T*` or `void*`:** use `ptr(s)` for a counted base pointer
+- **`char[..]` does not decay to `char*`:** use `cstr(s)` / `pool.cstr(s)` for NUL C strings (`cstr` on a dynamic slice heap-allocates and is `[[provides]]`; `free` it; literals / `char[N]` do not allocate; `pool.cstr` is region-minted)
+- Explicit `(void*)s` / `(T*)s` still extract `.ptr` (except `char[..]` → `char*`, which stays banned)
 
-There is no implicit conversion from `T *` to `T[..]`. You must supply a length with
+There is no implicit conversion from `T*` to `T[..]`. You must supply a length with
 `ranged(p, n)`.
 
-### C Interoperability
+### C interoperability
 
 Hosted string queries are length-aware when given `char[..]`:
 
@@ -237,12 +237,12 @@ pool p {
 char* z = cstr(path);   /* heap copy + NUL; caller frees */
 ```
 
-String literals still bind to `const char *` directly (`fopen("x", "r")`).
+String literals still bind to `const char*` directly (`fopen("x", "r")`).
 
 ### `main(const char[..][..] args)`
 
 Hosted programs may take process arguments as a slice of slices instead of
-`int argc, char **argv`:
+`int argc, char**argv`:
 
 ```c
 int main(const char[..][..] args) {
@@ -254,12 +254,12 @@ int main(const char[..][..] args) {
 }
 ```
 
-The compiler emits a C `main(int, char **)` shim that builds `args` as views into
-`argv` (no string copies). Classic `main()` / `main(int, char **)` remain valid.
+The compiler emits a C `main(int, char**)` shim that builds `args` as views into
+`argv` (no string copies). Classic `main()` / `main(int, char**)` remain valid.
 
 ## Range-for
 
-Fixed arrays and ranged arrays support ranged iteration without an explicit index. Bind by value with `auto x`, or bind a pointer into the range with `auto *p`:
+Fixed arrays and ranged arrays support ranged iteration without an explicit index. Bind by value with `auto x`, or bind a pointer into the range with `auto* p`:
 
 ```c
 int a[4] = {1, 2, 3, 4};
@@ -269,7 +269,7 @@ for (auto x : a) {
     sum = sum + x;
 }
 
-for (auto *p : a) {
+for (auto* p : a) {
     *p = *p * 2;
 }
 ```
@@ -308,7 +308,7 @@ See `test/range_for_test.mc` and `test/range_hooks_test.mc`. Overload rules are 
 
 ## Const and strings
 
-Prefer `const char[..]` for read-only text (like `const char *`, with length).
+Prefer `const char[..]` for read-only text (like `const char*`, with length).
 Stores through `const` are errors; rebind of the header is allowed. String
 literals require a `const` / `const?` sink (or a mutable array copy via
 `char buf[] = "..."`):
@@ -317,8 +317,8 @@ literals require a `const` / `const?` sink (or a mutable array copy via
 const char[..] name = "James";
 name[0] = 'x';         /* Error: not a modifiable lvalue */
 
-char *p = "James";     /* Error: literal is const */
-const char *q = "James";
+char* p = "James";     /* Error: literal is const */
+const char* q = "James";
 
 char buf[8] = {0};
 char[..] s = {0};
@@ -329,21 +329,21 @@ s[0] = 'x';             /* ok: mutates buf[0] */
 Passthrough APIs use `const?` so a mutable argument stays mutable at the
 result. See [const.md](const.md).
 
-For string literals, prefer `const char[..]` rather than wrapping with `str_from_cstr`. Pass `"..."` where a `const` / `const?` `char[..]` parameter is expected. Use `a.eq("x")` and `s.starts_with("pre")`; reserve `str_from_cstr` / `*_cstr` for foreign NUL-terminated `const char *` values. See [packages.md](packages.md) and `str/mod.mc`.
+For string literals, prefer `const char[..]` rather than wrapping with `str_from_cstr`. Pass `"..."` where a `const` / `const?` `char[..]` parameter is expected. Use `a.eq("x")` and `s.starts_with("pre")`; reserve `str_from_cstr` / `*_cstr` for foreign NUL-terminated `const char*` values. See [packages.md](packages.md) and `str/mod.mc`.
 
-## Quick Reference
+## Quick reference
 
 | **Need**                                     | **Use**                                                                                    |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| **Stack Allocation**                         | Fixed array `T[N]`                                                                         |
-| **Unbounded C API Boundary**                 | Open array `T[]` or raw pointer `T *`                                                      |
+| **Stack allocation**                         | Fixed array `T[N]`                                                                         |
+| **Unbounded C API boundary**                 | Open array `T[]` or raw pointer `T*`                                                      |
 | **Pointer + length (+ cap)**                 | Opaque `T[..]` in locals/structs; `ranged(p, n)`, `ranged(p, len, cap)`, `len()` / `cap()` |
-| **C String Integration (`strlen`/`printf`)** | `const char[..]` / `char[..]` (queries intercept; `cstr` / `pool.cstr` at NUL sinks)       |
-| **Literal Text Management**                  | `const char[..] = "..."` or `char buf[] = "..."`; `const?` for passthrough                 |
-| **Subrange Slicing**                         | Syntax forms `s[lo..hi]`, `s[lo..]`, or `s[..hi]`                                          |
-| **Who frees the bytes**                      | Convention (like `char *`): `release` / pool / stack, not the type                         |
+| **C string integration (`strlen`/`printf`)** | `const char[..]` / `char[..]` (queries intercept; `cstr` / `pool.cstr` at NUL sinks)       |
+| **Literal text management**                  | `const char[..] = "..."` or `char buf[] = "..."`; `const?` for passthrough                 |
+| **Subrange slicing**                         | Syntax forms `s[lo..hi]`, `s[lo..]`, or `s[..hi]`                                          |
+| **Who frees the bytes**                      | Convention (like `char*`): `release` / pool / stack, not the type                         |
 
-## Standard Library Packages
+## Standard library packages
 
 Importing `str` (`import "str";`) attaches **reader methods** on `char[..]`
 (`s.eq`, `s.cmp`, `s.starts_with` / `s.ends_with`, `s.find` / `s.rfind` /
@@ -351,7 +351,7 @@ Importing `str` (`import "str";`) attaches **reader methods** on `char[..]`
 `s.chomp`, `s.to_long`, `s.is_empty`). Factories and null-tolerant mutators
 stay free: `str_dup`, `str_from_cstr`, `str_reserve` / `str_append` /
 `str_append_byte` / `str_set` / `str_free`. C-boundary: `cstr_write` /
-`cstr_zlen` / `cstr_reset` and `*_cstr` variants for foreign `char *`. Prefer
+`cstr_zlen` / `cstr_reset` and `*_cstr` variants for foreign `char*`. Prefer
 `"..."`.eq / method calls for literals; use `str_from_cstr` / `*_cstr` only
 for NUL-terminated pointers. See `str/mod.mc`.
 

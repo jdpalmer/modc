@@ -20,26 +20,26 @@ the linked guides.
 | Escapes | Stack / pool / `defer`-released / `[[region]]` views must not outlive their scope | [memory.md](memory.md#escapes) |
 | Ownership attrs | `[[provides]]` / `[[releases]]` / `[[retains]]` / `[[borrows]]` / `[[region]]` | [memory.md](memory.md#ownership-attributes-provides--releases--retains) |
 | No raw `T*` indexing | `p[i]` and `*(p + i)` rejected in `.mc`; use `T[N]`, `T[..]`, or `ranged` | [arrays.md](arrays.md) |
-| Dead / placeholder init | Locals must be initialized; overwritten-before-read placeholder inits are errors | [quickstart.md](quickstart.md) |
+| Dead / placeholder init | Locals must be initialized; overwritten-before-read placeholder inits are errors | [dialect.md](dialect.md) |
 | Const / literals | String literals are `const char[..]`; no mutable sink without a copy | [const.md](const.md) |
-| Live receivers | Methods must not null-check `(T *r)` at entry; callers keep them live | [methods.md](methods.md) |
+| Live receivers | Methods must not null-check `(T* r)` at entry; callers keep them live | [methods.md](methods.md) |
 | Constant arithmetic faults | Constant `/0`, `%0`, `MIN/-1`, signed overflow, and bad signed `<<` are compile errors | [arrays.md](arrays.md#runtime-checks-on-by-default) |
 
 `modc check` type-checks the import graph’s **API surface** only (same idea as
 an interface parse). Body-level diagnostics (escapes, releases, dead-init, …)
 run on `modc build` / `test`. `check` can exit **0** when `build` would fail on
 those body issues. For CI and “build until clean,” use `build` or `test`, not
-`check` alone; see [packages.md](packages.md) and [quickstart.md](quickstart.md).
+`check` alone; see [packages.md](packages.md) and [cli.md](cli.md).
 
 ## Runtime traps (default builds)
 
 Inserted by `modc build` / `run` / `test` / `emit` unless `--release`. Failures
 call `__modc_*_fail` helpers that share the `crash` death path (cleanups,
-one-line stderr, abort). Full bullets: [arrays.md](arrays.md#runtime-checks-on-by-default);
+one-line stderr, abort). Details: [arrays.md](arrays.md#runtime-checks-on-by-default);
 death path: [os.md](os.md#crash).
 
 `--release` is **not** one behavior: some checks are omitted, some wrap, some
-soft-fail. Skimming “omit traps” as “same as debug without abort” is wrong.
+soft-fail. Don’t read “omit traps” as “same as debug without abort.”
 
 | Check | Default | `--release` |
 | ----- | ------- | ----------- |
@@ -73,8 +73,8 @@ rule, not target luck, unlike C’s implementation-defined signed right shift.
   the pointers are unrelated or out of range. Headers still allow `p[i]`.
 - **Ownership is not full alias analysis:** escapes/`[[releases]]`/`defer`
   track locals, params, and some straight-line aliases; they do not prove
-  arbitrary heap aliasing (`T *q = p; free(p); *q`) or every pointer stashed
-  in a struct field. See [memory.md](memory.md) and [quickstart.md](quickstart.md).
+  arbitrary heap aliasing (`T* q = p; free(p); *q`) or every pointer stashed
+  in a struct field. See [memory.md](memory.md).
 - **Function pointers:** calls through function pointers do not track
   `[[provides]]` / `[[releases]]` / `[[retains]]` / escapes. Ownership attrs on
   the pointee type are informational only at an indirect call; prefer a direct
@@ -84,7 +84,7 @@ rule, not target luck, unlike C’s implementation-defined signed right shift.
   target/QBE-defined (architectures disagree); do not assume a portable
   sentinel or saturation. Floating `/` stays IEEE and untrapped.
 - **No C TBAA:** `%C` does not perform C-style type-based alias analysis.
-  Pointer-cast type punning and reading an inactive member of an *allowed*
+  Pointer-cast type punning and reading an inactive member of an* allowed*
   user union are raw memory reinterpretation at the QBE level (still subject
   to alignment and lifetime). User `.mc` still bans pointer/non-pointer and
   aggregate overlay unions ([struct.md](struct.md)); headers may use FFI

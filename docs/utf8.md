@@ -1,7 +1,8 @@
 # utf8
 
 Rune-oriented helpers over `char[..]` byte views. Import alongside `str` (bytes)
-when you need Unicode-aware navigation, width, or validation. For the full list of generated signatures, run `modc doc utf8`:
+when you need Unicode-aware navigation, width, or validation. For the full list of
+generated signatures, run `modc doc utf8`. Import with:
 
 ```c
 import "utf8";
