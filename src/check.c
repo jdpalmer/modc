@@ -1487,10 +1487,15 @@ check_method_receiver_func(Compiler* c, Node* fn) {
 
 /* ---- stack escape + [[retains]] / [[region]] (asymmetric: prove .mc) ---- */
 
-enum { MaxRegionDeps = 4 };
+enum {
+	MaxRegionDeps = 4,
+	MaxDeferKills = 32,
+	MaxDeferOwned = 32
+};
 
 typedef struct EscapeState EscapeState;
 struct EscapeState {
+	Compiler* c; /* for fail-closed limit diagnostics */
 	Symbol** syms;
 	unsigned char* stack_taint;
 	unsigned char* dead_taint; /* may hold a value a defer will release */
@@ -1499,6 +1504,7 @@ struct EscapeState {
 	int alias_gen; /* next fresh group id */
 	Symbol** region_deps; /* n * MaxRegionDeps: views into [[region]] objects */
 	unsigned char* region_dep_n;
+	unsigned char* region_dep_overflow; /* deps truncated; treat conservatively */
 	uint64_t* param_bits;
 	int n;
 	int cap;
@@ -1511,7 +1517,7 @@ struct EscapeState {
 	int diag;
 	int changed;
 	/* Defers in nested blocks: kill[i] invalidated at exit of scope i. */
-	Symbol* kill[MaxDeferDepth][32];
+	Symbol* kill[MaxDeferDepth][MaxDeferKills];
 	int kill_n[MaxDeferDepth];
 	int scope_depth;
 };
@@ -1630,6 +1636,7 @@ esc_release(EscapeState* st) {
 	free(st->alias_gid);
 	free(st->region_deps);
 	free(st->region_dep_n);
+	free(st->region_dep_overflow);
 	free(st->param_bits);
 	st->syms = NULL;
 	st->stack_taint = NULL;
@@ -1638,6 +1645,7 @@ esc_release(EscapeState* st) {
 	st->alias_gid = NULL;
 	st->region_deps = NULL;
 	st->region_dep_n = NULL;
+	st->region_dep_overflow = NULL;
 	st->param_bits = NULL;
 	st->n = 0;
 	st->cap = 0;
@@ -1661,12 +1669,14 @@ esc_grow(EscapeState* st, int need) {
 	st->region_deps =
 		xrealloc(st->region_deps, (size_t)ncap * MaxRegionDeps * sizeof(Symbol*));
 	st->region_dep_n = xrealloc(st->region_dep_n, (size_t)ncap);
+	st->region_dep_overflow = xrealloc(st->region_dep_overflow, (size_t)ncap);
 	st->param_bits = xrealloc(st->param_bits, (size_t)ncap * sizeof(uint64_t));
 	for (i = st->cap; i < ncap; i++) {
 		st->dead_taint[i] = 0;
 		st->owned_taint[i] = 0;
 		st->alias_gid[i] = 0;
 		st->region_dep_n[i] = 0;
+		st->region_dep_overflow[i] = 0;
 		for (j = 0; j < MaxRegionDeps; j++)
 			st->region_deps[i * MaxRegionDeps + j] = NULL;
 	}
@@ -1703,6 +1713,7 @@ esc_index(EscapeState* st, Symbol* s) {
 	st->owned_taint[i] = 0;
 	st->alias_gid[i] = ++st->alias_gen;
 	st->region_dep_n[i] = 0;
+	st->region_dep_overflow[i] = 0;
 	st->param_bits[i] = 0;
 	return i;
 }
@@ -1714,6 +1725,7 @@ esc_clear_region_deps(EscapeState* st, int i) {
 	if (i < 0)
 		return;
 	st->region_dep_n[i] = 0;
+	st->region_dep_overflow[i] = 0;
 	for (j = 0; j < MaxRegionDeps; j++)
 		st->region_deps[i * MaxRegionDeps + j] = NULL;
 }
@@ -1727,13 +1739,22 @@ esc_add_region_dep(EscapeState* st, Symbol* dst, Symbol* region) {
 	i = esc_index(st, dst);
 	if (i < 0)
 		return;
+	if (st->region_dep_overflow[i])
+		return;
 	n = st->region_dep_n[i];
 	for (j = 0; j < n; j++) {
 		if (st->region_deps[i * MaxRegionDeps + j] == region)
 			return;
 	}
-	if (n >= MaxRegionDeps)
+	if (n >= MaxRegionDeps) {
+		st->region_dep_overflow[i] = 1;
+		if (st->diag && st->c)
+			error_at(st->c, dst->span,
+				 "too many region dependencies on '%s' (limit %d); "
+				 "split the local or reduce merges across pools",
+				 dst->name ? dst->name : "", MaxRegionDeps);
 		return;
+	}
 	st->region_deps[i * MaxRegionDeps + n] = region;
 	st->region_dep_n[i] = (unsigned char)(n + 1);
 }
@@ -1918,6 +1939,11 @@ esc_invalidate_region_views(EscapeState* st, Symbol* region) {
 	if (region == NULL)
 		return;
 	for (i = 0; i < st->n; i++) {
+		/* Incomplete dep set: any region kill may apply — fail closed. */
+		if (st->region_dep_overflow[i]) {
+			esc_mark_dead(st, st->syms[i]);
+			continue;
+		}
 		n = st->region_dep_n[i];
 		for (j = 0; j < n; j++) {
 			if (st->region_deps[i * MaxRegionDeps + j] == region) {
@@ -1995,11 +2021,19 @@ esc_add_kill(EscapeState* st, Symbol* s) {
 	if (s == NULL || st->scope_depth <= 0)
 		return;
 	d = st->scope_depth - 1;
-	if (st->kill_n[d] >= 32)
-		return;
 	for (j = 0; j < st->kill_n[d]; j++) {
 		if (st->kill[d][j] == s)
 			return;
+	}
+	if (st->kill_n[d] >= MaxDeferKills) {
+		/* Fail closed: still mark dead so uses/escapes are rejected. */
+		esc_mark_dead(st, s);
+		esc_clear_owned(st, s);
+		if (st->diag && st->c)
+			error_at(st->c, s->span,
+				 "too many deferred releases in one scope (limit %d)",
+				 MaxDeferKills);
+		return;
 	}
 	st->kill[d][st->kill_n[d]++] = s;
 	esc_clear_owned(st, s); /* defer release discharges ownership */
@@ -2014,6 +2048,8 @@ sym_region_killed(EscapeState* st, Symbol* s) {
 	i = esc_find(st, s);
 	if (i < 0)
 		return 0;
+	if (st->region_dep_overflow[i])
+		return 1;
 	n = st->region_dep_n[i];
 	for (j = 0; j < n; j++) {
 		r = st->region_deps[i * MaxRegionDeps + j];
@@ -2032,6 +2068,8 @@ sym_region_already_dead(EscapeState* st, Symbol* s) {
 	i = esc_find(st, s);
 	if (i < 0)
 		return 0;
+	if (st->region_dep_overflow[i])
+		return 1;
 	n = st->region_dep_n[i];
 	for (j = 0; j < n; j++) {
 		r = st->region_deps[i * MaxRegionDeps + j];
@@ -2214,25 +2252,30 @@ defer_register_releases(EscapeState* st, Node* n) {
 		defer_register_releases(st, n->kind == NdComma ? n->b : n->a);
 }
 
-enum { MaxDeferOwned = 32 };
-
-/* Collect owned locals/params mentioned as call args in a defer body. */
-static void
+/* Collect owned locals/params mentioned as call args in a defer body.
+ * Returns 1 if the MaxDeferOwned table filled (analysis truncated). */
+static int
 defer_collect_owned_args(EscapeState* st, Node* n, Symbol** out, int* nout, Node** spans) {
 	int i;
 	Symbol* s;
 
-	if (n == NULL || *nout >= MaxDeferOwned)
-		return;
+	if (n == NULL)
+		return 0;
+	if (*nout >= MaxDeferOwned)
+		return 1;
 	if (n->kind == NdBlock) {
-		for (i = 0; i < n->children_len; i++)
-			defer_collect_owned_args(st, n->children[i], out, nout, spans);
-		return;
+		for (i = 0; i < n->children_len; i++) {
+			if (defer_collect_owned_args(st, n->children[i], out, nout, spans))
+				return 1;
+		}
+		return 0;
 	}
 	if (n->kind == NdCall) {
-		for (i = 0; i < n->children_len && *nout < MaxDeferOwned; i++) {
+		for (i = 0; i < n->children_len; i++) {
 			int j, dup;
 
+			if (*nout >= MaxDeferOwned)
+				return 1;
 			s = consume_target_sym(n->children[i]);
 			if (s == NULL || !esc_owned_tainted(st, s))
 				continue;
@@ -2249,28 +2292,36 @@ defer_collect_owned_args(EscapeState* st, Node* n, Symbol** out, int* nout, Node
 			spans[*nout] = n->children[i];
 			(*nout)++;
 		}
-		return;
+		return *nout >= MaxDeferOwned;
 	}
 	if (n->kind == NdCast || n->kind == NdComma)
-		defer_collect_owned_args(st, n->kind == NdComma ? n->b : n->a, out, nout,
-					 spans);
+		return defer_collect_owned_args(st, n->kind == NdComma ? n->b : n->a, out, nout,
+						spans);
+	return 0;
 }
 
-/* Symbols that a recognized release in this defer body will kill. */
-static void
+/* Symbols that a recognized release in this defer body will kill.
+ * Returns 1 if the MaxDeferOwned table filled (analysis truncated). */
+static int
 defer_collect_released(Node* n, Symbol** out, int* nout) {
 	int i;
 	Symbol* s;
 
-	if (n == NULL || *nout >= MaxDeferOwned)
-		return;
+	if (n == NULL)
+		return 0;
+	if (*nout >= MaxDeferOwned)
+		return 1;
 	if (n->kind == NdBlock) {
-		for (i = 0; i < n->children_len; i++)
-			defer_collect_released(n->children[i], out, nout);
-		return;
+		for (i = 0; i < n->children_len; i++) {
+			if (defer_collect_released(n->children[i], out, nout))
+				return 1;
+		}
+		return 0;
 	}
 	if (n->kind == NdCall) {
-		for (i = 0; i < n->children_len && *nout < MaxDeferOwned; i++) {
+		for (i = 0; i < n->children_len; i++) {
+			if (*nout >= MaxDeferOwned)
+				return 1;
 			if (!call_arg_releases(n, i))
 				continue;
 			s = consume_target_sym(n->children[i]);
@@ -2279,10 +2330,11 @@ defer_collect_released(Node* n, Symbol** out, int* nout) {
 			out[*nout] = s;
 			(*nout)++;
 		}
-		return;
+		return *nout >= MaxDeferOwned;
 	}
 	if (n->kind == NdCast || n->kind == NdComma)
-		defer_collect_released(n->kind == NdComma ? n->b : n->a, out, nout);
+		return defer_collect_released(n->kind == NdComma ? n->b : n->a, out, nout);
+	return 0;
 }
 
 static int
@@ -2310,8 +2362,13 @@ esc_check_defer_owned_released(Compiler* c, EscapeState* st, Node* body) {
 
 	if (!st->diag || body == NULL)
 		return;
-	defer_collect_owned_args(st, body, owned, &nowned, spans);
-	defer_collect_released(body, released, &nrel);
+	if (defer_collect_owned_args(st, body, owned, &nowned, spans) ||
+	    defer_collect_released(body, released, &nrel)) {
+		error_at(c, body->span,
+			 "defer body exceeds ownership analysis limit of %d values",
+			 MaxDeferOwned);
+		return;
+	}
 	for (i = 0; i < nowned; i++) {
 		if (defer_sym_in(released, nrel, owned[i]))
 			continue;
@@ -2958,6 +3015,18 @@ esc_add_region_deps_from_expr(EscapeState* st, Symbol* dst, Node* src) {
 		si = esc_find(st, src->symbol);
 		if (si < 0)
 			return;
+		if (st->region_dep_overflow[si]) {
+			i = esc_index(st, dst);
+			if (i >= 0) {
+				st->region_dep_overflow[i] = 1;
+				if (st->diag && st->c)
+					error_at(st->c, dst->span,
+						 "too many region dependencies on '%s' (limit %d); "
+						 "split the local or reduce merges across pools",
+						 dst->name ? dst->name : "", MaxRegionDeps);
+			}
+			return;
+		}
 		n = st->region_dep_n[si];
 		for (j = 0; j < n; j++)
 			esc_add_region_dep(st, dst, st->region_deps[si * MaxRegionDeps + j]);
@@ -3887,6 +3956,7 @@ escape_analyze_func(Compiler* c, Node* fn, int infer, int diag) {
 		return 0;
 	owner = fn->symbol;
 	ty = owner->type;
+	st.c = c;
 	st.fnty = ty;
 	st.fnsym = owner;
 	st.fn_provides = owner->provides || (ty && is_func(ty) && ty->provides);
