@@ -1,6 +1,8 @@
 # %C quickstart
 
-A 5-minute walkthrough for writing, building, and testing your first `%C` program. For the full documentation index, see [README.md](README.md).
+A short walkthrough for writing, building, and testing your first `%C` programs:
+hello world, dialect ergonomics, slices and pools, then a local package. For the
+full documentation index, see [README.md](README.md).
 
 ## Hello, world
 
@@ -30,7 +32,7 @@ modc run hello.mc
 
 For all subcommands, flags, and environment variables (`check`, `emit`, `install`, `clean`, `--release`, `--format=json`), see [cli.md](cli.md).
 
-## A fuller example
+## Dialect ergonomics
 
 %C uses the `.mc` extension and adds `defer`, `auto` with multi-return tuples, ranged arrays (`T[..]`), `overload`, and Go-style receiver methods on top of standard C:
 
@@ -67,7 +69,83 @@ double (Point* p).dist2() {
 }
 ```
 
-Notice there are no forward declarations for `make_coords` or `dist2`, no `struct` prefix on `Point*`, and no `->` operator.
+Notice there are no forward declarations for `make_coords` or `dist2`, no `struct` prefix on `Point*`, and no `->` operator. More on [struct.md](struct.md), [methods.md](methods.md), [auto.md](auto.md), and [defer.md](defer.md).
+
+## Slices, strings, and pools
+
+A `T[..]` is a length-aware view (`ptr` + `len` + `cap`). Indexing is bounds-checked by default; ownership is by convention (like `char*`). String literals bind to `const char[..]`. Prefer `import "str"` for comparisons and splits:
+
+```c
+import "str";
+#include <stdio.h>
+
+int main() {
+    const char[..] line = "  hello, world\n";
+    auto s = line.trim();
+    auto (head, tail) = s.split_once(",");
+    printf("%.*s / %.*s\n", (int)len(head), ptr(head), (int)len(tail), ptr(tail));
+    return 0;
+}
+```
+
+For short-lived scratch, use a `pool` bump region. Views minted in the pool die with the block (or with `p.reset()` / `p.free()`):
+
+```c
+import "str";
+#include <stdio.h>
+
+int main() {
+    pool p {
+        char[..] msg = {0};
+        p.copy(&msg, "req: ");
+        p.append(&msg, "ok");
+        printf("%s\n", p.cstr(msg)); /* NUL view dies with the pool */
+    }
+    return 0;
+}
+```
+
+Heap slices use `alloc`, `reserve` / `push` / `append`, and `release` (or `str_dup` / `str_free`). Details: [arrays.md](arrays.md), [str.md](str.md), [memory.md](memory.md).
+
+## A local package
+
+Packages are directories (or single `.mc` files) brought in with `import`. No headers: every non-`static` declaration is part of the public API.
+
+```text
+myapp/
+  main.mc
+  util/
+    mod.mc
+```
+
+```c
+/* util/mod.mc */
+int clamp(int x, int lo, int hi) {
+    if (x < lo) {
+        return lo;
+    }
+    if (x > hi) {
+        return hi;
+    }
+    return x;
+}
+```
+
+```c
+/* main.mc */
+import "util";
+
+int main() {
+    return clamp(50, 0, 10) == 10 ? 0 : 1;
+}
+```
+
+```sh
+cd myapp
+modc build -o myapp && ./myapp
+```
+
+`static` at file scope is **package-private** (visible to sibling `.mc` files in the same package, hidden from importers). Vendoring, `modc.ini`, and the build cache are covered in [packages.md](packages.md).
 
 ## Tooling workflow
 
@@ -76,7 +154,7 @@ Notice there are no forward declarations for `make_coords` or `dist2`, no `struc
 ```sh
 modc format hello.mc   # format in place to the canonical style
 modc doc str           # inspect API docs for a package
-modc test              # run* _test.mc tests in the current project
+modc test              # run *_test.mc tests in the current project
 ```
 
 ## Where to go next

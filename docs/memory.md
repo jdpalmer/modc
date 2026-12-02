@@ -145,7 +145,7 @@ element on success (`push(&items, alloc(T))`, or `if (!push(&items, p)) …`).
 A failed `push` leaves ownership with the caller. Scalar element pushes are
 unchanged (bitwise copy only).
 
-See [Ownership attributes](#ownership-attributes-provides--releases--retains) for how ownership moves across calls.
+See [Ownership attributes](#ownership-attributes-provides--releases--retains--borrows--region) for how ownership moves across calls.
 
 ## Compile-time contracts
 
@@ -153,20 +153,25 @@ Stack, pool, and heap choose **where** a value lives. On top of that, the
 checker tracks ownership across calls, rejects escapes of short-lived storage,
 and keeps `T[..]` lengths intact until you take a raw pointer.
 
-### Ownership attributes (`[[provides]]` / `[[releases]]` / `[[retains]]`)
+### Ownership attributes (`[[provides]]` / `[[releases]]` / `[[retains]]` / `[[borrows]]` / `[[region]]`)
 
-Three attributes say how a value’s obligation moves at a call:
+Five attributes say how a value’s obligation or lifetime moves at a call. The
+set is closed; see [stability.md](stability.md).
 
 | Attribute | Marks | Means |
 | :--- | :--- | :--- |
 | **`[[provides]]`** | Function result | Caller receives ownership and must release or hand it off |
 | **`[[releases]]`** | Parameter or method receiver | Callee takes ownership and ends the value’s lifetime |
 | **`[[retains]]`** | Parameter | Callee keeps the value past the call; the caller’s obligation ends without freeing at that call |
+| **`[[borrows]]`** | Parameter or method receiver | Result may be a view of / derived from this argument (must not outlive it) |
+| **`[[region]]`** | Parameter | Pointer / view results are allocated from this region (typically a `Pool*`) |
 
 Ordinary parameters (no attribute) only **borrow** for the duration of the
 call. That is enough for `fopen`, `strlen`, and most C APIs. Use
 `[[retains]]` only when the callee stores the pointer or slice somewhere that
-outlives the call (a field, global, registry, or similar).
+outlives the call (a field, global, registry, or similar). Use `[[borrows]]`
+when the *result* is a subslice or derived view of an argument. Use
+`[[region]]` when the callee mints storage into a caller-supplied pool.
 
 **`[[provides]]`** belongs on factories (`file_open`, `str_dup`, and similar).
 Hermetic libc prototypes carry the same attribute (and `[[nodiscard]]`) for
@@ -220,6 +225,69 @@ void pipeline(Registry* r) {
 	r.w.destroy();                  /* releases: lifetime ends */
 }
 ```
+
+#### `[[borrows]]` (result views an argument)
+
+`[[borrows]]` marks a parameter (or method receiver) that the **result** may
+alias. The returned pointer or `T[..]` view must not outlive that argument.
+Escape checking treats a `[[borrows]]` result like a view of the borrowed
+input: do not return it past the input’s lifetime, and do not stash it in a
+longer-lived location.
+
+Typical uses: directory iterators (`Dir.next` returns a name view into the
+`Dir`), and string helpers that return a subslice of the receiver (`trim`,
+`find`, `split_once`). On `%C` package functions, the compiler can **infer**
+`[[borrows]]` when a result is clearly a view of a parameter (for example
+returning a receiver subslice) and export it on the package iface.
+
+```c
+/* Result is a view into d; valid until the next next() or close(). */
+(char[..], bool) ([[borrows]] Dir* d).next();
+
+void print_entries(Dir* d) {
+	for (;;) {
+		auto (name, ok) = d.next();
+		if (!ok || len(name) == 0) {
+			break;
+		}
+		/* use name here; do not stash it past the next next()/close() */
+	}
+}
+```
+
+Ordinary (unmarked) parameters are still call-duration borrows only: the
+callee may read them during the call, but must not return a view of them
+unless the parameter is `[[borrows]]` (or the result is a fresh
+`[[provides]]` / `[[region]]` allocation).
+
+#### `[[region]]` (results minted from a pool)
+
+`[[region]]` marks a parameter that supplies the **allocation region** for
+pointer or `T[..]` results—almost always a `Pool*`. Those results are tied to
+the pool: they die at block end, `p.reset()`, or `p.free()`, the same as
+views from `p.copy` / `p.append` / `p.alloc`. Escaping a `[[region]]` result
+past the pool is a compile-time error; copy out to the heap (`str_dup`,
+`alloc`, …) when the value must survive.
+
+Stdlib path and process helpers take an explicit pool this way (`path_join`,
+`os_cwd`, `fs_realpath`, `ln.addr`, …):
+
+```c
+pool p {
+	auto (cwd, ok) = os_cwd(&p);
+	if (!ok) {
+		return;
+	}
+	auto (joined, jok) = path_join(&p, cwd, "out");
+	/* cwd and joined die with p; str_dup if they must escape */
+	(void)joined;
+	(void)jok;
+}
+```
+
+Inside `pool p { … }`, builtin pool ops already mint into `p` without an
+extra attribute on every call. Mark `[[region]]` on your own APIs when a
+callee allocates into a caller-owned `Pool*` (or similar region object).
 
 #### Parented factories and embed upcast
 
@@ -407,7 +475,7 @@ call, the compiler infers `[[retains]]` on that parameter and exports it.
 In-place write-back through the same borrow (`c.p = c.p + 1`, `a[i] = a[j]`)
 does not count as retaining. How `[[retains]]` fits the ownership model is
 under
-[Ownership attributes](#ownership-attributes-provides--releases--retains).
+[Ownership attributes](#ownership-attributes-provides--releases--retains--borrows--region).
 
 See [defer.md](defer.md).
 
@@ -528,7 +596,7 @@ string from a pool (`p.cstr(s)`), or allocate a heap `cstr` and `free` it
 after the call returns.
 
 APIs that keep the pointer should declare `[[retains]]` on the prototype (see
-[Ownership attributes](#ownership-attributes-provides--releases--retains)):
+[Ownership attributes](#ownership-attributes-provides--releases--retains--borrows--region)):
 
 ```c
 void install_env(const char[..] env_str) {

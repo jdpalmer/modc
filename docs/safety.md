@@ -18,7 +18,7 @@ the linked guides.
 | Check | What it does | Detail |
 | ----- | ------------ | ------ |
 | Escapes | Stack / pool / `defer`-released / `[[region]]` views must not outlive their scope | [memory.md](memory.md#escapes) |
-| Ownership attrs | `[[provides]]` / `[[releases]]` / `[[retains]]` / `[[borrows]]` / `[[region]]` | [memory.md](memory.md#ownership-attributes-provides--releases--retains) |
+| Ownership attrs | `[[provides]]` / `[[releases]]` / `[[retains]]` / `[[borrows]]` / `[[region]]` | [memory.md](memory.md#ownership-attributes-provides--releases--retains--borrows--region) |
 | No raw `T*` indexing | `p[i]` and `*(p + i)` rejected in `.mc`; use `T[N]`, `T[..]`, or `ranged` | [arrays.md](arrays.md) |
 | Dead / placeholder init | Locals must be initialized; overwritten-before-read placeholder inits are errors | [dialect.md](dialect.md) |
 | Const / literals | String literals are `const char[..]`; no mutable sink without a copy | [const.md](const.md) |
