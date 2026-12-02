@@ -539,21 +539,24 @@ check-special: $(MODC)
 	@./modc doc test/docapp | grep -Fq 'Document one with: modc doc -M test/docapp <pkg>'
 	# Bare modc doc is the documentation hub (not cwd package).
 	@./modc doc | grep -Fq 'documentation hub'
-	@./modc doc | grep -Fq 'modc doc str | path | fs | os | tty | crash'
+	@./modc doc | grep -Fq 'modc doc str | path | fs | os | tty | crash | net | utf8 | term'
 	@./modc doc | grep -Fq 'modc doc guide'
 	# Hub lists shipped guides live from docs/.
 	@./modc doc | grep -Fq 'quickstart'
 	@./modc doc | grep -Fq 'memory'
 	# Shipped guides (in-tree docs/ via modc_pkg).
 	@./modc doc guide | grep -Fq 'quickstart'
+	@./modc doc guide quickstart | grep -Fq 'modc doc'
 	@./modc doc guide.quickstart | grep -Fq 'modc doc'
-	@./modc doc guide.README | grep -Fq '%C documentation'
+	@./modc doc guide README | grep -Fq '%C documentation'
 	# Topic pages point at same-named or aliased long guides.
-	@./modc doc defer | grep -Fq 'modc doc guide.defer'
-	@./modc doc escape | grep -Fq 'modc doc guide.memory'
-	@./modc doc pool | grep -Fq 'modc doc guide.memory'
-	@./modc doc slice | grep -Fq 'modc doc guide.arrays'
-	@./modc doc import | grep -Fq 'modc doc guide.packages'
+	@./modc doc defer | grep -Fq 'modc doc guide defer'
+	@./modc doc escape | grep -Fq 'modc doc guide memory'
+	@./modc doc pool | grep -Fq 'modc doc guide memory'
+	@./modc doc slice | grep -Fq 'modc doc guide arrays'
+	@./modc doc import | grep -Fq 'modc doc guide packages'
+	@./modc doc switch | grep -Fq 'modc doc guide dialect'
+	@./modc doc struct | grep -Fq 'modc doc guide struct'
 	@./modc doc methods | grep -Fq 'live T*'
 	# Stable order: types before funcs; names sorted (Color before Point; coords before origin).
 	@./modc doc -M test docpkg | awk '/^enum Color/{c=NR} /^struct Point/{p=NR} /^\(Point\* p\)\.coords/{co=NR} /^\(Point\* p\)\.origin/{o=NR} /^add\(/{a=NR} END{exit !(c&&p&&co&&o&&a&&c<p&&p<co&&co<o&&o<a)}'

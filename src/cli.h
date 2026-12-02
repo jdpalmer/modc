@@ -31,6 +31,7 @@ typedef struct {
 	int corpus;
 	int release; /* --release: omit runtime bounds/null traps */
 	int doc_check; /* modc doc --check: fail on undoc'd exports */
+	int no_pager; /* modc doc --no-pager: write guides directly to stdout */
 	int color; /* ColorAuto / ColorAlways / ColorNever */
 	int format; /* FmtText / FmtJson */
 	int target; /* TargetHost / TargetWindows / … */

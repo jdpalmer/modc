@@ -1190,6 +1190,9 @@ cmd_doc(Compiler* c, CliOpts* o, int argc, char** argv) {
 	doc_ensure_cwd_pkgpath(c);
 	o->check_only = 1;
 	c->opt.check_only = 1;
+	if (o->files_len == 2 &&
+	    (strcmp(o->files[0], "guide") == 0 || strcmp(o->files[0], "guides") == 0))
+		return langdoc_print_guide_paged(c, o->files[1], !o->no_pager);
 	if (o->files_len > 1) {
 		out_modc("error", "doc: at most one target");
 		return 1;
@@ -1210,11 +1213,11 @@ cmd_doc(Compiler* c, CliOpts* o, int argc, char** argv) {
 		langdoc_print_index(c);
 		return 0;
 	}
-	/* Shipped markdown guides (lib/modc/docs); guide.NAME avoids topic/pkg clashes. */
+	/* Shipped markdown guides (lib/modc/docs); guide <name> (or guide.<name>) avoids topic/pkg clashes. */
 	if (target && (strcmp(target, "guide") == 0 || strcmp(target, "guides") == 0))
 		return langdoc_print_guide_index(c);
 	if (target && strncmp(target, "guide.", 6) == 0)
-		return langdoc_print_guide(c, target + 6);
+		return langdoc_print_guide_paged(c, target + 6, !o->no_pager);
 	if (target && langdoc_is_topic(target)) {
 		langdoc_print_topic(c, target);
 		return 0;
@@ -1263,7 +1266,11 @@ cmd_doc(Compiler* c, CliOpts* o, int argc, char** argv) {
 			load = resolved;
 			sym = NULL;
 		} else {
+			char hint[256];
+
 			out_modc("error", "doc: unknown symbol or package \"%s\"", symbuf);
+			if (langdoc_suggest_target(c, symbuf, hint, sizeof(hint)))
+				out_modc("note", "did you mean: %s", hint);
 			return 1;
 		}
 	} else {

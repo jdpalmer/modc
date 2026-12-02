@@ -26,8 +26,7 @@ static int hide() {
 ```
 
 Multi-line `//` runs attached by the lexer as one comment block work as
-expected. Keep prose brief: describe what the API does and any preconditions
-(see [quickstart.md](quickstart.md)).
+expected. Keep prose brief: describe what the API does and any preconditions.
 
 ### What gets exported
 
@@ -80,8 +79,9 @@ modc doc escape
 ```
 
 Topics today: `auto`, `const`, `defer`, `escape`, `goto`, `import`, `methods`,
-`pool`, `provides`, `slice`. Each page prints a title line, a `Rules:` list,
-`OK` / `Not OK` snippets when useful, and `See also` cross-links.
+`pool`, `provides`, `slice`, `struct`, `switch`. Each page prints a title line,
+a `Rules:` list, `OK` / `Not OK` snippets when useful, and `See also`
+cross-links.
 
 **Canonical topic text** for `modc doc <topic>` lives in
 [`src/langdoc.c`](../src/langdoc.c) (baked into the binary for offline use).
@@ -93,17 +93,19 @@ Longer narrative guides ship under `$PREFIX/lib/modc/docs/` (the in-tree
 
 ```sh
 modc doc guide              # list shipped guides
-modc doc guide.quickstart   # print docs/quickstart.md
-modc doc guide.memory
-modc doc guide.defer        # long-form (short rules stay: modc doc defer)
+modc doc guide quickstart   # print docs/quickstart.md
+modc doc guide memory
+modc doc guide defer        # long-form (short rules stay: modc doc defer)
 ```
 
-`guide`, `guides`, and `guide.<name>` are reserved. Guide names match the
-markdown basename (`quickstart`, `modc-doc`, `README`, …). The hub and
+`guide`, `guides`, `guide <name>`, and `guide.<name>` are reserved. Guide names
+match the markdown basename (`quickstart`, `modc-doc`, `README`, …). The hub and
 `modc doc guide` list whatever is installed (no hardcoded subset). Topic pages
-end with `Longer: modc doc guide.<name>` when a matching guide exists, or a
-narrative alias (`pool`/`provides`/`escape` → `memory`, `slice` → `arrays`,
-`import` → `packages`, `goto` → `defer`). Override the search root with
+end with `Longer: modc doc guide <name>` when a matching guide exists, or a
+narrative alias (`pool`/`provides`/`escape` -> `memory`, `slice` -> `arrays`,
+`import` -> `packages`, `goto` -> `defer`, `switch` -> `dialect`). When stdout
+is a TTY, guides are paged with `$PAGER` (defaulting to `less -FRX` on POSIX);
+pass `--no-pager` to print directly to stdout. Override the search root with
 `MODC_DOCS` if needed. Longer guides may expand the short topic pages; if they
 disagree, update `langdoc.c` first.
 

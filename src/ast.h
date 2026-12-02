@@ -796,6 +796,8 @@ int langdoc_print_topic(Compiler* c, const char* name); /* 1 if printed */
 void langdoc_print_index(Compiler* c);
 int langdoc_print_guide_index(Compiler* c); /* 0 ok */
 int langdoc_print_guide(Compiler* c, const char* name); /* 0 ok */
+int langdoc_print_guide_paged(Compiler* c, const char* name, int use_pager);
+int langdoc_suggest_target(Compiler* c, const char* name, char* out, size_t n);
 void die(const char* fmt, ...);
 /* Terminal color: auto (tty + no NO_COLOR), always, never. */
 enum { ColorAuto = 0, ColorAlways = 1, ColorNever = 2 };

@@ -157,7 +157,7 @@ usage(const char* sub) {
 			"  modc doc topics|lang     same hub\n"
 			"  modc doc <topic>         short dialect rules (defer, const, …)\n"
 			"  modc doc guide           list shipped markdown guides\n"
-			"  modc doc guide.<name>    one guide (quickstart, memory, …)\n"
+			"  modc doc guide <name>    one guide (quickstart, memory, …)\n"
 			"  modc doc .|<pkg>|<path>  package exports; pkg.Name for one symbol\n"
 			"Dialect errors may print: note: modc doc <topic>\n"
 			"\n"
@@ -167,6 +167,7 @@ usage(const char* sub) {
 			"  -M DIR                      package search path (also MODC_PATH; before stdlib)\n"
 			"  -F DIR                      framework search path\n"
 			"      --check                 warn on undoc'd exports (exit 1 if any)\n"
+			"      --no-pager              print guides directly without $PAGER\n"
 			"      --color auto|always|never  ANSI color (default: auto; off if not a TTY)\n"
 			"      --no-system-includes\n"
 			"      --release\n"
@@ -863,6 +864,10 @@ parse_common(Compiler* c, CliOpts* o, int* i, int argc, char** argv, int need_ou
 		}
 		if (strcmp(a, "--check") == 0) {
 			o->doc_check = 1;
+			continue;
+		}
+		if (strcmp(a, "--no-pager") == 0) {
+			o->no_pager = 1;
 			continue;
 		}
 		if (strcmp(a, "--color") == 0 || strncmp(a, "--color=", 8) == 0) {

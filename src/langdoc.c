@@ -192,6 +192,43 @@ static const LangTopic topics[] = {
 		"\n"
 		"See also: pool, const, provides\n"
 	},
+	{
+		"struct",
+		"unified tags, auto-dot, and Plan 9 embeds",
+		"struct — unified namespace, auto-dot, and embeds\n"
+		"\n"
+		"Rules:\n"
+		"  • struct, union, and enum tags are in the type namespace (Point p;)\n"
+		"  • dot access (p.x) automatically dereferences pointers (no ->)\n"
+		"  • anonymous struct fields (Plan 9 embeds) promote fields and upcast T*\n"
+		"  • pointer-primitive unions and struct-overlay unions are rejected\n"
+		"\n"
+		"OK:\n"
+		"  struct Point { double x; double y; };\n"
+		"  struct Particle { Point; double mass; };\n"
+		"\n"
+		"See also: methods\n"
+	},
+	{
+		"switch",
+		"case ranges, explicit fallthrough, exhaustive enums",
+		"switch — safer switch statements\n"
+		"\n"
+		"Rules:\n"
+		"  • case lo .. hi matches an inclusive range (e.g. case 'a' .. 'z':)\n"
+		"  • cases do not fall through silently; use [[fallthrough]]; when intended\n"
+		"  • switching on an enum must handle every enumerator or have default:\n"
+		"\n"
+		"OK:\n"
+		"  switch (c) {\n"
+		"  case '0' .. '9': return 1;\n"
+		"  case 'a': [[fallthrough]];\n"
+		"  case 'b': return 2;\n"
+		"  default: return 0;\n"
+		"  }\n"
+		"\n"
+		"See also: goto\n"
+	},
 };
 
 enum { LangTopicCount = (int)(sizeof(topics) / sizeof(topics[0])) };
@@ -374,7 +411,7 @@ langdoc_print_guide_index(Compiler* c) {
 		return 1;
 	}
 	color_span(stdout, COL_BOLD COL_YELLOW, "Guides");
-	printf(" (modc doc guide.<name>):\n");
+	printf(" (modc doc guide <name>):\n");
 	if (n == 0)
 		printf("  (none found in %s)\n", dir);
 	else {
@@ -392,8 +429,118 @@ langdoc_print_guide_index(Compiler* c) {
 	return 0;
 }
 
+static size_t
+langdoc_edit_dist(const char* a, const char* b) {
+	size_t la = strlen(a);
+	size_t lb = strlen(b);
+	size_t dp[65];
+	size_t i, j, prev, tmp;
+
+	if (la > 64 || lb > 64)
+		return 999;
+	for (j = 0; j <= lb; j++)
+		dp[j] = j;
+	for (i = 1; i <= la; i++) {
+		prev = dp[0];
+		dp[0] = i;
+		for (j = 1; j <= lb; j++) {
+			tmp = dp[j];
+			if (a[i - 1] == b[j - 1])
+				dp[j] = prev;
+			else {
+				size_t m = prev < dp[j] ? prev : dp[j];
+				if (dp[j - 1] < m)
+					m = dp[j - 1];
+				dp[j] = m + 1;
+			}
+			prev = tmp;
+		}
+	}
+	return dp[lb];
+}
+
 int
-langdoc_print_guide(Compiler* c, const char* name) {
+langdoc_suggest_target(Compiler* c, const char* name, char* out, size_t n) {
+	char** names = NULL;
+	const char* best = NULL;
+	int best_is_guide = 0;
+	size_t best_d = 3;
+	int gn, i;
+
+	if (name == NULL || name[0] == 0 || out == NULL || n == 0)
+		return 0;
+	if (langdoc_guide_exists(c, name)) {
+		snprintf(out, n, "modc doc guide %s", name);
+		return 1;
+	}
+	for (i = 0; i < LangTopicCount; i++) {
+		size_t d = langdoc_edit_dist(name, topics[i].name);
+
+		if (d < best_d) {
+			best_d = d;
+			best = topics[i].name;
+			best_is_guide = 0;
+		}
+	}
+	gn = langdoc_collect_guides(c, &names);
+	for (i = 0; i < gn; i++) {
+		size_t d = langdoc_edit_dist(name, names[i]);
+
+		if (d < best_d) {
+			best_d = d;
+			best = names[i];
+			best_is_guide = 1;
+		}
+	}
+	if (best != NULL) {
+		if (best_is_guide)
+			snprintf(out, n, "modc doc guide %s", best);
+		else
+			snprintf(out, n, "modc doc %s", best);
+	}
+	langdoc_free_guides(names, gn);
+	return best != NULL;
+}
+
+static void
+langdoc_write_paged(const char* text, size_t n, int use_pager) {
+	if (use_pager && host_stdout_tty()) {
+		const char* pager = getenv("PAGER");
+#ifndef _WIN32
+		if (pager == NULL || pager[0] == 0)
+			pager = "less -FRX";
+		{
+			FILE* pf = popen(pager, "w");
+
+			if (pf != NULL) {
+				fwrite(text, 1, n, pf);
+				if (n == 0 || text[n - 1] != '\n')
+					fputc('\n', pf);
+				pclose(pf);
+				return;
+			}
+		}
+#else
+		if (pager != NULL && pager[0] != 0) {
+			FILE* pf = _popen(pager, "w");
+
+			if (pf != NULL) {
+				fwrite(text, 1, n, pf);
+				if (n == 0 || text[n - 1] != '\n')
+					fputc('\n', pf);
+				_pclose(pf);
+				return;
+			}
+		}
+#endif
+	}
+	fwrite(text, 1, n, stdout);
+	if (n == 0 || text[n - 1] != '\n')
+		fputc('\n', stdout);
+}
+
+int
+langdoc_print_guide_paged(Compiler* c, const char* name, int use_pager) {
 	char dir[HOST_PATH_MAX];
 	char path[HOST_PATH_MAX];
 	char* text;
@@ -414,11 +561,14 @@ langdoc_print_guide(Compiler* c, const char* name) {
 		fprintf(stderr, "modc doc: unknown guide \"%s\" (try modc doc guide)\n", name);
 		return 1;
 	}
-	fwrite(text, 1, n, stdout);
-	if (n == 0 || text[n - 1] != '\n')
-		fputc('\n', stdout);
+	langdoc_write_paged(text, n, use_pager);
 	free(text);
 	return 0;
+}
+
+int
+langdoc_print_guide(Compiler* c, const char* name) {
+	return langdoc_print_guide_paged(c, name, 1);
 }
 
 void
@@ -433,7 +583,7 @@ langdoc_print_index(Compiler* c) {
 	printf("  modc doc               this hub\n");
 	printf("  modc doc <topic>       short dialect rules (defer, const, escape, …)\n");
 	printf("  modc doc guide         shipped markdown guides\n");
-	printf("  modc doc guide.<name>  one guide (quickstart, memory, …)\n");
+	printf("  modc doc guide <name>  one guide (quickstart, memory, …)\n");
 	printf("  modc doc .             current package API\n");
 	printf("  modc doc <pkg>         package exports (cwd / -M / stdlib)\n");
 	printf("  modc doc <pkg.Name>    one symbol\n");
@@ -453,10 +603,10 @@ langdoc_print_index(Compiler* c) {
 	printf("\n");
 	color_span(stdout, COL_BOLD COL_YELLOW, "Stdlib packages:");
 	printf("\n");
-	printf("  modc doc str | path | fs | os | tty | crash\n");
+	printf("  modc doc str | path | fs | os | tty | crash | net | utf8 | term\n");
 	printf("\n");
 	color_span(stdout, COL_BOLD COL_YELLOW, "Guides");
-	printf(" (modc doc guide.<name>):\n");
+	printf(" (modc doc guide <name>):\n");
 	langdoc_print_guide_names(c);
 	printf("\n");
 	printf("Dialect errors may print: note: modc doc <topic>\n");
@@ -484,6 +634,7 @@ langdoc_topic_longer_name(Compiler* c, const char* topic) {
 		{ "slice", "arrays" },
 		{ "import", "packages" },
 		{ "goto", "defer" },
+		{ "switch", "dialect" },
 	};
 	int i;
 
@@ -509,7 +660,7 @@ langdoc_print_topic_longer(Compiler* c, const char* name) {
 		color_span(stdout, COL_BOLD COL_YELLOW, "Longer:");
 	else
 		fputs("Longer:", stdout);
-	printf(" modc doc guide.%s\n", guide);
+	printf(" modc doc guide %s\n", guide);
 }
 
 int
