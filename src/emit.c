@@ -1298,7 +1298,23 @@ coerce(Val v, char cls, Type* to) {
 	char* end;
 	long long lit;
 
-	if (v.cls == cls || v.cls == '@')
+	if (v.cls == cls)
+		return v;
+	/* '@' marks "address of aggregate" for ABI (see NdName / locals as
+	 * %.addr). It is not a QBE type letter — never emit =@ copy (NdCond
+	 * documents the same). Coercing a pointer/global data address (class l)
+	 * to '@' is a retag so by-value T[..]/struct args print as
+	 * :AggName $sym / %p (e.g. #embed char[..] method receivers). */
+	if (cls == '@') {
+		if (v.cls == '@')
+			return v;
+		r = v;
+		r.cls = '@';
+		if (to != NULL)
+			r.type = to;
+		return r;
+	}
+	if (v.cls == '@')
 		return v;
 	/* Integer literals: rewrite w↔l without an extend instruction. */
 	if ((v.cls == 'w' || v.cls == 'l') && (cls == 'w' || cls == 'l') &&
@@ -1323,6 +1339,22 @@ coerce(Val v, char cls, Type* to) {
 	}
 	if ((v.cls == 'w' || v.cls == 'l') && cls == 'd') {
 		fprintf(outf, "\t%s =d %s %s\n", r.text, v.cls == 'l' ? "sltof" : "swtof", v.text);
+		return r;
+	}
+	/* float/double → int: QBE rejects copy across size classes. */
+	if ((v.cls == 's' || v.cls == 'd') && (cls == 'w' || cls == 'l')) {
+		op = (to && to->is_unsigned) || (v.type && v.type->is_unsigned)
+			? (v.cls == 'd' ? "dtoui" : "stoui")
+			: (v.cls == 'd' ? "dtosi" : "stosi");
+		fprintf(outf, "\t%s =%c %s %s\n", r.text, cls, op, v.text);
+		return r;
+	}
+	if (v.cls == 's' && cls == 'd') {
+		fprintf(outf, "\t%s =d exts %s\n", r.text, v.text);
+		return r;
+	}
+	if (v.cls == 'd' && cls == 's') {
+		fprintf(outf, "\t%s =s truncd %s\n", r.text, v.text);
 		return r;
 	}
 	fprintf(outf, "\t%s =%c copy %s\n", r.text, cls, v.text);
