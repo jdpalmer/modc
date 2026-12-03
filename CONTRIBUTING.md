@@ -4,7 +4,7 @@ Notes for contributors working on the `modc` compiler, standard library, and rel
 
 ## Compiler architecture
 
-`modc` is a small hosted C99 compiler (about 21k LOC in `src/`) with a classic pipeline and a shared `Compiler` context. It lowers a typed AST directly to QBE text with no middle-end IR, and there are no immediate plans to make it self-hosting.
+`modc` is a small compiler for the %C dialect (about 40k LOC in `src/`) with a classic pipeline and a shared `Compiler` context. It lowers a typed AST directly to QBE text with no middle-end IR, and there are no immediate plans to make it self-hosting.
 
 ### Pipeline
 
