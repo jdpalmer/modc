@@ -1015,9 +1015,12 @@ static void term_read_bracketed_paste() {
 	if (raw == NULL) {
 		return;
 	}
+	/* Always block for paste body bytes. term_try_read_key leaves
+	 * g_byte_timeout_ms at 0/short for polling; reusing that here aborts
+	 * as soon as the PTY has not yet delivered the next chunk. */
 	char[..] data = ranged(raw, 0, (size_t)PasteMax + 6);
 	for (;;) {
-		auto (byte, ok) = term_read_byte(g_byte_timeout_ms);
+		auto (byte, ok) = term_read_byte(-1);
 		if (!ok) {
 			free(raw);
 			return;
