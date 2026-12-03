@@ -132,10 +132,10 @@ progress_begin(const char* fmt, ...) {
 	va_start(ap, fmt);
 	vsnprintf(progress_label, sizeof(progress_label), fmt, ap);
 	va_end(ap);
+	progress_t0_ms = host_mono_ms();
 	if (out_format() == FmtJson) {
 		/* Discrete start event; duration lands in progress_end. */
 		out_record("info", NULL, 0, 0, progress_label);
-		progress_t0_ms = host_mono_ms();
 		progress_held = 1;
 		return;
 	}
@@ -144,20 +144,30 @@ progress_begin(const char* fmt, ...) {
 	progress_clear_held();
 	fprintf(stderr, "\r\033[Kmodc: %s", progress_label);
 	fflush(stderr);
-	progress_t0_ms = host_mono_ms();
 	progress_held = 1;
 }
 
-/* Commit the held line with elapsed wall time. */
+/*
+ * Commit timing for an in-flight progress_begin. Survives progress_interrupt()
+ * so callers can clear the held line before child tools write to stderr.
+ */
 static void
 progress_end(void) {
 	long long ms;
 
-	if (!progress_held)
+	if (progress_label[0] == 0)
 		return;
 	ms = host_mono_ms() - progress_t0_ms;
-	progress_held = 0;
+	progress_clear_held();
 	progress_commit(progress_label, ms);
+	progress_label[0] = 0;
+}
+
+/* Drop in-flight progress without a success timing line (error paths). */
+static void
+progress_cancel(void) {
+	progress_clear_held();
+	progress_label[0] = 0;
 }
 
 /* Drop an in-flight build total (error paths); does not print. */
@@ -2126,20 +2136,6 @@ spawn_argv(int verbose, const char* const argv[]) {
 	return pid;
 }
 
-// Wait for async spawn; non-zero exit → 1.
-static int
-wait_argv(HostPid pid) {
-	int st;
-
-	st = host_wait_pid(pid);
-	if (st != 0) {
-		if (st == -1)
-			out_modc("error", "failed to run command: %s", strerror(errno));
-		return 1;
-	}
-	return 0;
-}
-
 /* Reap already-started async children after a mid-batch spawn failure. */
 static void
 reap_pids(HostPid* pids, int n) {
@@ -2178,6 +2174,43 @@ job_parallelism(int nwork) {
 	return jobs;
 }
 
+/* Package label for assemble tool errors (directory basename). */
+static void
+pkg_tool_name(const BuildPkg* pkg, char* out, size_t n) {
+	const char* base;
+
+	if (out == NULL || n == 0)
+		return;
+	out[0] = 0;
+	if (pkg == NULL)
+		return;
+	base = host_path_basename(pkg->dir);
+	snprintf(out, n, "%s", base && base[0] ? base : pkg->id);
+}
+
+/* Wait for one child; report tool+package on failure. Non-zero → 1. */
+static int
+wait_assemble_tool(HostPid pid, const char* tool, const BuildPkg* pkg) {
+	char pname[HOST_PATH_MAX];
+	const char* tname;
+	int st;
+
+	st = host_wait_pid(pid);
+	if (st == 0)
+		return 0;
+	pkg_tool_name(pkg, pname, sizeof(pname));
+	tname = tool ? host_path_basename(tool) : "tool";
+	if (tname == NULL || tname[0] == 0)
+		tname = tool ? tool : "tool";
+	if (st == -1)
+		out_modc("error", "failed to run %s: %s", tname, strerror(errno));
+	else if (pname[0])
+		out_modc("error", "%s failed for %s", tname, pname);
+	else
+		out_modc("error", "%s failed", tname);
+	return 1;
+}
+
 /*
  * Assemble+compile jobs in parallel: barrier per stage (all qbe, then all cc),
  * then fold each package's c_sources into .pkg.o via ld -r.
@@ -2208,6 +2241,11 @@ assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const cha
 			batch = jobs_n;
 		for (j = 0; j < batch; j++)
 			pids[j] = -1;
+		/*
+		 * Clear any held "assembling …" line before children write
+		 * stderr (otherwise qbe:… appends to "assembling rpc").
+		 */
+		progress_interrupt();
 		for (j = 0; j < batch; j++) {
 			argv[0] = qbe_tool;
 			argv[1] = "-t";
@@ -2224,12 +2262,13 @@ assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const cha
 		}
 		st = 0;
 		for (j = 0; j < batch; j++)
-			if (wait_argv(pids[j]) != 0)
+			if (wait_assemble_tool(pids[j], qbe_tool, jobs[i + j].pkg) != 0)
 				st = 1;
 		if (st)
 			return 1;
 		for (j = 0; j < batch; j++)
 			pids[j] = -1;
+		progress_interrupt();
 		for (j = 0; j < batch; j++) {
 			argv[0] = cc;
 			argv[1] = "-c";
@@ -2245,7 +2284,7 @@ assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const cha
 		}
 		st = 0;
 		for (j = 0; j < batch; j++)
-			if (wait_argv(pids[j]) != 0)
+			if (wait_assemble_tool(pids[j], cc, jobs[i + j].pkg) != 0)
 				st = 1;
 		if (st)
 			return 1;
@@ -2895,13 +2934,13 @@ compile_link_exe(Compiler* c, CliOpts* o, const char* path, const char* dir, con
 				progress_begin("assembling %s", pname);
 				if (emit_pkg_qbe(c, miss[i].pkg, miss[i].pkg_index, dir,
 						 miss[i].qbe, sizeof(miss[i].qbe)) != 0) {
-					progress_end();
+					progress_cancel();
 					progress_build_cancel();
 					pkgs_free_files(&st);
 					return 1;
 				}
 				if (assemble_pkg_jobs(c, o, &miss[i], 1, dir) != 0) {
-					progress_end();
+					progress_cancel();
 					progress_build_cancel();
 					pkgs_free_files(&st);
 					return 1;
