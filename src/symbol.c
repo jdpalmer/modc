@@ -60,6 +60,16 @@ symbol_tab_add(Compiler* c, Symbol* s) {
 	c->syms.symbol_tab[i] = s;
 }
 
+static Symbol*
+symbol_bucket(Compiler* c, const char* name) {
+	unsigned i;
+
+	if (name == NULL || c->syms.symbol_tab_cap == 0)
+		return NULL;
+	i = str_hash(name) & (unsigned)(c->syms.symbol_tab_cap - 1);
+	return c->syms.symbol_tab[i];
+}
+
 // True if two .mc paths belong to the same package directory.
 static int
 symbol_same_package(const char* file_a, const char* file_b) {
@@ -477,7 +487,7 @@ static Symbol*
 find_func_overload(Compiler* c, const char* name, Type* t) {
 	Symbol* s;
 
-	for (s = c->syms.symbols; s; s = s->next) {
+	for (s = symbol_bucket(c, name); s; s = s->hash_next) {
 		if (s->hidden || s->dead || s->is_method)
 			continue;
 		if (s->kind == SkFunc && s->block == 0 && s->is_overload && strcmp(s->name, name) == 0 &&
@@ -492,7 +502,7 @@ static Symbol*
 find_func_unmarked(Compiler* c, const char* name) {
 	Symbol* s;
 
-	for (s = c->syms.symbols; s; s = s->next) {
+	for (s = symbol_bucket(c, name); s; s = s->hash_next) {
 		if (s->hidden || s->dead || s->is_method)
 			continue;
 		if (s->kind == SkFunc && s->block == 0 && !s->is_overload && strcmp(s->name, name) == 0 &&
@@ -522,7 +532,7 @@ static int
 overload_params_taken(Compiler* c, const char* name, Type* t) {
 	Symbol* s;
 
-	for (s = c->syms.symbols; s; s = s->next) {
+	for (s = symbol_bucket(c, name); s; s = s->hash_next) {
 		if (s->hidden || s->dead || s->is_method)
 			continue;
 		if (s->kind != SkFunc || s->block != 0 || !s->is_overload || strcmp(s->name, name) != 0)
@@ -940,7 +950,7 @@ Symbol* symbol_define_method(Compiler* c, const char* name, Type* recv, const ch
 int symbol_has_overload(Compiler* c, const char* name) {
 	Symbol* s;
 
-	for (s = c->syms.symbols; s; s = s->next)
+	for (s = symbol_bucket(c, name); s; s = s->hash_next)
 		if (!s->hidden && !s->dead && s->kind == SkFunc && s->block == 0 && s->is_overload && strcmp(s->name, name) == 0)
 			return 1;
 	return 0;
@@ -1070,17 +1080,19 @@ overload_score(Compiler* c, Type* fn, Node** args, int args_len) {
 // entry (if any) plus every overload.
 Symbol* symbol_resolve_overload(Compiler* c, const char* name, Node** args, int args_len, Span sp) {
 	Symbol *s, *best;
+	Symbol* unmarked;
 	int score, bestscore;
 
+	unmarked = find_func_unmarked(c, name);
 	best = NULL;
 	bestscore = -1;
-	for (s = c->syms.symbols; s; s = s->next) {
+	for (s = symbol_bucket(c, name); s; s = s->hash_next) {
 		if (s->kind != SkFunc || s->block != 0 || s->is_method || s->hidden || s->dead ||
 		    strcmp(s->name, name) != 0)
 			continue;
 		if (!symbol_visible(c, s))
 			continue;
-		if (!s->is_overload && find_func_unmarked(c, name) != s)
+		if (!s->is_overload && unmarked != s)
 			continue;
 		score = overload_score(c, s->type, args, args_len);
 		if (score < 0)
@@ -1101,16 +1113,18 @@ Symbol* symbol_resolve_overload(Compiler* c, const char* name, Node** args, int 
 int
 symbol_overload_candidates(Compiler* c, const char* name) {
 	Symbol* s;
+	Symbol* unmarked;
 	int n;
 
+	unmarked = find_func_unmarked(c, name);
 	n = 0;
-	for (s = c->syms.symbols; s; s = s->next) {
+	for (s = symbol_bucket(c, name); s; s = s->hash_next) {
 		if (s->kind != SkFunc || s->block != 0 || s->is_method || s->hidden || s->dead ||
 		    strcmp(s->name, name) != 0)
 			continue;
 		if (!symbol_visible(c, s))
 			continue;
-		if (!s->is_overload && find_func_unmarked(c, name) != s)
+		if (!s->is_overload && unmarked != s)
 			continue;
 		n++;
 	}
@@ -1126,9 +1140,11 @@ symbol_overload_candidates(Compiler* c, const char* name) {
 Symbol*
 symbol_resolve_overload_addr(Compiler* c, const char* name, Type* target, Span sp) {
 	Symbol *s, *best, *only;
+	Symbol* unmarked;
 	Type* ft;
 	int n;
 
+	unmarked = find_func_unmarked(c, name);
 	ft = target;
 	if (ft && is_ptr(ft) && ft->base && is_func(ft->base))
 		ft = ft->base;
@@ -1141,13 +1157,13 @@ symbol_resolve_overload_addr(Compiler* c, const char* name, Type* target, Span s
 			return NULL;
 		}
 		only = NULL;
-		for (s = c->syms.symbols; s; s = s->next) {
+		for (s = symbol_bucket(c, name); s; s = s->hash_next) {
 			if (s->kind != SkFunc || s->block != 0 || s->is_method || s->hidden ||
 			    s->dead || strcmp(s->name, name) != 0)
 				continue;
 			if (!symbol_visible(c, s))
 				continue;
-			if (!s->is_overload && find_func_unmarked(c, name) != s)
+			if (!s->is_overload && unmarked != s)
 				continue;
 			only = s;
 			break;
@@ -1155,13 +1171,13 @@ symbol_resolve_overload_addr(Compiler* c, const char* name, Type* target, Span s
 		return only;
 	}
 	best = NULL;
-	for (s = c->syms.symbols; s; s = s->next) {
+	for (s = symbol_bucket(c, name); s; s = s->hash_next) {
 		if (s->kind != SkFunc || s->block != 0 || s->is_method || s->hidden || s->dead ||
 		    strcmp(s->name, name) != 0)
 			continue;
 		if (!symbol_visible(c, s))
 			continue;
-		if (!s->is_overload && find_func_unmarked(c, name) != s)
+		if (!s->is_overload && unmarked != s)
 			continue;
 		if (!type_eq_qual(s->type, ft))
 			continue;
