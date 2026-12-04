@@ -6,6 +6,7 @@
 
 #define pthread_once modc_pthread_once
 #define curl_global_init modc_curl_global_init
+#define curl_global_cleanup modc_curl_global_cleanup
 #define curl_version_info modc_curl_version_info
 #define curl_easy_init modc_curl_easy_init
 #define curl_easy_cleanup modc_curl_easy_cleanup

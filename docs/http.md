@@ -86,6 +86,9 @@ control characters other than tab. Caller-supplied `Content-Length` and
 limits a request body to 4,294,967,295 bytes.
 
 Redirects are followed only for 301, 302, 303, 307 and 308 with a Location.
+`max_redirects` is the number of hops that may be followed; `0` means return
+the first redirect response without following. When the budget is exhausted,
+the redirect response itself is returned rather than an `HttpLimit` error.
 POST becomes GET for 301/302; 303 becomes GET except for HEAD; 307/308 retain
 the method and buffered body. HTTPS-to-HTTP redirects are refused. All
 caller-supplied headers are stripped permanently after an origin change.

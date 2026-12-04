@@ -49,6 +49,7 @@ struct HttpClient {
 };
 
 // Limits are per request. Timeouts are in milliseconds.
+// max_redirects is follow hops; 0 returns the first redirect response.
 struct HttpOptions {
 	int connect_timeout_ms;
 	int io_timeout_ms;

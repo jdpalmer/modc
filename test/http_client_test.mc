@@ -418,8 +418,10 @@ static int exercise(const char[..] executable) {
 		}
 		defer redirect_client.close();
 		request.url = loop;
-		auto (unused_loop, loop_error) = redirect_client.request(&p, request);
-		if (loop_error.code != HttpLimit || len(unused_loop.body) != 0) {
+		auto (loop_response, loop_error) = redirect_client.request(&p, request);
+		auto (loop_location, has_loop_location) = loop_response.header("Location");
+		if (loop_error.code != HttpOk || loop_response.status != 302 || !has_loop_location ||
+		    !loop_location.eq("/loop")) {
 			return 41;
 		}
 		request.url = no_location;
@@ -472,8 +474,10 @@ static int exercise(const char[..] executable) {
 		defer no_redirect_client.close();
 		request.url = empty_location;
 		request.method = "GET";
-		auto (unused_empty, empty_error) = no_redirect_client.request(&p, request);
-		if (empty_error.code != HttpLimit || len(unused_empty.body) != 0) {
+		auto (empty_response, empty_error) = no_redirect_client.request(&p, request);
+		auto (empty_loc, has_empty_loc) = empty_response.header("Location");
+		if (empty_error.code != HttpOk || empty_response.status != 302 || !has_empty_loc ||
+		    len(empty_loc) != 0) {
 			return 54;
 		}
 		request.url = duplicate_ok;

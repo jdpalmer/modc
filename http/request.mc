@@ -251,15 +251,13 @@ static HttpError http_mint_error([[region]] Pool* p, HttpError error) {
 			if (inspection != HttpOk || exchange.status < 100 || exchange.status > 999) {
 				return (empty, http_mint_error(p, http_error(HttpTransport, 0, "invalid response headers or status")));
 			}
-			if (!http_redirect_status(exchange.status) || locations == 0) {
+			if (!http_redirect_status(exchange.status) || locations == 0 ||
+			    redirects >= state.options.max_redirects) {
 				auto (response, response_error) = http_mint_response(p, exchange.status, exchange.headers, exchange.body, count);
 				return (response, http_mint_error(p, response_error));
 			}
 			if (locations != 1) {
 				return (empty, http_mint_error(p, http_error(HttpTransport, 0, "ambiguous redirect location")));
-			}
-			if (redirects >= state.options.max_redirects) {
-				return (empty, http_mint_error(p, http_error(HttpLimit, 0, "redirect limit exceeded")));
 			}
 			auto (next, redirect_error) = http_url_resolve(&scratch, current, location);
 			if (redirect_error != HttpOk) {

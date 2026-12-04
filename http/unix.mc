@@ -36,6 +36,7 @@ static struct ModcHttpOnce {
 
 extern int pthread_once(MODC_HTTP_ONCE* once, void(*init)());
 extern int curl_global_init(int64_t flags);
+extern void curl_global_cleanup();
 extern struct ModcCurlVersion* curl_version_info(int age);
 extern void* curl_easy_init();
 extern void curl_easy_cleanup(void* handle);
@@ -306,6 +307,7 @@ static void http_curl_init_once() {
 	}
 	struct ModcCurlVersion* info = curl_version_info(0);
 	if (info == NULL || info.version_num < 0x075400u || (info.features & CurlThreadSafe) == 0) {
+		curl_global_cleanup();
 		http_curl_init_result = -1;
 		return;
 	}
