@@ -1,0 +1,28 @@
+#define CHAIN1 x
+#define CHAIN2 CHAIN1 + CHAIN1
+#define CHAIN4 CHAIN2 + CHAIN2
+#define CHAIN8 CHAIN4 + CHAIN4
+#define CHAIN16 CHAIN8 + CHAIN8
+#define CHAIN32 CHAIN16 + CHAIN16
+#define CHAIN64 CHAIN32 + CHAIN32
+#define CHAIN128 CHAIN64 + CHAIN64
+#define CHAIN256 CHAIN128 + CHAIN128
+#define CHAIN512 CHAIN256 + CHAIN256
+#define CHAIN1024 CHAIN512 + CHAIN512
+#define CHAIN2048 CHAIN1024 + CHAIN1024
+#define CHAIN4096 CHAIN2048 + CHAIN2048
+
+#define SKIP1 (0 && hits ++)
+#define SKIP2 SKIP1 || SKIP1
+#define SKIP4 SKIP2 || SKIP2
+#define SKIP8 SKIP4 || SKIP4
+#define SKIP16 SKIP8 || SKIP8
+
+int main() {
+	int x = 1;
+	int hits = 0;
+	if (SKIP16 || hits != 0) {
+		return 1;
+	}
+	return CHAIN4096 + CHAIN2048 + CHAIN256 != 6400;
+}
