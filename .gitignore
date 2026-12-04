@@ -10,9 +10,11 @@ planning/
 .pkg.mc
 .pkg.o
 .pkg.meta
+.pkg.deps
 *.pkg.mc
 *.pkg.o
 *.pkg.meta
+*.pkg.deps
 bench/.out/
 cmake-build-*/
 out/

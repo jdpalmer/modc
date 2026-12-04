@@ -1371,7 +1371,7 @@ is_pkg_artifact_name(const char* name) {
 	if (name == NULL)
 		return 0;
 	if (strcmp(name, ".pkg.mc") == 0 || strcmp(name, ".pkg.o") == 0 ||
-	    strcmp(name, ".pkg.meta") == 0)
+	    strcmp(name, ".pkg.meta") == 0 || strcmp(name, ".pkg.deps") == 0)
 		return 1;
 	n = strlen(name);
 	if (n >= 7 && strcmp(name + n - 7, ".pkg.mc") == 0)
@@ -1379,6 +1379,8 @@ is_pkg_artifact_name(const char* name) {
 	if (n >= 6 && strcmp(name + n - 6, ".pkg.o") == 0)
 		return 1;
 	if (n >= 9 && strcmp(name + n - 9, ".pkg.meta") == 0)
+		return 1;
+	if (n >= 9 && strcmp(name + n - 9, ".pkg.deps") == 0)
 		return 1;
 	return 0;
 }

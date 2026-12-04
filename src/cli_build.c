@@ -1463,20 +1463,70 @@ pkg_impl_hash(BuildPkg* pkg, char** files, int nfiles, const char* projroot) {
 	return h;
 }
 
-// Save headers opened while preprocessing the current ModC graph.
-static int
-save_modc_deps(Compiler* c, const char* path) {
-	char** deps;
-	int i, j, n;
+/* .pkg.deps beside .pkg.meta (directory or single-file package). */
+static void
+pkg_deps_path(char* out, size_t out_len, const char* metapath) {
+	size_t n;
 
-	deps = xmalloc((size_t)(c->unit.src_files_len - c->unit.unit_src_start) * sizeof(char*));
+	out[0] = 0;
+	if (metapath == NULL || out_len == 0)
+		return;
+	n = strlen(metapath);
+	if (n >= 9 && strcmp(metapath + n - 9, ".pkg.meta") == 0 &&
+	    n - 9 + 9 < out_len) {
+		memcpy(out, metapath, n - 9);
+		memcpy(out + n - 9, ".pkg.deps", 10);
+		return;
+	}
+	snprintf(out, out_len, "%s.deps", metapath);
+}
+
+static int
+path_under_dir(const char* path, const char* dir) {
+	char abs[HOST_PATH_MAX], root[HOST_PATH_MAX];
+	size_t n;
+
+	if (path == NULL || dir == NULL || dir[0] == 0)
+		return 0;
+	if (host_abspath(path, abs, sizeof(abs)) != 0)
+		snprintf(abs, sizeof(abs), "%s", path);
+	if (host_abspath(dir, root, sizeof(root)) != 0)
+		snprintf(root, sizeof(root), "%s", dir);
+	n = strlen(root);
+	while (n > 1 && (root[n - 1] == '/' || root[n - 1] == '\\'))
+		root[--n] = 0;
+	if (n == 0 || strncmp(abs, root, n) != 0)
+		return 0;
+	return abs[n] == 0 || host_path_is_sep((unsigned char)abs[n]);
+}
+
+/*
+ * Persist non-package headers/#embed paths opened during this compile.
+ * Package-local files are already in the impl hash; .mc ifaces are skipped.
+ */
+static int
+save_pkg_ext_deps(Compiler* c, BuildPkg* pkg) {
+	char path[HOST_PATH_MAX];
+	char** deps;
+	int i, n;
+	size_t len;
+
+	pkg_deps_path(path, sizeof(path), pkg->metapath);
+	if (path[0] == 0)
+		return 1;
+	deps = xmalloc((size_t)(c->unit.src_files_len + 1) * sizeof(char*));
 	n = 0;
-	for (i = c->unit.unit_src_start; i < c->unit.src_files_len; i++) {
-		for (j = 0; j < c->unit.unit_files_len; j++)
-			if (strcmp(c->unit.src_files[i], c->unit.unit_files[j]) == 0)
-				break;
-		if (j == c->unit.unit_files_len)
-			deps[n++] = c->unit.src_files[i];
+	for (i = 0; i < c->unit.src_files_len; i++) {
+		const char* f = c->unit.src_files[i];
+
+		if (f == NULL || f[0] == 0)
+			continue;
+		if (path_under_dir(f, pkg->dir))
+			continue;
+		len = strlen(f);
+		if (len >= 3 && strcmp(f + len - 3, ".mc") == 0)
+			continue;
+		deps[n++] = (char*)f;
 	}
 	i = cache_write_deps(path, deps, n);
 	free(deps);
@@ -1703,6 +1753,15 @@ pkg_refresh_hits(BuildPkg* pkgs, int npkgs, uint64_t knobs, int require_obj) {
 		if (hash_csource_list(link ? ini_get(link, "csources") : NULL) != csrc) {
 			ini_free(&ini);
 			continue;
+		}
+		{
+			char depath[HOST_PATH_MAX];
+
+			pkg_deps_path(depath, sizeof(depath), pkgs[i].metapath);
+			if (!cache_deps_valid(depath)) {
+				ini_free(&ini);
+				continue;
+			}
 		}
 		needs = ini_find_sect(&ini, "needs");
 		ok = 1;
@@ -2802,6 +2861,10 @@ pkgs_frontend_compile(Compiler* c, CliOpts* o, BuildPkg* pkgs, int npkgs,
 			continue;
 		if (pkg_write_build_meta(c, pkgs, npkgs, i, knobs) != 0) {
 			out_modc("error", "failed to write meta for %s", pkgs[i].id);
+			return 1;
+		}
+		if (save_pkg_ext_deps(c, &pkgs[i]) != 0) {
+			out_modc("error", "failed to write deps for %s", pkgs[i].id);
 			return 1;
 		}
 	}

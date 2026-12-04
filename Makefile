@@ -302,6 +302,27 @@ check-special: $(MODC)
 	./modc build -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/deps_app/main.mc \
 		-o $(BUILD)/cache_stale/deps_out -v 2>&1 | tee $(BUILD)/cache_stale/deps_hdr.log
 	@grep -q 'cache miss pkg pkg_a' $(BUILD)/cache_stale/deps_hdr.log
+	# External -I headers must invalidate package hits via .pkg.deps.
+	@mkdir -p $(BUILD)/cache_stale/extinc $(BUILD)/cache_stale/ext_app $(BUILD)/cache_stale/roots/pkg_ext
+	@printf '%s\n' 'enum { EXT_SECRET = 11 };' > $(BUILD)/cache_stale/extinc/ext.h
+	@printf '%s\n' '#include "ext.h"' 'int ext_val() { return EXT_SECRET; }' \
+		> $(BUILD)/cache_stale/roots/pkg_ext/mod.mc
+	@printf '%s\n' 'import "pkg_ext";' 'int main() { return ext_val() == 11 ? 0 : 1; }' \
+		> $(BUILD)/cache_stale/ext_app/main.mc
+	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
+		$(BUILD)/cache_stale/ext_app/main.mc -o $(BUILD)/cache_stale/ext_out
+	$(BUILD)/cache_stale/ext_out
+	@printf '%s\n' 'enum { EXT_SECRET = 12 };' > $(BUILD)/cache_stale/extinc/ext.h
+	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
+		$(BUILD)/cache_stale/ext_app/main.mc -o $(BUILD)/cache_stale/ext_out -v \
+		>$(BUILD)/cache_stale/ext_hdr.log 2>&1
+	@grep -q 'cache miss pkg pkg_ext' $(BUILD)/cache_stale/ext_hdr.log
+	$(BUILD)/cache_stale/ext_out; test $$? -ne 0
+	@printf '%s\n' 'import "pkg_ext";' 'int main() { return ext_val() == 12 ? 0 : 1; }' \
+		> $(BUILD)/cache_stale/ext_app/main.mc
+	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
+		$(BUILD)/cache_stale/ext_app/main.mc -o $(BUILD)/cache_stale/ext_out
+	$(BUILD)/cache_stale/ext_out
 	@printf '%s\n' '#pragma modc c_libs(m)' 'double lib_add(double x) { return x + 1.0; }' \
 		> $(BUILD)/cache_stale/roots/pkg_lib/mod.mc
 	@printf '%s\n' 'int other_val() { return 1; }' \

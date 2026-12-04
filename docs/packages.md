@@ -388,9 +388,11 @@ Each package builds three products beside the package directory (or
 - **`.pkg.meta`**: INI bookkeeping (`[build]` digests including folded
   `csrc`, `[needs]` dependency iface hashes, `[link]` libs/frameworks/
   csources), same dialect as `modc.ini`.
+- **`.pkg.deps`**: content hashes of non-package headers and `#embed` files
+  opened while building the package (including `-I` hits).
 
-Rebuild `.pkg.o` when sources, `c_sources`, compile knobs, or a dependency's
-`.pkg.mc` change. Impl-only edits do not cascade to importers. Packages under `vendor/`
+Rebuild `.pkg.o` when sources, `c_sources`, compile knobs, opened external
+headers, or a dependency's `.pkg.mc` change. Impl-only edits do not cascade to importers. Packages under `vendor/`
 may **freeze** source hashing to `modc.lock` when `.modc-vendor-rev` matches
 (like FPC `-Ur`); hits still require a matching `.pkg.meta`. Generated
 `.pkg.*` files are gitignored; `modc clean` deletes them (and any leftover
