@@ -9,7 +9,8 @@ const char[..] app_version =
 
 int main() {
 	const char[..] ver = app_version.chomp();
-	assert(len(app_version) == 8); /* "26.12.0\n" */
+	assert(len(app_version) == 8);
+	/* "26.12.0\n" */
 	assert(len(ver) == 7);
 	assert(ver[0] == '2' && ver[6] == '0');
 	{

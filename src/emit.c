@@ -2531,38 +2531,39 @@ emitexpr_call(Compiler* c, Node* n, Val v) {
 	}
 }
 
-// Binary expressions: short-circuit logic, compares, ptr arithmetic, arithmetic.
-static Val
-emitexpr_bin(Compiler* c, Node* n) {
-	Val v, l, r;
-	char cls;
+typedef struct BinFrame BinFrame;
+struct BinFrame {
+	Node* node;
 	int ttrue, tfalse, tjoin, tright;
+};
+
+// Emit a binary operation after its left operand has been evaluated.
+static Val
+emitexpr_bin_step(Compiler* c, BinFrame* frame, Val l) {
+	Node* n = frame->node;
+	Val v, r;
+	char cls;
 	const char* op;
 
 	if (n->op == PnAmpAmp || n->op == PnPipePipe) {
-		ttrue = newlbl();
-		tfalse = newlbl();
-		tjoin = newlbl();
-		tright = newlbl();
-		l = asbool(emitexpr(c, n->a));
+		l = asbool(l);
 		if (n->op == PnAmpAmp)
-			emitjnz(l.text, tright, tfalse);
+			emitjnz(l.text, frame->tright, frame->tfalse);
 		else
-			emitjnz(l.text, ttrue, tright);
-		emitlbl(tright);
+			emitjnz(l.text, frame->ttrue, frame->tright);
+		emitlbl(frame->tright);
 		r = asbool(emitexpr(c, n->b));
-		emitjnz(r.text, ttrue, tfalse);
-		emitlbl(ttrue);
-		emitjmp(tjoin);
-		emitlbl(tfalse);
-		emitjmp(tjoin);
-		emitlbl(tjoin);
+		emitjnz(r.text, frame->ttrue, frame->tfalse);
+		emitlbl(frame->ttrue);
+		emitjmp(frame->tjoin);
+		emitlbl(frame->tfalse);
+		emitjmp(frame->tjoin);
+		emitlbl(frame->tjoin);
 		v = vtmp('w', c->types.type_bool);
-		fprintf(outf, "\t%s =w phi @L%d 1, @L%d 0\n", v.text, ttrue, tfalse);
+		fprintf(outf, "\t%s =w phi @L%d 1, @L%d 0\n", v.text, frame->ttrue, frame->tfalse);
 		return v;
 	}
 	if (n->op == PnEqEq || n->op == PnBangEq || n->op == PnLt || n->op == PnGt || n->op == PnLe || n->op == PnGe) {
-		l = emitexpr(c, n->a);
 		r = emitexpr(c, n->b);
 		if (n->type && n->type->kind == TyDouble)
 			cls = 'd';
@@ -2584,7 +2585,6 @@ emitexpr_bin(Compiler* c, Node* n) {
 		}
 		return v;
 	}
-	l = emitexpr(c, n->a);
 	r = emitexpr(c, n->b);
 	if (n->op == PnPlus || n->op == PnMinus) {
 		if (is_ptr(n->a->type) && is_int(n->b->type)) {
@@ -2652,6 +2652,43 @@ emitexpr_bin(Compiler* c, Node* n) {
 	op = qbe_arith_op(n->op, n->type && n->type->is_unsigned);
 	v = vtmp(cls, n->type);
 	fprintf(outf, "\t%s =%c %s %s, %s\n", v.text, cls, op, l.text, r.text);
+	return v;
+}
+
+// Traverse the left spine iteratively so long left-associative chains fit on the stack.
+static Val
+emitexpr_bin(Compiler* c, Node* n) {
+	BinFrame local[8], *frames = local, *f;
+	size_t len = 0, cap = sizeof(local) / sizeof(local[0]);
+	Val v;
+
+	while (n && n->kind == NdBin) {
+		if (len == cap) {
+			BinFrame* grown;
+
+			cap *= 2;
+			if (frames == local) {
+				grown = xmalloc(cap * sizeof(*frames));
+				memcpy(grown, frames, len * sizeof(*frames));
+			} else
+				grown = xrealloc(frames, cap * sizeof(*frames));
+			frames = grown;
+		}
+		f = &frames[len++];
+		f->node = n;
+		if (n->op == PnAmpAmp || n->op == PnPipePipe) {
+			f->ttrue = newlbl();
+			f->tfalse = newlbl();
+			f->tjoin = newlbl();
+			f->tright = newlbl();
+		}
+		n = n->a;
+	}
+	v = emitexpr(c, n);
+	while (len)
+		v = emitexpr_bin_step(c, &frames[--len], v);
+	if (frames != local)
+		free(frames);
 	return v;
 }
 
