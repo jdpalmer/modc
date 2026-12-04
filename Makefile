@@ -323,6 +323,16 @@ check-special: $(MODC)
 	@! grep -Eq '^libs = .*m' $(BUILD)/cache_stale/roots/pkg_other/.pkg.meta
 	@! grep -Eq '^libs = .*m' crash/.pkg.meta
 	$(BUILD)/cache_stale/link_out
+	# Changed linker argv must force a relink even when packages are hits.
+	@cp -p $(BUILD)/cache_stale/link_out $(BUILD)/cache_stale/link_out.bak
+	./modc build -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/link_app/main.mc \
+		-o $(BUILD)/cache_stale/link_out -v >$(BUILD)/cache_stale/link_uptodate.log 2>&1
+	@! grep -q '^\+ cc ' $(BUILD)/cache_stale/link_uptodate.log
+	@cmp -s $(BUILD)/cache_stale/link_out $(BUILD)/cache_stale/link_out.bak
+	@./modc build -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/link_app/main.mc \
+		-o $(BUILD)/cache_stale/link_out -v -- -l:libmodc_missing_linkargv.so.4 \
+		>$(BUILD)/cache_stale/link_argv.log 2>&1; test $$? -ne 0
+	@grep -Fq -- '-l:libmodc_missing_linkargv.so.4' $(BUILD)/cache_stale/link_argv.log
 	# Duplicate declarations must remain attributed to both packages.
 	@printf '%s\n' '#pragma modc c_libs(m)' 'int other_val() { return 1; }' \
 		> $(BUILD)/cache_stale/roots/pkg_other/mod.mc

@@ -2072,6 +2072,40 @@ link_stamp_hash(Compiler* c, CliOpts* o, BuildPkg* pkgs, int npkgs,
 	return linkh;
 }
 
+static void
+link_stamp_path(char* out, size_t out_len, const char* crooot, const char* outpath) {
+	char hex[24];
+
+	cache_hash_hex(cache_hash_str(outpath ? outpath : ""), hex, sizeof(hex));
+	snprintf(out, out_len, "%s/prog/%s.stamp", crooot, hex);
+}
+
+static int
+link_stamp_matches(Compiler* c, CliOpts* o, BuildPkg* pkgs, int npkgs,
+		   const char* outpath, const char* projroot, const char* crooot) {
+	char path[HOST_PATH_MAX], want[24], have[24];
+	uint64_t h;
+
+	h = link_stamp_hash(c, o, pkgs, npkgs, outpath, projroot);
+	cache_hash_hex(h, want, sizeof(want));
+	link_stamp_path(path, sizeof(path), crooot, outpath);
+	if (cache_read_str(path, have, sizeof(have)) != 0)
+		return 0;
+	return strcmp(want, have) == 0;
+}
+
+static int
+link_stamp_write(Compiler* c, CliOpts* o, BuildPkg* pkgs, int npkgs,
+		 const char* outpath, const char* projroot, const char* crooot) {
+	char path[HOST_PATH_MAX], hex[24];
+	uint64_t h;
+
+	h = link_stamp_hash(c, o, pkgs, npkgs, outpath, projroot);
+	cache_hash_hex(h, hex, sizeof(hex));
+	link_stamp_path(path, sizeof(path), crooot, outpath);
+	return cache_write_str(path, hex);
+}
+
 // Build QBE string-pool symbol for a package cache key.
 static void
 pkg_strsym(BuildPkg* pkg, char* out, size_t out_len) {
@@ -2941,16 +2975,25 @@ compile_link_exe(Compiler* c, CliOpts* o, const char* path, const char* dir, con
 		c->paths.csources_len = 0;
 		pkgs_merge_link_metas(c, st.pkgs, st.npkgs);
 		if (host_is_file(outpath) &&
-		    outfile_newer_than_objs(outpath, st.pkgs, st.npkgs)) {
+		    outfile_newer_than_objs(outpath, st.pkgs, st.npkgs) &&
+		    link_stamp_matches(c, o, st.pkgs, st.npkgs, outpath, st.projroot,
+				       st.crooot)) {
 			progress_msg("up to date");
 			pkgs_free_files(&st);
 			return 0;
 		}
 		progress_build_start();
 		r = link_modc_objs(c, o, outpath, objs, st.npkgs, NULL, 0);
-		if (r == 0)
+		if (r == 0) {
+			if (link_stamp_write(c, o, st.pkgs, st.npkgs, outpath, st.projroot,
+					     st.crooot) != 0) {
+				out_modc("error", "cannot write link stamp for %s", outpath);
+				progress_build_cancel();
+				pkgs_free_files(&st);
+				return 1;
+			}
 			progress_build_done();
-		else
+		} else
 			progress_build_cancel();
 		pkgs_free_files(&st);
 		return r;
@@ -3015,9 +3058,15 @@ compile_link_exe(Compiler* c, CliOpts* o, const char* path, const char* dir, con
 		return 0;
 	}
 	r = link_modc_objs(c, o, outpath, objs, st.npkgs, NULL, 0);
-	if (r == 0)
+	if (r == 0) {
+		if (link_stamp_write(c, o, st.pkgs, st.npkgs, outpath, st.projroot,
+				     st.crooot) != 0) {
+			out_modc("error", "cannot write link stamp for %s", outpath);
+			progress_build_cancel();
+			return 1;
+		}
 		progress_build_done();
-	else
+	} else
 		progress_build_cancel();
 	return r;
 }
