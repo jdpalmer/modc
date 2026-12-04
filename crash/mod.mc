@@ -90,12 +90,11 @@ static void crash_die() {
 
 #ifdef _WIN32
 static LONG crash_vectored(EXCEPTION_POINTERS* info) {
-	DWORD code = 0;
 	const char* msg = "crash: fault\n";
 	if (info == NULL || info.ExceptionRecord == NULL) {
 		return EXCEPTION_CONTINUE_SEARCH;
 	}
-	code = info.ExceptionRecord.ExceptionCode;
+	DWORD code = info.ExceptionRecord.ExceptionCode;
 	if (code == EXCEPTION_ACCESS_VIOLATION) {
 		msg = "crash: access violation\n";
 	} else if (code == 0xc0000374) {
