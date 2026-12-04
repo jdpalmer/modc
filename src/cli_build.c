@@ -587,6 +587,9 @@ reset_comp_state(Compiler* c) {
 	c->syms.symbol_tab_cap = 0;
 	c->syms.symbols_len = 0;
 	c->syms.block = 0;
+	free(c->syms.block_symbols);
+	c->syms.block_symbols = NULL;
+	c->syms.block_symbols_cap = 0;
 	c->unit.funcs = NULL;
 	c->unit.funcs_len = 0;
 	c->unit.funcs_cap = 0;
@@ -2214,7 +2217,7 @@ wait_assemble_tool(HostPid pid, const char* tool, const BuildPkg* pkg) {
 /*
  * Assemble+compile jobs in parallel: barrier per stage (all qbe, then all cc),
  * then fold each package's c_sources into .pkg.o via ld -r.
- * Caller prints per-package "assembling" progress before emit.
+ * Report a batch duration on terminals; child failures identify their package.
  */
 static int
 assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const char* dir) {
@@ -2239,6 +2242,8 @@ assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const cha
 		batch = njobs - i;
 		if (batch > jobs_n)
 			batch = jobs_n;
+		if (host_stderr_tty())
+			progress_begin("assembling %d package%s", batch, batch == 1 ? "" : "s");
 		for (j = 0; j < batch; j++)
 			pids[j] = -1;
 		/*
@@ -2257,6 +2262,7 @@ assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const cha
 			pids[j] = spawn_argv(o->verbose, argv);
 			if (pids[j] < 0) {
 				reap_pids(pids, j);
+				progress_cancel();
 				return 1;
 			}
 		}
@@ -2264,8 +2270,10 @@ assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const cha
 		for (j = 0; j < batch; j++)
 			if (wait_assemble_tool(pids[j], qbe_tool, jobs[i + j].pkg) != 0)
 				st = 1;
-		if (st)
+		if (st) {
+			progress_cancel();
 			return 1;
+		}
 		for (j = 0; j < batch; j++)
 			pids[j] = -1;
 		progress_interrupt();
@@ -2279,6 +2287,7 @@ assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const cha
 			pids[j] = spawn_argv(o->verbose, argv);
 			if (pids[j] < 0) {
 				reap_pids(pids, j);
+				progress_cancel();
 				return 1;
 			}
 		}
@@ -2286,8 +2295,12 @@ assemble_pkg_jobs(Compiler* c, CliOpts* o, PkgAsmJob* jobs, int njobs, const cha
 		for (j = 0; j < batch; j++)
 			if (wait_assemble_tool(pids[j], cc, jobs[i + j].pkg) != 0)
 				st = 1;
-		if (st)
+		if (st) {
+			progress_cancel();
 			return 1;
+		}
+		if (host_stderr_tty())
+			progress_end();
 		for (j = 0; j < batch; j++) {
 			if (fold_pkg_object(c, o, jobs[i + j].pkg, jobs[i + j].obj, dir,
 					    jobs[i + j].pkg_index) != 0)
@@ -2593,6 +2606,9 @@ reset_frontend_state(Compiler* c) {
 	c->syms.symbol_tab_cap = 0;
 	c->syms.symbols_len = 0;
 	c->syms.block = 0;
+	free(c->syms.block_symbols);
+	c->syms.block_symbols = NULL;
+	c->syms.block_symbols_cap = 0;
 	c->unit.funcs = NULL;
 	c->unit.funcs_len = 0;
 	c->unit.funcs_cap = 0;
@@ -2921,46 +2937,28 @@ compile_link_exe(Compiler* c, CliOpts* o, const char* path, const char* dir, con
 				 i);
 			nmiss++;
 		}
-		/*
-		 * TTY: assemble one package at a time so held lines + deltas are
-		 * attributable. Non-TTY: emit all, then parallel qbe/cc.
-		 */
-		if (host_stderr_tty()) {
-			for (i = 0; i < nmiss; i++) {
+		for (i = 0; i < nmiss; i++) {
+			if (host_stderr_tty()) {
 				char pname[HOST_PATH_MAX];
 
 				pkg_progress_name(miss[i].pkg, st.projroot, outpath, pname,
 						  sizeof(pname));
-				progress_begin("assembling %s", pname);
-				if (emit_pkg_qbe(c, miss[i].pkg, miss[i].pkg_index, dir,
-						 miss[i].qbe, sizeof(miss[i].qbe)) != 0) {
-					progress_cancel();
-					progress_build_cancel();
-					pkgs_free_files(&st);
-					return 1;
-				}
-				if (assemble_pkg_jobs(c, o, &miss[i], 1, dir) != 0) {
-					progress_cancel();
-					progress_build_cancel();
-					pkgs_free_files(&st);
-					return 1;
-				}
-				progress_end();
+				progress_begin("emitting %s", pname);
 			}
-		} else {
-			for (i = 0; i < nmiss; i++) {
-				if (emit_pkg_qbe(c, miss[i].pkg, miss[i].pkg_index, dir,
-						 miss[i].qbe, sizeof(miss[i].qbe)) != 0) {
-					progress_build_cancel();
-					pkgs_free_files(&st);
-					return 1;
-				}
-			}
-			if (assemble_pkg_jobs(c, o, miss, nmiss, dir) != 0) {
+			if (emit_pkg_qbe(c, miss[i].pkg, miss[i].pkg_index, dir,
+					 miss[i].qbe, sizeof(miss[i].qbe)) != 0) {
+				progress_cancel();
 				progress_build_cancel();
 				pkgs_free_files(&st);
 				return 1;
 			}
+			if (host_stderr_tty())
+				progress_end();
+		}
+		if (assemble_pkg_jobs(c, o, miss, nmiss, dir) != 0) {
+			progress_build_cancel();
+			pkgs_free_files(&st);
+			return 1;
 		}
 	}
 	pkgs_free_files(&st);

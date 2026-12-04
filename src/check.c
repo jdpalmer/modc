@@ -3964,9 +3964,7 @@ escape_analyze_func(Compiler* c, Node* fn, int infer, int diag) {
 	st.diag = diag;
 	st.nparams = 0;
 	if (ty && is_func(ty)) {
-		for (s = c->syms.symbols; s; s = s->next) {
-			if (s->owner != owner || s->kind != SkVar || s->storage != StParam)
-				continue;
+		for (s = owner->params; s; s = s->param_next) {
 			for (i = 0; i < ty->params_len && i < MaxParams; i++) {
 				if (ty->param_names && ty->param_names[i] && s->name &&
 				    strcmp(ty->param_names[i], s->name) == 0) {

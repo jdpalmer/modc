@@ -50,6 +50,14 @@ static void
 symbol_tab_add(Compiler* c, Symbol* s) {
 	unsigned i;
 
+	if (s->block > 0 && s->kind != SkFunc) {
+		s->scope_next = c->syms.block_symbols[s->block - 1];
+		c->syms.block_symbols[s->block - 1] = s;
+	}
+	if (s->kind == SkVar && s->storage == StParam && s->owner) {
+		s->param_next = s->owner->params;
+		s->owner->params = s;
+	}
 	c->syms.symbols_len++;
 	if (c->syms.symbol_tab_cap == 0 || c->syms.symbols_len * 2 >= c->syms.symbol_tab_cap) {
 		symbol_tab_rebuild(c, c->syms.symbol_tab_cap ? c->syms.symbol_tab_cap * 2 : 1024);
@@ -1282,6 +1290,12 @@ Symbol* symbol_resolve_range_at(Compiler* c, Type* range_ty, Type* elem, Span sp
 
 // Enter a nested scope (increment block counter).
 void symbol_push_block(Compiler* c) {
+	if (c->syms.block == c->syms.block_symbols_cap) {
+		c->syms.block_symbols_cap = c->syms.block_symbols_cap ? c->syms.block_symbols_cap * 2 : 16;
+		c->syms.block_symbols = xrealloc(c->syms.block_symbols,
+						  (size_t)c->syms.block_symbols_cap * sizeof(*c->syms.block_symbols));
+	}
+	c->syms.block_symbols[c->syms.block] = NULL;
 	c->syms.block++;
 }
 
@@ -1289,10 +1303,8 @@ void symbol_push_block(Compiler* c) {
 void symbol_pop_block(Compiler* c) {
 	Symbol* s;
 
-	for (s = c->syms.symbols; s; s = s->next) {
-		if (s->block == c->syms.block && s->kind != SkFunc)
-			s->dead = 1;
-	}
+	for (s = c->syms.block_symbols[c->syms.block - 1]; s; s = s->scope_next)
+		s->dead = 1;
 	c->syms.block--;
 }
 

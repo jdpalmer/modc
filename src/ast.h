@@ -379,6 +379,11 @@ struct Symbol {
 	int header;
 	// Previous symbol shadowed by this one.
 	Symbol* shadow;
+	// Symbols declared in the same lexical scope.
+	Symbol* scope_next;
+	// Parameters owned by a function, and next parameter in that list.
+	Symbol* params;
+	Symbol* param_next;
 	// Next in scope chain.
 	Symbol* next;
 	// Next in hash bucket.
@@ -723,6 +728,9 @@ struct CompSyms {
 	int symbols_len;
 	// Current lexical block nesting depth.
 	int block;
+	// Symbols declared in each active block.
+	Symbol** block_symbols;
+	int block_symbols_cap;
 	// Current lexical block node.
 	Node* current_scope;
 	// Function being parsed/checked/emitted.

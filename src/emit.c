@@ -76,11 +76,20 @@ struct InlineCtx {
 	int stack_len;
 };
 
+typedef struct EmitPkgFile EmitPkgFile;
+struct EmitPkgFile {
+	const char* file;
+	int matches;
+};
+
 static FILE* outf;
 static int tempno, lblno;
 static int curlbl; /* most recent @LN; phi preds must use the arm's exit block */
 static const char* emit_str_symbol = "__string"; /* QBE data symbol for string pool */
 static const char* emit_pkg_filter; /* non-NULL during emit_qbe_pkg */
+static char emit_pkg_root[HOST_PATH_MAX];
+static EmitPkgFile* emit_pkg_files;
+static int emit_pkg_files_len, emit_pkg_files_cap;
 static Symbol** locals;
 static Type** localty;
 static int* localparam;
@@ -4349,8 +4358,9 @@ reset_su_ids(Compiler* c) {
 // static helpers from stubs like assert.h emit into the caller's package .o.
 static int
 node_in_pkg(Node* n, const char* pkg_dir) {
-	char root[HOST_PATH_MAX], abs[HOST_PATH_MAX], want[HOST_PATH_MAX];
+	char root[HOST_PATH_MAX], abs[HOST_PATH_MAX];
 	const char* file;
+	int i, matches;
 
 	if (n == NULL || pkg_dir == NULL)
 		return 0;
@@ -4359,13 +4369,21 @@ node_in_pkg(Node* n, const char* pkg_dir) {
 		file = n->symbol->home;
 	if (file == NULL)
 		return 0;
+	/* ponytail: O(files) lookup; use a hash table if very large packages dominate. */
+	for (i = 0; i < emit_pkg_files_len; i++)
+		if (strcmp(emit_pkg_files[i].file, file) == 0)
+			return emit_pkg_files[i].matches;
 	pkg_file_root(file, root, sizeof(root));
 	if (host_abspath(root, abs, sizeof(abs)) == 0)
 		snprintf(root, sizeof(root), "%s", abs);
-	snprintf(want, sizeof(want), "%s", pkg_dir);
-	if (host_abspath(want, abs, sizeof(abs)) == 0)
-		snprintf(want, sizeof(want), "%s", abs);
-	return strcmp(root, want) == 0;
+	matches = strcmp(root, emit_pkg_root) == 0;
+	if (emit_pkg_files_len == emit_pkg_files_cap) {
+		emit_pkg_files_cap = emit_pkg_files_cap ? emit_pkg_files_cap * 2 : 16;
+		emit_pkg_files = xrealloc(emit_pkg_files, (size_t)emit_pkg_files_cap * sizeof(*emit_pkg_files));
+	}
+	emit_pkg_files[emit_pkg_files_len].file = file;
+	emit_pkg_files[emit_pkg_files_len++].matches = matches;
+	return matches;
 }
 
 /* ---- entry ---- */
@@ -4394,10 +4412,15 @@ int emit_qbe(Compiler* c, FILE* out) {
 int emit_qbe_pkg(Compiler* c, FILE* out, const char* pkg_dir, const char* str_symbol) {
 	int i;
 	Type* t;
+	char abs[HOST_PATH_MAX];
 
 	outf = out;
 	emit_str_symbol = (str_symbol && str_symbol[0]) ? str_symbol : "__string";
 	emit_pkg_filter = pkg_dir;
+	snprintf(emit_pkg_root, sizeof(emit_pkg_root), "%s", pkg_dir ? pkg_dir : "");
+	if (pkg_dir && host_abspath(pkg_dir, abs, sizeof(abs)) == 0)
+		snprintf(emit_pkg_root, sizeof(emit_pkg_root), "%s", abs);
+	emit_pkg_files_len = 0;
 	tempno = 0;
 	lblno = 0;
 	isites_len = 0;
@@ -4425,5 +4448,8 @@ int emit_qbe_pkg(Compiler* c, FILE* out, const char* pkg_dir, const char* str_sy
 	reset_su_ids(c);
 	emit_str_symbol = "__string";
 	emit_pkg_filter = NULL;
+	free(emit_pkg_files);
+	emit_pkg_files = NULL;
+	emit_pkg_files_len = emit_pkg_files_cap = 0;
 	return 0;
 }
