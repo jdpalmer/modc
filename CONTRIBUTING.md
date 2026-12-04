@@ -71,4 +71,4 @@ Shipped stdlib packages live at the repo root: `str/`, `path/`, `fs/`, `os/`, `t
 `modc -V` reports a calendar version `YY.MM.R` (for example `26.11.2`), baked in from the repo-root `VERSION` file at build time. `R` is an incrementing release integer that starts at `0` each month.
 
 - Bump `VERSION` only when cutting an installable release (a tag or published build), not on every local commit. Local rebuilds still invalidate `.pkg.*` artifacts via the driver stamp in `.pkg.meta`.
-- `make install` restamps stdlib `.pkg.*` files with the installed driver so cache knobs match `$PREFIX`. If a stdlib package directory is read-only (such as a root-owned install), `modc` treats existing `.pkg.mc` / `.pkg.o` files as a hit and skips rewriting `.pkg.meta`.
+- `make install` restamps stdlib `.pkg.*` files with the installed driver so cache knobs match `$PREFIX`. If a stdlib package directory is read-only (such as a root-owned install), `modc` may reuse existing `.pkg.mc` / `.pkg.o` when `build.compat` matches (target, traps, schema, OS) even if tool-path knobs differ; it still skips rewriting `.pkg.meta`.

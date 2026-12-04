@@ -1002,19 +1002,32 @@ cache_host_os(void) {
  * still name the old path. Driver stamp ensures a rebuilt modc (new checks)
  * cannot treat a prior export graph as a check/build hit.
  */
+/*
+ * Compatibility subset for read-only stdlib hits: ABI/target/traps/version,
+ * not machine-specific tool paths (cc/qbe location).
+ */
+static uint64_t
+hash_compat_env(Compiler* c) {
+	uint64_t h;
+
+	h = cache_hash_str(MODC_VERSION);
+	h = cache_hash_mix(h, (uint64_t)ModcCacheSchema);
+	h = cache_hash_mix(h, cache_hash_str(tool_qbe_target(c)));
+	h = cache_hash_mix(h, cache_hash_str(cache_host_os()));
+	h = cache_hash_mix(h, (uint64_t)c->opt.target + 1);
+	h = cache_hash_mix(h, c->opt.runtime_check ? 1 : 0);
+	return h;
+}
+
 static uint64_t
 hash_compile_env(Compiler* c, const char* projroot) {
 	uint64_t h;
 	char key[HOST_PATH_MAX];
 	int i;
 
-	h = cache_hash_str(MODC_VERSION);
-	h = cache_hash_mix(h, (uint64_t)ModcCacheSchema);
+	h = hash_compat_env(c);
 	/* In-place ./modc rebuilds: path + mtime/size, not only the version string. */
 	h = cache_hash_mix(h, cache_hash_tool(c->paths.modc_driver));
-	h = cache_hash_mix(h, cache_hash_str(tool_qbe_target(c)));
-	h = cache_hash_mix(h, cache_hash_str(cache_host_os()));
-	h = cache_hash_mix(h, (uint64_t)c->opt.target + 1);
 	/* Path + mtime/size so in-place cc/qbe upgrades invalidate. */
 	h = cache_hash_mix(h, cache_hash_tool(tool_cc(c)));
 	h = cache_hash_mix(h, cache_hash_tool(tool_cxx()));
@@ -1042,7 +1055,6 @@ hash_compile_env(Compiler* c, const char* projroot) {
 		h = cache_hash_mix(h, cache_hash_str(key));
 	}
 	h = cache_hash_mix(h, c->paths.no_system_includes ? 1 : 0);
-	h = cache_hash_mix(h, c->opt.runtime_check ? 1 : 0);
 	return h;
 }
 
@@ -1819,15 +1831,18 @@ pkg_under_modc_pkg(Compiler* c, const char* pkg_dir) {
 
 /*
  * Shipped stdlib hit: under modc_pkg, artifacts present, package dir not
- * writable. Skips knob/meta rewrite so root-owned installs stay usable when
- * the driver's knobs differ from the stamped .pkg.meta (cc/qbe path, etc.).
+ * writable. Skips full knobs (cc/qbe paths) so root-owned installs stay
+ * usable across machines, but still requires build.compat (target, traps,
+ * schema, OS, QBE target, version).
  */
 static int
 pkg_stdlib_readonly_hit(Compiler* c, BuildPkg* pkg, int require_obj) {
 	IniFile ini;
 	IniSect* build;
 	const char* version;
-	int compatible;
+	const char* compat;
+	uint64_t stored, want;
+	int ok;
 
 	if (pkg == NULL || !pkg_under_modc_pkg(c, pkg->dir))
 		return 0;
@@ -1842,9 +1857,15 @@ pkg_stdlib_readonly_hit(Compiler* c, BuildPkg* pkg, int require_obj) {
 		return 0;
 	build = ini_find_sect(&ini, "build");
 	version = build ? ini_get(build, "version") : NULL;
-	compatible = version && strcmp(version, "2") == 0;
+	compat = build ? ini_get(build, "compat") : NULL;
+	ok = 0;
+	if (version && strcmp(version, "2") == 0 && compat &&
+	    pkg_parse_hex(compat, &stored) == 0) {
+		want = hash_compat_env(c);
+		ok = stored == want;
+	}
 	ini_free(&ini);
-	return compatible;
+	return ok;
 }
 
 static void
@@ -2667,6 +2688,9 @@ pkg_write_build_meta(Compiler* c, BuildPkg* pkgs, int npkgs, int i, uint64_t kno
 		goto fail;
 	cache_hash_hex(knobs, hex, sizeof(hex));
 	if (ini_set(&ini, "build", "knobs", hex) != 0)
+		goto fail;
+	cache_hash_hex(hash_compat_env(c), hex, sizeof(hex));
+	if (ini_set(&ini, "build", "compat", hex) != 0)
 		goto fail;
 	cache_hash_hex(pkgs[i].impl, hex, sizeof(hex));
 	if (ini_set(&ini, "build", "src", hex) != 0)

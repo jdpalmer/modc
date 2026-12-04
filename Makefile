@@ -775,8 +775,23 @@ check-special: $(MODC)
 		2>&1 | tee $(BUILD)/cache_rofreeze/freeze.log
 	@grep -q 'cache hit pkg lib' $(BUILD)/cache_rofreeze/freeze.log
 	@grep -Fq 'knobs = 0000000000000000' $(BUILD)/cache_rofreeze/pkg/lib/.pkg.meta
+	@grep -Eq '^compat = [0-9a-f]{16}$$' $(BUILD)/cache_rofreeze/pkg/lib/.pkg.meta
 	@cmp -s $(BUILD)/cache_rofreeze/pkg/lib/.pkg.o $(BUILD)/cache_rofreeze/lib.o.bak
 	$(BUILD)/cache_rofreeze/out
+	@chmod -R u+w $(BUILD)/cache_rofreeze/pkg/lib
+	# Bad knobs + bad compat must not take the read-only stdlib shortcut.
+	@cp $(BUILD)/cache_rofreeze/lib.meta.bak $(BUILD)/cache_rofreeze/pkg/lib/.pkg.meta
+	@awk '/^knobs =/{print "knobs = 0000000000000000"; next} /^compat =/{print "compat = 0000000000000000"; next} {print}' \
+		$(BUILD)/cache_rofreeze/pkg/lib/.pkg.meta >$(BUILD)/cache_rofreeze/lib.meta.badcompat
+	@mv $(BUILD)/cache_rofreeze/lib.meta.badcompat $(BUILD)/cache_rofreeze/pkg/lib/.pkg.meta
+	@chmod a-w $(BUILD)/cache_rofreeze/pkg/lib $(BUILD)/cache_rofreeze/pkg/lib/.pkg.meta \
+		$(BUILD)/cache_rofreeze/pkg/lib/.pkg.mc $(BUILD)/cache_rofreeze/pkg/lib/.pkg.o \
+		$(BUILD)/cache_rofreeze/pkg/lib/mod.mc
+	@MODC_PKG=$(BUILD)/cache_rofreeze/pkg ./modc build -v \
+		$(BUILD)/cache_rofreeze/app/main.mc -o $(BUILD)/cache_rofreeze/out2 \
+		>$(BUILD)/cache_rofreeze/compat.log 2>&1; test $$? -ne 0
+	@grep -q 'cache miss graph' $(BUILD)/cache_rofreeze/compat.log
+	@grep -q 'failed to write meta' $(BUILD)/cache_rofreeze/compat.log
 	@chmod -R u+w $(BUILD)/cache_rofreeze/pkg/lib
 	# --- install: MODC_BIN destination + runnable binary ---
 	@rm -rf $(BUILD)/install_bin
