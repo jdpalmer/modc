@@ -69,6 +69,7 @@ usage(const char* sub) {
 			"  -F DIR                      framework search path\n"
 			"      --no-system-includes\n"
 			"      --release\n"
+			"      --prebuild              build package artifacts without linking\n"
 			"      --target host|windows|macos|linux\n"
 			"                              windows: amd64_win + MinGW (MODC_CC override)\n"
 			"  -h, --help\n"
@@ -921,6 +922,10 @@ parse_common(Compiler* c, CliOpts* o, int* i, int argc, char** argv, int need_ou
 		}
 		if (strcmp(a, "--release") == 0) {
 			o->release = 1;
+			continue;
+		}
+		if (strcmp(a, "--prebuild") == 0 && strcmp(argv[1], "build") == 0) {
+			o->prebuild = 1;
 			continue;
 		}
 		if (strcmp(a, "--corpus") == 0) {

@@ -56,6 +56,10 @@ $PREFIX/lib/modc/docs/       # markdown guides (`modc doc guide`)
 
 Hosted stubs cover the C library subset (`stdint.h`, `stdio.h`, etc.) plus curated POSIX and thin Win32 headers used by `fs` and `os` (see [interop.md](interop.md)).
 
+Installation does not require libcurl. Programs importing [http](http.md)
+need libcurl 7.84.0 or newer on macOS and Linux (the `libcurl.so.4` ABI on
+Linux), or the system WinHTTP library on Windows.
+
 An installed `modc` finds its headers and packages relative to its binary (overridable via `MODC_INCLUDE` and `MODC_PKG`). If you're working directly out of a repo checkout, `./modc` uses the repo's own `src/host/include` and package directories instead.
 
 ### Windows (VS Clang + nmake)

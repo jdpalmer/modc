@@ -29,6 +29,7 @@ The `modc` driver runs the %C frontend, `modc-qbe`, and your host C compiler/lin
 | `-F DIR` | Add a macOS framework search path |
 | `--no-system-includes` | Omit host system include paths |
 | `--release` | Drop or soften runtime safety traps (see [safety.md](safety.md)); unrelated to host `cc` `-O*` flags |
+| `--prebuild` | `build` only: produce package artifacts without linking an executable; incompatible with `-o` and linker arguments |
 | `--no-pager` | Print `modc doc` guides directly to stdout without `$PAGER` |
 | `--color auto\|always\|never` | Control ANSI color on diagnostics (default: `auto`) |
 | `--format text\|json` | Format driver and diagnostic stderr output as text or NDJSON |

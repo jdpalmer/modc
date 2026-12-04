@@ -611,6 +611,7 @@ reset_comp_state(Compiler* c) {
 	c->paths.c_libs_len = 0;
 	c->paths.frameworks_len = 0;
 	c->paths.csources_len = 0;
+	pkg_clear_link_owners(c);
 }
 
 // Compile one root and write QBE to outpath or stdout.
@@ -1243,13 +1244,15 @@ link_modc_objs(Compiler* c, CliOpts* o, const char* outpath, char objs[][512], i
 	       char foreign[][512], int nforeign) {
 	const char* argv[MaxCmdArgs];
 	const char* linker;
-	int i, argc, n;
+	char* exact_libs[MaxCmdArgs];
+	int i, argc, n, nexact, result;
 
 	linker = needs_cxx_link(c) ? tool_cxx() : tool_cc(c);
 	if (linker == NULL)
 		return 1;
 	progress_begin("linking %s", host_path_basename(outpath));
 	argc = 0;
+	nexact = 0;
 	if (add_arg(argv, &argc, linker))
 		goto toolong;
 	for (n = 0; n < nobjs; n++)
@@ -1266,9 +1269,17 @@ link_modc_objs(Compiler* c, CliOpts* o, const char* outpath, char objs[][512], i
 			    add_arg(argv, &argc, c->paths.syslibpaths[i]))
 				goto toolong;
 	}
-	for (i = 0; i < c->paths.c_libs_len; i++)
-		if (add_arg(argv, &argc, "-l") || add_arg(argv, &argc, c->paths.c_libs[i]))
+	for (i = 0; i < c->paths.c_libs_len; i++) {
+		const char* lib = c->paths.c_libs[i];
+		if (lib[0] == ':') {
+			char* arg = xmalloc(strlen(lib) + 3);
+			sprintf(arg, "-l%s", lib);
+			exact_libs[nexact++] = arg;
+			if (add_arg(argv, &argc, arg))
+				goto toolong;
+		} else if (add_arg(argv, &argc, "-l") || add_arg(argv, &argc, lib))
 			goto toolong;
+	}
 	for (i = 0; i < c->paths.frameworks_len; i++)
 		if (add_arg(argv, &argc, "-framework") ||
 		    add_arg(argv, &argc, c->paths.frameworks[i]))
@@ -1276,13 +1287,17 @@ link_modc_objs(Compiler* c, CliOpts* o, const char* outpath, char objs[][512], i
 	for (i = 0; i < o->linkargv_len; i++)
 		if (add_arg(argv, &argc, o->linkargv[i]))
 			goto toolong;
-	n = run_argv(o->verbose, argv);
+	result = run_argv(o->verbose, argv);
 	progress_end();
-	return n;
+	for (i = 0; i < nexact; i++)
+		free(exact_libs[i]);
+	return result;
 
 toolong:
 	progress_end();
 	out_modc("error", "too many linker arguments");
+	for (i = 0; i < nexact; i++)
+		free(exact_libs[i]);
 	return 1;
 }
 
@@ -1656,7 +1671,8 @@ pkg_refresh_hits(BuildPkg* pkgs, int npkgs, uint64_t knobs, int require_obj) {
 		if (ini_load(&ini, pkgs[i].metapath) != 0)
 			continue;
 		build = ini_find_sect(&ini, "build");
-		if (build == NULL) {
+		if (build == NULL || (v = ini_get(build, "version")) == NULL ||
+		    strcmp(v, "2") != 0) {
 			ini_free(&ini);
 			continue;
 		}
@@ -1749,6 +1765,11 @@ pkg_under_modc_pkg(Compiler* c, const char* pkg_dir) {
  */
 static int
 pkg_stdlib_readonly_hit(Compiler* c, BuildPkg* pkg, int require_obj) {
+	IniFile ini;
+	IniSect* build;
+	const char* version;
+	int compatible;
+
 	if (pkg == NULL || !pkg_under_modc_pkg(c, pkg->dir))
 		return 0;
 	if (!host_is_file(pkg->ifacepath))
@@ -1757,7 +1778,14 @@ pkg_stdlib_readonly_hit(Compiler* c, BuildPkg* pkg, int require_obj) {
 		return 0;
 	if (host_access_write(pkg->dir) == 0)
 		return 0;
-	return 1;
+	memset(&ini, 0, sizeof(ini));
+	if (ini_load(&ini, pkg->metapath) != 0)
+		return 0;
+	build = ini_find_sect(&ini, "build");
+	version = build ? ini_get(build, "version") : NULL;
+	compatible = version && strcmp(version, "2") == 0;
+	ini_free(&ini);
+	return compatible;
 }
 
 static void
@@ -2409,6 +2437,23 @@ join_pkg_csources(Compiler* c, BuildPkg* pkg) {
 	return out;
 }
 
+static char*
+join_pkg_links(Compiler* c, BuildPkg* pkg, int framework) {
+	char** items;
+	char* out;
+	int i, n;
+
+	items = xmalloc((size_t)(c->paths.link_owners_len + 1) * sizeof(char*));
+	n = 0;
+	for (i = 0; i < c->paths.link_owners_len; i++)
+		if (c->paths.link_is_framework[i] == framework &&
+		    strcmp(c->paths.link_pkgs[i], pkg->dir) == 0)
+			items[n++] = c->paths.link_names[i];
+	out = join_space_list(items, n);
+	free(items);
+	return out;
+}
+
 /* Append space-separated names via pkg_add_clib / pkg_add_framework. */
 static void
 merge_space_clibs(Compiler* c, const char* s) {
@@ -2525,7 +2570,7 @@ pkg_write_build_meta(Compiler* c, BuildPkg* pkgs, int npkgs, int i, uint64_t kno
 	uint64_t csrc;
 
 	memset(&ini, 0, sizeof(ini));
-	if (ini_set(&ini, "build", "version", "1") != 0)
+	if (ini_set(&ini, "build", "version", "2") != 0)
 		goto fail;
 	cache_hash_hex(knobs, hex, sizeof(hex));
 	if (ini_set(&ini, "build", "knobs", hex) != 0)
@@ -2546,13 +2591,13 @@ pkg_write_build_meta(Compiler* c, BuildPkg* pkgs, int npkgs, int i, uint64_t kno
 		if (ini_set(&ini, "needs", pkgs[di].id, hex) != 0)
 			goto fail;
 	}
-	joined = join_space_list(c->paths.c_libs, c->paths.c_libs_len);
+	joined = join_pkg_links(c, &pkgs[i], 0);
 	if (ini_set(&ini, "link", "libs", joined) != 0) {
 		free(joined);
 		goto fail;
 	}
 	free(joined);
-	joined = join_space_list(c->paths.frameworks, c->paths.frameworks_len);
+	joined = join_pkg_links(c, &pkgs[i], 1);
 	if (ini_set(&ini, "link", "frameworks", joined) != 0) {
 		free(joined);
 		goto fail;
@@ -2653,6 +2698,13 @@ pkgs_frontend_compile(Compiler* c, CliOpts* o, BuildPkg* pkgs, int npkgs,
 	for (pass = 0; pass < MaxCachePkgs; pass++) {
 		if (pass > 0)
 			reset_frontend_state(c);
+		c->paths.c_libs_len = 0;
+		c->paths.frameworks_len = 0;
+		c->paths.csources_len = 0;
+		pkg_clear_link_owners(c);
+		for (pi = 0; pi < npkgs; pi++)
+			if (!pkgs[pi].need_emit)
+				pkg_merge_link_meta(c, pkgs[pi].metapath, pkgs[pi].dir);
 		collect_export_tc(pkgs, npkgs, files, nfiles, &exps, &exp_dirs, &nexp,
 				  &tc_files, &ntc);
 		if (ntc == 0) {
@@ -2875,6 +2927,12 @@ compile_link_exe(Compiler* c, CliOpts* o, const char* path, const char* dir, con
 
 	if (pkgs_all_cache_hit(st.pkgs, st.npkgs)) {
 		pkgs_log_each(o, st.pkgs, st.npkgs, "hit");
+		if (o->prebuild) {
+			cache_log(o->verbose, "hit", "graph");
+			progress_msg("up to date (package artifacts)");
+			pkgs_free_files(&st);
+			return 0;
+		}
 		for (i = 0; i < st.npkgs; i++)
 			snprintf(objs[i], sizeof(objs[i]), "%s", st.pkgs[i].objpath);
 		cache_log(o->verbose, "hit", "graph");
@@ -2901,19 +2959,8 @@ compile_link_exe(Compiler* c, CliOpts* o, const char* path, const char* dir, con
 	cache_log(o->verbose, "miss", "graph");
 	progress_build_start();
 	{
-		int pi;
 		PkgAsmJob miss[MaxCachePkgs];
 		int nmiss;
-
-		/* Hit packages are not re-preprocessed; seed link pragmas from
-		 * their .pkg.meta [link], then let need_emit PP add via pkg_add_*. */
-		c->paths.c_libs_len = 0;
-		c->paths.frameworks_len = 0;
-		c->paths.csources_len = 0;
-		for (pi = 0; pi < st.npkgs; pi++)
-			if (!st.pkgs[pi].need_emit)
-				pkg_merge_link_meta(c, st.pkgs[pi].metapath,
-						    st.pkgs[pi].dir);
 
 		r = pkgs_frontend_compile(c, o, st.pkgs, st.npkgs, st.files, st.nfiles,
 					  st.knobs, st.projroot);
@@ -2963,6 +3010,10 @@ compile_link_exe(Compiler* c, CliOpts* o, const char* path, const char* dir, con
 	}
 	pkgs_free_files(&st);
 
+	if (o->prebuild) {
+		progress_build_done();
+		return 0;
+	}
 	r = link_modc_objs(c, o, outpath, objs, st.npkgs, NULL, 0);
 	if (r == 0)
 		progress_build_done();

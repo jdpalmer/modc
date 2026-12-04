@@ -34,6 +34,7 @@
 | [str](str.md) | Length-aware `char[..]` string helpers and `cstr_*` C boundaries |
 | [path, fs, os, tty, crash](os.md) | Slash paths, file handles, Cmd/Poll, tty, and fatal/panic |
 | [net](net.md) | TCP listen / accept / dial (`fs.File` streams) |
+| [http](http.md) | Buffered HTTP client (Windows backend experimental) |
 | [utf8](utf8.md) | Rune decode/encode, navigation, display width, validation |
 | [term](term.md) | Alternate screen, Kitty/ANSI keys, paste/resize handlers |
 | [`modc format`](modc-format.md) | Source formatting |

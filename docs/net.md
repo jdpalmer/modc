@@ -47,7 +47,7 @@ listener closes the pending instance; connected clients stay open.
 
 Cross-platform note: `"unix"` fails on Win32; `"pipe"` fails on POSIX.
 
-**Not yet:** UDP, HTTP.
+**Not yet:** UDP. For buffered HTTP requests, see [http](http.md).
 
 ## Example
 

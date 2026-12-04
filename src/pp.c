@@ -2338,7 +2338,7 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 							i++;
 							while (i < src_files_len && !(src[i].kind == TkPunct && src[i].punct == PnRparen)) {
 								if (src[i].kind == TkIdent || src[i].kind == TkString) {
-									if (pkg_add_clib(c, src[i].s))
+									if (pkg_add_owned_link(c, src[i].s, c->paths.infile, 0))
 										error_tok(c, &src[i],
 											  "invalid c_libs name \"%s\"",
 											  src[i].s);
@@ -2354,7 +2354,7 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 							i++;
 							while (i < src_files_len && !(src[i].kind == TkPunct && src[i].punct == PnRparen)) {
 								if (src[i].kind == TkIdent || src[i].kind == TkString) {
-									if (pkg_add_framework(c, src[i].s))
+									if (pkg_add_owned_link(c, src[i].s, c->paths.infile, 1))
 										error_tok(c, &src[i],
 											  "invalid frameworks name \"%s\"",
 											  src[i].s);

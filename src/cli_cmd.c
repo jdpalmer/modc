@@ -77,6 +77,10 @@ cmd_build(Compiler* c, CliOpts* o, int argc, char** argv) {
 	}
 	if (r != 0)
 		return 1;
+	if (o->prebuild && (o->output != NULL || o->linkargv_len != 0)) {
+		out_modc("error", "build: --prebuild cannot be combined with -o or linker arguments");
+		return 1;
+	}
 	apply_cli(c, o);
 	ensure_build_root(o);
 	if (o->files_len != 1) {
@@ -92,7 +96,9 @@ cmd_build(Compiler* c, CliOpts* o, int argc, char** argv) {
 	if (o->output &&
 	    (strncmp(o->output, "build/", 6) == 0 || strncmp(o->output, "build\\", 6) == 0))
 		(void)host_mkdir("build");
-	if (o->verbose)
+	if (o->verbose && o->prebuild)
+		out_modc("info", "prebuilding packages for %s", o->files[0]);
+	else if (o->verbose)
 		out_modc("info", "building %s -> %s", o->files[0], o->output);
 	if (host_mkdtemp(dir, sizeof(dir), "modc-build") != 0) {
 		out_modc("error", "cannot create temp dir: %s", strerror(errno));

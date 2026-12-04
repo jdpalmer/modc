@@ -364,6 +364,12 @@ main()
 ```
 
 `#pragma modc c_libs(a, b)` tells `modc build` / `modc run` to add `-la -lb`.
+On Linux, a quoted versioned ELF SONAME such as `":libcurl.so.4"` requests
+the exact filename (`-l:libcurl.so.4`) without needing an unversioned linker
+symlink. This form is for GNU-compatible Linux linkers; the library must still
+be installed. Exact names are restricted to `:lib` followed by ASCII letters,
+digits, `_`, `-`, or `+`, then `.so.` and a dot-separated numeric version.
+Paths and linker options are not accepted as library names.
 On Apple hosts, `#pragma modc frameworks(…)` does the same for frameworks.
 `#pragma modc c_sources(path, …)` compiles C-family source files (`.c`, `.m`,
 `.cpp`, `.cxx`, `.mm`) located relative to the declaring `.mc` file and folds

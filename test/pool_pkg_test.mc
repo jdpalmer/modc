@@ -1,5 +1,6 @@
 /* Portable pool + heap T[..] builtin tests. */
 #include <assert.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 import "str";
@@ -177,6 +178,42 @@ int test_reset() {
 	return rc;
 }
 
+int test_growth_keeps_views() {
+	pool p {
+		char[..] first = { 0 };
+		if (!p.copy(&first, "stable")) {
+			return 1;
+		}
+		uint64_t* aligned = p.alloc(uint64_t);
+		if (aligned == NULL || ((uintptr_t)aligned & 7) != 0) {
+			return 7;
+		}
+		void* guard = malloc(65536);
+		if (guard == NULL) {
+			return 2;
+		}
+		defer free(guard);
+		char[..] large = p.alloc(char, 2 * 1024 * 1024);
+		if (len(large) != 2 * 1024 * 1024) {
+			return 3;
+		}
+		large[0] = 'x';
+		large[len(large)-1] = 'y';
+		if (!first.eq("stable") || large[0] != 'x' || large[len(large)-1] != 'y') {
+			return 4;
+		}
+		if (!p.append(&first, first) || !first.eq("stablestable")) {
+			return 5;
+		}
+		p.reset();
+		char[..] next = { 0 };
+		if (!p.copy(&next, "after reset") || !next.eq("after reset")) {
+			return 6;
+		}
+	}
+	return 0;
+}
+
 int test_heap_and_helper() {
 	int rc = 0;
 	int[..] a = { 0 };
@@ -273,6 +310,9 @@ int pool_pkg_run() {
 	}
 	if (test_typed_alloc() != 0) {
 		return 7;
+	}
+	if (test_growth_keeps_views() != 0) {
+		return 8;
 	}
 	return 0;
 }

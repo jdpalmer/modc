@@ -47,8 +47,7 @@ void pkg_add_search_path(Compiler* c, const char* dir) {
 }
 
 /*
- * -l / -framework names from #pragma / linkmeta. Reject leading '-' / ':'
- * (GCC -l:path) and anything outside a portable identifier charset.
+ * Ordinary -l / -framework names from #pragma / linkmeta.
  */
 static int
 valid_link_lib(const char* s) {
@@ -60,6 +59,35 @@ valid_link_lib(const char* s) {
 		if (!isalnum(*p) && *p != '_' && *p != '-' && *p != '+' && *p != '.')
 			return 0;
 	return 1;
+}
+
+/* Exact ELF SONAME, not a path or a linker option. */
+static int
+valid_exact_soname(const char* s) {
+	const unsigned char* p;
+	const char* version;
+	int digit;
+
+	if (s == NULL || strncmp(s, ":lib", 4) != 0 ||
+	    strlen(s) >= HOST_PATH_MAX - 2)
+		return 0;
+	version = strstr(s + 4, ".so.");
+	if (version == NULL || version == s + 4)
+		return 0;
+	for (p = (const unsigned char*)s + 4; p < (const unsigned char*)version; p++)
+		if (!(*p >= 'a' && *p <= 'z') && !(*p >= 'A' && *p <= 'Z') &&
+		    !(*p >= '0' && *p <= '9') && *p != '_' && *p != '-' && *p != '+')
+			return 0;
+	digit = 0;
+	for (p = (const unsigned char*)version + 4; *p; p++) {
+		if (*p >= '0' && *p <= '9')
+			digit = 1;
+		else if (*p == '.' && digit)
+			digit = 0;
+		else
+			return 0;
+	}
+	return digit;
 }
 
 /* Relative path under a package/repo: no absolute, no empty/'.'/'..' components. */
@@ -305,7 +333,7 @@ int
 pkg_add_clib(Compiler* c, const char* lib) {
 	int i;
 
-	if (!valid_link_lib(lib))
+	if (!valid_link_lib(lib) && !valid_exact_soname(lib))
 		return 1;
 	for (i = 0; i < c->paths.c_libs_len; i++)
 		if (strcmp(c->paths.c_libs[i], lib) == 0)
@@ -331,6 +359,44 @@ pkg_add_framework(Compiler* c, const char* name) {
 					 (c->paths.frameworks_len + 8) * sizeof(char*));
 	c->paths.frameworks[c->paths.frameworks_len++] = xstrdup(name);
 	return 0;
+}
+
+int
+pkg_add_owned_link(Compiler* c, const char* name, const char* from_file, int framework) {
+	char owner[HOST_PATH_MAX], abs[HOST_PATH_MAX];
+	int i;
+
+	if (framework ? pkg_add_framework(c, name) : pkg_add_clib(c, name))
+		return 1;
+	pkg_file_root(from_file, owner, sizeof(owner));
+	if (host_abspath(owner, abs, sizeof(abs)) == 0)
+		snprintf(owner, sizeof(owner), "%s", abs);
+	for (i = 0; i < c->paths.link_owners_len; i++)
+		if (c->paths.link_is_framework[i] == framework &&
+		    strcmp(c->paths.link_pkgs[i], owner) == 0 &&
+		    strcmp(c->paths.link_names[i], name) == 0)
+			return 0;
+	i = c->paths.link_owners_len++;
+	if (i % 8 == 0) {
+		c->paths.link_names = xrealloc(c->paths.link_names, (i + 8) * sizeof(char*));
+		c->paths.link_pkgs = xrealloc(c->paths.link_pkgs, (i + 8) * sizeof(char*));
+		c->paths.link_is_framework = xrealloc(c->paths.link_is_framework, (i + 8) * sizeof(int));
+	}
+	c->paths.link_names[i] = xstrdup(name);
+	c->paths.link_pkgs[i] = xstrdup(owner);
+	c->paths.link_is_framework[i] = framework;
+	return 0;
+}
+
+void
+pkg_clear_link_owners(Compiler* c) {
+	int i;
+
+	for (i = 0; i < c->paths.link_owners_len; i++) {
+		free(c->paths.link_names[i]);
+		free(c->paths.link_pkgs[i]);
+	}
+	c->paths.link_owners_len = 0;
 }
 
 // True for C/C++/ObjC source extensions accepted by c_sources pragmas.

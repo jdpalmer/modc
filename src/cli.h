@@ -30,6 +30,7 @@ typedef struct {
 	int no_system_includes;
 	int corpus;
 	int release; /* --release: omit runtime bounds/null traps */
+	int prebuild; /* build package artifacts without linking an executable */
 	int doc_check; /* modc doc --check: fail on undoc'd exports */
 	int no_pager; /* modc doc --no-pager: write guides directly to stdout */
 	int color; /* ColorAuto / ColorAlways / ColorNever */

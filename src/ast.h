@@ -650,6 +650,11 @@ struct CompPaths {
 	// #pragma modc frameworks → -framework
 	char** frameworks;
 	int frameworks_len;
+	// Link pragmas attributed to the translation unit's package.
+	char** link_names;
+	char** link_pkgs;
+	int* link_is_framework;
+	int link_owners_len;
 	/* #pragma modc c_sources → folded into owning package .pkg.o */
 	char** csources;
 	/* Parallel to csources: package root (pkg_file_root) that declared each. */
@@ -946,6 +951,8 @@ void pkg_add_search_path(Compiler* c, const char* dir);
 /* 0 recorded/duplicate, 1 rejected (unsafe name or path). */
 int pkg_add_clib(Compiler* c, const char* lib);
 int pkg_add_framework(Compiler* c, const char* name);
+int pkg_add_owned_link(Compiler* c, const char* name, const char* from_file, int framework);
+void pkg_clear_link_owners(Compiler* c);
 int pkg_add_csource(Compiler* c, const char* from_file, const char* relpath);
 void comp_add_framework_path(Compiler* c, const char* dir);
 int pkg_discover(Compiler* c, const char* root, char*** out_files, int* out_n);
@@ -977,7 +984,7 @@ int vendor_cmd(int argc, char** argv);
 /* 0 if vendor/NAME/.modc-vendor-rev matches that package's modc.lock rev. */
 int vendor_pkg_rev_matches(const char* projroot, const char* pkg_dir);
 /* Single on-disk cache/export schema; bump when layout or export format changes. */
-enum { ModcCacheSchema = 6 };
+enum { ModcCacheSchema = 7 };
 
 uint64_t cache_hash_str(const char* s);
 uint64_t cache_hash_file(const char* path);

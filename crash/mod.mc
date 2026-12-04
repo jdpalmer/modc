@@ -393,59 +393,75 @@ typedef struct {
 	size_t off;
 } __modc_pool;
 
-static bool __modc_pool_ensure(__modc_pool* a, size_t need) {
-	if (a == NULL) {
-		return false;
-	}
-	if (need <= a.cap) {
-		return true;
-	}
+typedef struct __modc_pool_block {
+	struct __modc_pool_block* previous;
+	size_t reserved;
+} __modc_pool_block;
+
+static bool __modc_pool_grow(__modc_pool* a, size_t need) {
 	size_t newcap = 4096;
 	if (a.cap != 0) {
 		newcap = a.cap;
 	}
 	while (newcap < need) {
+		if (newcap > (size_t)-1 / 2) {
+			newcap = need;
+			break;
+		}
 		newcap = newcap * 2;
 	}
-	char* p = realloc(a.base, newcap);
+	if (newcap > (size_t)-1 - sizeof(__modc_pool_block)) {
+		return false;
+	}
+	char* p = malloc(sizeof(__modc_pool_block)+newcap);
 	if (p == NULL) {
 		return false;
 	}
+	__modc_pool_block block = {
+		(__modc_pool_block*)a.base,
+		0
+	};
+	memcpy(p, &block, sizeof(block));
 	a.base = p;
 	a.cap = newcap;
+	a.off = 0;
 	return true;
-}
-
-static char* __modc_pool_bump(__modc_pool* a, size_t n) {
-	if (a == NULL || n == 0) {
-		return NULL;
-	}
-	if (!__modc_pool_ensure(a, a.off + n)) {
-		return NULL;
-	}
-	char* p = a.base + a.off;
-	a.off = a.off + n;
-	return p;
-}
-
-static size_t __modc_align_up(size_t off, size_t align) {
-	if (align < 1) {
-		align = 1;
-	}
-	return (off + align - 1) & ~(align - 1);
 }
 
 static char* __modc_pool_bump_aligned(__modc_pool* a, size_t n, size_t align) {
 	if (a == NULL || n == 0) {
 		return NULL;
 	}
-	size_t off = __modc_align_up(a.off, align);
-	if (!__modc_pool_ensure(a, off + n)) {
+	if (align == 0) {
+		align = 1;
+	}
+	if ((align & (align - 1)) != 0 || n > (size_t)-1 - (align - 1)) {
 		return NULL;
 	}
-	char* p = a.base + off;
+	size_t off = 0;
+	if (a.base != NULL && a.off <= a.cap) {
+		size_t address = (size_t)(a.base + sizeof(__modc_pool_block)+a.off);
+		size_t padding = ((size_t)0 - address) & (align - 1);
+		if (padding <= a.cap - a.off) {
+			off = a.off + padding;
+		} else {
+			off = a.cap;
+		}
+	}
+	if (a.base == NULL || a.off > a.cap || off > a.cap || n > a.cap - off) {
+		if (!__modc_pool_grow(a, n + align - 1)) {
+			return NULL;
+		}
+		size_t address = (size_t)(a.base + sizeof(__modc_pool_block));
+		off = ((size_t)0 - address) & (align - 1);
+	}
+	char* p = a.base + sizeof(__modc_pool_block)+off;
 	a.off = off + n;
 	return p;
+}
+
+static char* __modc_pool_bump(__modc_pool* a, size_t n) {
+	return __modc_pool_bump_aligned(a, n, 1);
 }
 
 [[provides]] void* __modc_alloc(size_t elemsz) {
@@ -589,7 +605,12 @@ void __modc_pool_free(__modc_pool* p) {
 	if (p == NULL) {
 		return;
 	}
-	free(p.base);
+	__modc_pool_block* block = (__modc_pool_block*)p.base;
+	while (block != NULL) {
+		__modc_pool_block* previous = block.previous;
+		free(block);
+		block = previous;
+	}
 	p.base = NULL;
 	p.cap = 0;
 	p.off = 0;
@@ -598,6 +619,16 @@ void __modc_pool_free(__modc_pool* p) {
 void __modc_pool_reset(__modc_pool* p) {
 	if (p == NULL) {
 		return;
+	}
+	if (p.base != NULL) {
+		__modc_pool_block* block = (__modc_pool_block*)p.base;
+		__modc_pool_block* previous = block.previous;
+		block.previous = NULL;
+		while (previous != NULL) {
+			__modc_pool_block* next = previous.previous;
+			free(previous);
+			previous = next;
+		}
 	}
 	p.off = 0;
 }

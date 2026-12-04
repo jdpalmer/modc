@@ -7,7 +7,8 @@ CC ?= cc
 # (GCC 7+ under -Wall; Clang/macOS does not warn).
 CFLAGS ?= -O2 -g -Wall -Wno-unused -Wno-format-truncation
 ROOT := $(abspath .)
-.PHONY: all clean check check-special install uninstall format format-check asan ubsan
+.PHONY: all clean check check-special check-http-tls check-http-abi install uninstall format format-check asan ubsan
+WINHTTP_CC ?= x86_64-w64-mingw32-gcc
 
 PREFIX  ?= /usr/local
 DESTDIR ?=
@@ -100,6 +101,7 @@ check: $(MODC)
 	./modc test test/special/cli_args_test.mc -- a b
 	./modc test -M test test/testdriver
 	./modc selftest
+
 	# Driver must fail the process when typecheck prints errors (no pipeline masking).
 	@./modc build -o $(BUILD)/dead_init_fail_bin test/dead_init_fail.mc \
 		>$(BUILD)/dead_init_fail_build.out 2>$(BUILD)/dead_init_fail_build.err; \
@@ -163,6 +165,23 @@ check: $(MODC)
 	$(call expect_abort,crash_panic,crash_panic_die.mc,)
 	$(call expect_abort,crash_cleanup,crash_cleanup_die.mc,cleaned|after-cleanup)
 	$(call expect_abort,crash_signal,crash_signal_die.mc,cleaned|crash: SIGSEGV)
+
+# Optional local TLS integration test; requires OpenSSL.
+check-http-tls: $(MODC)
+	sh test/special/http_tls.sh
+
+# Optional ABI checks; require curl headers and a Win64 SDK cross-compiler.
+check-http-abi:
+	@mkdir -p $(BUILD)
+	@sed -n '/^\/\/ BEGIN HTTP CURL ABI$$/,/^\/\/ END HTTP CURL ABI$$/{s/^static struct /struct /;p;}' http/unix.mc >$(BUILD)/http-curl-declarations.h
+	@sed -n '/^\/\/ BEGIN HTTP CURL CONSTANTS$$/,/^\/\/ END HTTP CURL CONSTANTS$$/{s/^static enum/enum/;p;}' http/unix.mc >>$(BUILD)/http-curl-declarations.h
+	@sed -n 's/^static size_t http_curl_body(\(.*\)) {$$/extern size_t http_curl_body(\1);/p' http/unix.mc >>$(BUILD)/http-curl-declarations.h
+	@sed -n 's/^static size_t http_curl_header(\(.*\)) {$$/extern size_t http_curl_header(\1);/p' http/unix.mc >>$(BUILD)/http-curl-declarations.h
+	@sed -n '/^\/\/ BEGIN HTTP WINHTTP ABI$$/,/^\/\/ END HTTP WINHTTP ABI$$/p' http/win32.mc >$(BUILD)/http-winhttp-declarations.h
+	@sed -n '/^\/\/ BEGIN HTTP WINHTTP CONSTANTS$$/,/^\/\/ END HTTP WINHTTP CONSTANTS$$/{s/^static enum : unsigned/enum/;p;}' http/win32.mc >>$(BUILD)/http-winhttp-declarations.h
+	$(CC) -std=c11 -Wall -Wextra -Werror -I$(BUILD) test/special/http_curl_abi.c -o $(BUILD)/http-curl-abi
+	$(BUILD)/http-curl-abi
+	$(WINHTTP_CC) -std=c11 -Wall -Wextra -Werror -I$(BUILD) -c test/special/http_winhttp_abi.c -o $(BUILD)/http-winhttp-abi.o
 
 # Optional host integration (vendor, cache, format, doc, includes).
 check-special: $(MODC)
@@ -301,7 +320,91 @@ check-special: $(MODC)
 	@grep -q -- '-l m' $(BUILD)/cache_stale/link_partial.log
 	@cmp -s $(BUILD)/cache_stale/roots/pkg_lib/.pkg.meta $(BUILD)/cache_stale/pkg_lib.meta.bak
 	@grep -Fq 'libs = m' $(BUILD)/cache_stale/roots/pkg_lib/.pkg.meta
+	@! grep -Eq '^libs = .*m' $(BUILD)/cache_stale/roots/pkg_other/.pkg.meta
+	@! grep -Eq '^libs = .*m' crash/.pkg.meta
 	$(BUILD)/cache_stale/link_out
+	# Duplicate declarations must remain attributed to both packages.
+	@printf '%s\n' '#pragma modc c_libs(m)' 'int other_val() { return 1; }' \
+		> $(BUILD)/cache_stale/roots/pkg_other/mod.mc
+	./modc build -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/link_app/main.mc \
+		-o $(BUILD)/cache_stale/link_out
+	@grep -Fxq 'libs = m' $(BUILD)/cache_stale/roots/pkg_lib/.pkg.meta
+	@grep -Fxq 'libs = m' $(BUILD)/cache_stale/roots/pkg_other/.pkg.meta
+	@printf '%s\n' '#pragma modc c_libs(m)' '#pragma modc frameworks(Foundation)' \
+		'double lib_add(double x) { return x + 1.0; }' > $(BUILD)/cache_stale/roots/pkg_lib/mod.mc
+	@printf '%s\n' '#pragma modc c_libs(m)' '#pragma modc frameworks(Foundation)' \
+		'int other_val() { return 1; }' > $(BUILD)/cache_stale/roots/pkg_other/mod.mc
+	./modc build --prebuild -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/link_app/main.mc
+	@grep -Fxq 'frameworks = Foundation' $(BUILD)/cache_stale/roots/pkg_lib/.pkg.meta
+	@grep -Fxq 'frameworks = Foundation' $(BUILD)/cache_stale/roots/pkg_other/.pkg.meta
+	@! grep -Eq '^frameworks = .*Foundation' crash/.pkg.meta
+	@sed 's/^version = 2$$/version = 1/' $(BUILD)/cache_stale/roots/pkg_lib/.pkg.meta \
+		> $(BUILD)/cache_stale/old.meta
+	@mv $(BUILD)/cache_stale/old.meta $(BUILD)/cache_stale/roots/pkg_lib/.pkg.meta
+	./modc build --prebuild -v -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/link_app/main.mc \
+		>$(BUILD)/cache_stale/old-version.log 2>&1
+	@grep -q 'cache miss pkg pkg_lib' $(BUILD)/cache_stale/old-version.log
+	@grep -Fxq 'version = 2' $(BUILD)/cache_stale/roots/pkg_lib/.pkg.meta
+	# HTTP's link requirements must not leak into crash or a later plain build.
+	./modc build --prebuild test/http_api_test.mc
+	@! grep -Ei '^libs = .*curl' crash/.pkg.meta
+	@printf '%s\n' 'enum { SECRET = 7 };' > $(BUILD)/cache_stale/roots/pkg_a/secret.h
+	./modc build -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/deps_app/main.mc \
+		-o $(BUILD)/cache_stale/plain_out -v >$(BUILD)/cache_stale/plain.log 2>&1
+	@! grep -Ei 'curl' $(BUILD)/cache_stale/plain.log
+	$(BUILD)/cache_stale/plain_out
+	# Prebuild succeeds without the requested library, for both misses and hits.
+	@mkdir -p $(BUILD)/cache_stale/prebuild
+	@printf '%s\n' '#pragma modc c_libs(":libmodc_missing_prebuild_test.so.4")' \
+		'int main() { return 0; }' >$(BUILD)/cache_stale/prebuild/soname_prebuild_probe.mc
+	./modc build --prebuild $(BUILD)/cache_stale/prebuild/soname_prebuild_probe.mc
+	@grep -Fq 'libs = :libmodc_missing_prebuild_test.so.4' $(BUILD)/cache_stale/prebuild/.pkg.meta
+	@test -f $(BUILD)/cache_stale/prebuild/.pkg.o
+	@test -f $(BUILD)/cache_stale/prebuild/.pkg.mc
+	@test ! -f $(BUILD)/soname_prebuild_probe
+	./modc build --prebuild -v $(BUILD)/cache_stale/prebuild/soname_prebuild_probe.mc >$(BUILD)/cache_stale/prebuild.log 2>&1
+	@grep -q 'cache hit graph' $(BUILD)/cache_stale/prebuild.log
+	@./modc build $(BUILD)/cache_stale/prebuild/soname_prebuild_probe.mc -o $(BUILD)/cache_stale/prebuild-out -v \
+		>$(BUILD)/cache_stale/prebuild-link.log 2>&1; test $$? -ne 0
+	@grep -Fq -- '-l:libmodc_missing_prebuild_test.so.4' $(BUILD)/cache_stale/prebuild-link.log
+	@./modc build --prebuild $(BUILD)/cache_stale/prebuild/soname_prebuild_probe.mc -o $(BUILD)/cache_stale/prebuild-out \
+		>$(BUILD)/cache_stale/prebuild-bad.log 2>&1; test $$? -ne 0
+	@grep -q 'cannot be combined' $(BUILD)/cache_stale/prebuild-bad.log
+	@./modc build --prebuild $(BUILD)/cache_stale/prebuild/soname_prebuild_probe.mc -- -lm \
+		>$(BUILD)/cache_stale/prebuild-bad.log 2>&1; test $$? -ne 0
+	@grep -q 'cannot be combined' $(BUILD)/cache_stale/prebuild-bad.log
+	# Exercise exact ELF linking without an unversioned .so symlink on Linux.
+	@if [ "`uname -s`" = Linux ]; then \
+		mkdir -p $(BUILD)/cache_stale/soname/app $(BUILD)/cache_stale/soname/lib; \
+		printf '%s\n' 'int soname_probe(void) { return 42; }' >$(BUILD)/cache_stale/soname/probe.c; \
+		cc -fPIC -shared -Wl,-soname,libmodc_soname_probe.so.4 \
+			-o $(BUILD)/cache_stale/soname/lib/libmodc_soname_probe.so.4 $(BUILD)/cache_stale/soname/probe.c || exit 1; \
+		printf '%s\n' '#pragma modc c_libs(":libmodc_soname_probe.so.4")' \
+			'extern int soname_probe();' 'int main() { return soname_probe() == 42 ? 0 : 1; }' \
+			>$(BUILD)/cache_stale/soname/app/main.mc; \
+		for cc in gcc clang; do \
+			if command -v $$cc >/dev/null 2>&1; then \
+				MODC_CC=$$cc ./modc build $(BUILD)/cache_stale/soname/app/main.mc \
+					-o $(BUILD)/cache_stale/soname/app-$$cc -- -L$(BUILD)/cache_stale/soname/lib || exit 1; \
+				LD_LIBRARY_PATH=$(BUILD)/cache_stale/soname/lib $(BUILD)/cache_stale/soname/app-$$cc || exit 1; \
+			fi; \
+		done; \
+	fi
+	# Installation prebuilds the stdlib without invoking an executable link.
+	@mkdir -p $(BUILD)/cache_stale/install-probe
+	@printf '%s\n' '#!/bin/sh' 'for arg in "$$@"; do' \
+		'  if [ "$$arg" = "-c" ]; then exec cc "$$@"; fi' \
+		'done' 'echo unexpected executable link >&2' 'exit 1' \
+		>$(BUILD)/cache_stale/install-probe/cc
+	@chmod +x $(BUILD)/cache_stale/install-probe/cc
+	@MODC_CC=$(BUILD)/cache_stale/install-probe/cc $(MAKE) install \
+		DESTDIR=$(BUILD)/cache_stale/install-probe/stage PREFIX=/usr/local \
+		>$(BUILD)/cache_stale/install-probe/install.log 2>&1 || \
+		{ cat $(BUILD)/cache_stale/install-probe/install.log; exit 1; }
+	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/net/.pkg.o
+	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/net/.pkg.meta
+	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/http/.pkg.o
+	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/http/.pkg.meta
 	# --- cache: body-only dep edit keeps importer hit; API change misses ---
 	@rm -rf $(BUILD)/cache_iface
 	@mkdir -p $(BUILD)/cache_iface/roots/lib $(BUILD)/cache_iface/app
@@ -683,7 +786,7 @@ install: $(MODC)
 		$(DESTDIR)$(MODCLIB)/pkg/os $(DESTDIR)$(MODCLIB)/pkg/tty \
 		$(DESTDIR)$(MODCLIB)/pkg/crash $(DESTDIR)$(MODCLIB)/pkg/utf8 \
 		$(DESTDIR)$(MODCLIB)/pkg/term $(DESTDIR)$(MODCLIB)/pkg/net \
-		$(DESTDIR)$(MODCLIB)/pkg/event
+		$(DESTDIR)$(MODCLIB)/pkg/event $(DESTDIR)$(MODCLIB)/pkg/http
 	cp -R $(ROOT)/str $(DESTDIR)$(MODCLIB)/pkg/str
 	cp -R $(ROOT)/path $(DESTDIR)$(MODCLIB)/pkg/path
 	cp -R $(ROOT)/fs $(DESTDIR)$(MODCLIB)/pkg/fs
@@ -693,6 +796,7 @@ install: $(MODC)
 	cp -R $(ROOT)/utf8 $(DESTDIR)$(MODCLIB)/pkg/utf8
 	cp -R $(ROOT)/term $(DESTDIR)$(MODCLIB)/pkg/term
 	cp -R $(ROOT)/net $(DESTDIR)$(MODCLIB)/pkg/net
+	cp -R $(ROOT)/http $(DESTDIR)$(MODCLIB)/pkg/http
 	rm -rf $(DESTDIR)$(MODCLIB)/docs
 	mkdir -p $(DESTDIR)$(MODCLIB)/docs
 	cp $(ROOT)/docs/*.md $(DESTDIR)$(MODCLIB)/docs/
@@ -717,11 +821,12 @@ install: $(MODC)
 	    'import "utf8";' \
 	    'import "term";' \
 	    'import "net";' \
+	    'import "http";' \
 	    'int main() { return 0; }' >$$tmpdir/stamp.mc && \
 	  (cd $$tmpdir && \
 	    MODC_PKG=$(DESTDIR)$(MODCLIB)/pkg \
 	    MODC_INCLUDE=$(DESTDIR)$(MODCLIB)/include \
-	    $(DESTDIR)$(BINDIR)/modc build stamp.mc -o stamp) && \
+	    $(DESTDIR)$(BINDIR)/modc build --prebuild stamp.mc) && \
 	  rm -rf $$tmpdir && \
 	  find $(DESTDIR)$(MODCLIB)/pkg -type d -exec chmod 755 {} + && \
 	  find $(DESTDIR)$(MODCLIB)/pkg -type f -exec chmod 644 {} +

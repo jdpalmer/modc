@@ -23,6 +23,15 @@ Compiler-tree CI uses three layers:
 `make check` runs `./modc test test`, argv-sensitive specials, testdriver, and
 `./modc selftest`.
 
+`make check-http-tls` additionally exercises untrusted, trusted, and
+hostname-mismatched local HTTPS on macOS and Linux. It requires the `openssl`
+command and uses a disposable CA scoped to the test process; it does not change
+the system trust store.
+
+`make check-http-abi` compares the hosted HTTP ABI declarations with installed
+libcurl headers and a Win64 SDK using `x86_64-w64-mingw32-gcc` (override with
+`WINHTTP_CC`).
+
 ## Writing tests
 
 ### `*_test.mc` (package / runnable)
