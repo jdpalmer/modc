@@ -64,7 +64,7 @@ belong to that package; subdirectories are treated as distinct packages.
 At file scope, `static` means package-private (not C file-local):
 
 ```c
-static int helper();           /* callable from sibling .mc in this package */
+static int helper() { return 1; }  /* callable from sibling .mc in this package */
 static struct Node { … };          /* type name hidden from importers */
 static enum { Cap = 16 };          /* enumerators package-private */
 static int g;                      /* package-private global */

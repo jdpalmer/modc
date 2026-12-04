@@ -26,7 +26,7 @@ Classification is mechanical: `.mc` translation units are user source; all other
 | Conditional Assignment    | Requires explicit parenthesization ((x = ...))       | Standard C rules                      |
 | Control Flow              | Mandatory braces for if, for, while                  | Optional braces                       |
 | Switch Statements         | Requires `break` or `[[fallthrough]];`               | Implicit fallthrough allowed          |
-| Function Declarations     | Function prototypes rejected                         | Standard C prototypes allowed         |
+| Function Declarations     | Explicit `extern` prototypes for foreign functions only | Standard C prototypes allowed     |
 | Vendor attributes         | Rejected                                             | Ignored (`__attribute__`, `__declspec`, `__asm` / Darwin aliases, calling conventions, …) |
 | C23 attributes            | `[[fallthrough]]` / `[[maybe_unused]]` / `[[nodiscard]]` / `[[retains]]` / `[[releases]]` / `[[provides]]` / `[[region]]` / `[[deprecated]]` / `[[format(printf\|scanf, N)]]` honored; `[[unsequenced]]` / `[[reproducible]]` ignored | Parsed; same semantics when present; unknown ignored |
 | C23 `enum : type`         | Fixed underlying integer type; anon enumerators are that type (flags); tagged enums stay distinct | Same |
@@ -43,6 +43,28 @@ Dependencies are typically declared directly inside user source files:
 ```
 
 Use `import` for pure %C packages, and `#include` with link pragmas for native C libraries and platform SDKs. Free functions without `overload` keep their source symbol names for direct C calls; object methods mangle as `pkg_type_method__params`.
+
+## Foreign function declarations
+
+A file may declare a native C function directly when a separate header is not
+needed:
+
+```c
+extern int native_add(int a, int b);
+```
+
+These declarations are file-local and are not exported by the package. They
+must have file scope, use `extern`, and cannot declare methods or overloads.
+Ranged and tuple parameter or return types are not C ABI types and cannot be
+used directly. Normal %C functions still need no prototypes; an `extern`
+declaration cannot share a name with a known package function. A native
+`c_sources` definition is allowed.
+
+The declaration must match the actual C ABI, including widths, variadic
+arguments, callbacks, and platform-specific calling conventions. The compiler
+cannot verify the implementation in a native library. Use a header or C shim
+when the needed ABI cannot be expressed safely in %C; unresolved symbols are
+reported by the linker.
 
 ## Hosted include stubs
 
@@ -86,8 +108,9 @@ intentionally omitted). Obscure or SDK-only preprocessor features are out of
 scope; extend a stub instead of growing `pp.c`. `#pragma once` deduplicates
 includes; classic #ifndef include-guard heuristics are not used as a skip cache.
 
-Package logic lives in `.mc` sources. System API declarations belong in hosted
-stubs (`unistd.h`, `windows.h`, …), not in the package.
+Package logic lives in `.mc` sources. Prefer hosted stubs (`unistd.h`,
+`windows.h`, …) for reusable system APIs; small foreign function declarations
+can also live directly in the `.mc` file that uses them.
 
 The driver defines target platform macros (`__APPLE__`, `_WIN32`, and architecture flags) but omits `__GNUC__` to suppress heavy attribute macros. On Windows, object format (COFF/PE) and calling convention (Microsoft x64 via QBE `amd64_win`) are separate layers; linkers cannot rewrite SysV calls into Win64 ABI calls.
 

@@ -575,6 +575,8 @@ set_func_linkname(Compiler* c, Symbol* s, Span sp) {
 	s->linkname = xstrdup(buf);
 }
 
+static int foreign_type_eq(Type* a, Type* b);
+
 // Define or extend a function symbol; overloads get mangled linknames.
 // At most one unmarked (C ABI) free function per name; further decls must be
 // overload and must not reuse that parameter list.
@@ -607,6 +609,11 @@ Symbol* symbol_define_func(Compiler* c, const char* name, Type* t, int storage, 
 	}
 	if (!isoverload && c->syms.block == 0 && unmarked) {
 		/* Redeclaration of the C ABI entry. */
+		if (unmarked->foreign_decl) {
+			if (!foreign_type_eq(unmarked->type, t))
+				error_at(c, sp, "conflicting foreign declaration of %s", name);
+			return unmarked;
+		}
 		unmarked->type = t ? t : unmarked->type;
 		if (storage == StNone && unmarked->storage == StExtern)
 			unmarked->storage = StNone;
@@ -653,6 +660,72 @@ create:
 	if (isoverload)
 		set_func_linkname(c, s, sp);
 	return s;
+}
+
+static int
+foreign_type_eq(Type* a, Type* b) {
+	int i;
+
+	if (!type_eq_qual(a, b))
+		return 0;
+	for (i = 0; i < a->params_len; i++) {
+		if ((a->param_retains ? a->param_retains[i] : 0) !=
+		    (b->param_retains ? b->param_retains[i] : 0) ||
+		    (a->param_releases ? a->param_releases[i] : 0) !=
+		    (b->param_releases ? b->param_releases[i] : 0) ||
+		    (a->param_borrows ? a->param_borrows[i] : 0) !=
+		    (b->param_borrows ? b->param_borrows[i] : 0) ||
+		    (a->param_region ? a->param_region[i] : 0) !=
+		    (b->param_region ? b->param_region[i] : 0))
+			return 0;
+	}
+	return 1;
+}
+
+Symbol*
+symbol_declare_foreign_func(Compiler* c, const char* name, Type* t, Span sp) {
+	Symbol *s, *same_file;
+
+	same_file = NULL;
+	for (s = symbol_bucket(c, name); s; s = s->hash_next) {
+		if (s->hidden || s->dead || s->kind != SkFunc || s->block != 0 ||
+		    s->is_method || strcmp(s->name, name) != 0)
+			continue;
+		if (!s->header) {
+			error_at(c, sp, "foreign declaration of %s conflicts with a package function", name);
+			return s;
+		}
+		if ((s->foreign_decl || symbol_visible(c, s)) && !foreign_type_eq(s->type, t)) {
+			error_at(c, sp, "conflicting foreign declaration of %s", name);
+			return s;
+		}
+		if (symbol_visible(c, s))
+			same_file = s;
+	}
+	if (same_file) {
+		if (same_file->defined || same_file->storage == StStatic) {
+			error_at(c, sp, "foreign declaration of %s conflicts with a function definition", name);
+			return same_file;
+		}
+		same_file->foreign_decl = 1;
+		return same_file;
+	}
+	s = symbol_define_func(c, name, t, StExtern, sp, 0);
+	s->header = 1;
+	s->foreign_decl = 1;
+	return s;
+}
+
+void
+symbol_check_foreign_definition(Compiler* c, const char* name, Span sp) {
+	Symbol* s;
+
+	for (s = symbol_bucket(c, name); s; s = s->hash_next)
+		if (!s->hidden && !s->dead && s->foreign_decl && s->kind == SkFunc &&
+		    strcmp(s->name, name) == 0) {
+			error_at(c, sp, "package function %s conflicts with a foreign declaration", name);
+			return;
+		}
 }
 
 static int overload_score(Compiler* c, Type* fn, Node** args, int args_len);

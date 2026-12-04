@@ -375,8 +375,10 @@ struct Symbol {
 	char* doc;
 	// Defining file (header or .mc).
 	char* home;
-	// From #include; visible only in home .mc.
+	// File-local declaration (from #include or an explicit foreign prototype).
 	int header;
+	// Explicit file-local foreign function declaration in .mc.
+	int foreign_decl;
 	// Previous symbol shadowed by this one.
 	Symbol* shadow;
 	// Symbols declared in the same lexical scope.
@@ -864,6 +866,8 @@ Symbol* symbol_lookup(Compiler* c, const char* name);
 Symbol* symbol_lookup_tag(Compiler* c, const char* name);
 Symbol* symbol_define(Compiler* c, const char* name, int kind, Type* t, int storage, Span sp);
 Symbol* symbol_define_func(Compiler* c, const char* name, Type* t, int storage, Span sp, int isoverload);
+Symbol* symbol_declare_foreign_func(Compiler* c, const char* name, Type* t, Span sp);
+void symbol_check_foreign_definition(Compiler* c, const char* name, Span sp);
 Symbol* symbol_define_method(Compiler* c, const char* name, Type* recv, const char* recv_tag, Type* t, int storage, Span sp);
 Symbol* symbol_find_method(Compiler* c, Type* recv, const char* recv_tag, const char* name, Type* t);
 Symbol* symbol_resolve_method_call(Compiler* c, Type* recv_ty, const char* method, Node** args, int args_len, Span sp);

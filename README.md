@@ -8,7 +8,7 @@
 
 * **Vanilla C** without the cruft: no K&R definitions, digraphs, VLAs, optional annexes, nested ternaries, or comma operators
 
-* **No prototypes or headers** in pure %C: `import` exposes package APIs, functions can appear in any order, and mutual recursion just works
+* **No prototypes or headers** in pure %C: `import` exposes package APIs, functions can appear in any order, and mutual recursion just works; explicit `extern` declarations are available for foreign functions
 
 * **Unified type namespace** (no `struct`/`enum` type prefix needed): `struct Point {…}; Point p;`
 

@@ -110,6 +110,18 @@ check: $(MODC)
 		>$(BUILD)/dead_init_fail_check.out 2>$(BUILD)/dead_init_fail_check.err; \
 		test $$? -eq 0
 	@! grep -q "initializer of" $(BUILD)/dead_init_fail_check.err
+	@./modc build -o $(BUILD)/extern_visibility test/extern_proto_visibility_fail.mc \
+		>$(BUILD)/extern_visibility.out 2>&1; test $$? -ne 0
+	@grep -q "undeclared identifier c_add_one" $(BUILD)/extern_visibility.out
+	@./modc build -o $(BUILD)/extern_scope test/extern_scope \
+		>$(BUILD)/extern_scope.out 2>&1; test $$? -ne 0
+	@grep -q "undeclared identifier abs" $(BUILD)/extern_scope.out
+	@./modc build -o $(BUILD)/extern_collision test/extern_collision \
+		>$(BUILD)/extern_collision.out 2>&1; test $$? -ne 0
+	@grep -q "conflicts with a foreign declaration" $(BUILD)/extern_collision.out
+	@./modc build -M test -o $(BUILD)/extern_import_collision test/special/extern_import_collision.mc \
+		>$(BUILD)/extern_import_collision.out 2>&1; test $$? -ne 0
+	@grep -q "conflicts with a package function" $(BUILD)/extern_import_collision.out
 	$(call expect_abort,bounds_oob,bounds_oob.mc,bounds: index|index == len|off-by-one)
 	$(call expect_abort,bounds_param_oob,bounds_param_oob.mc,bounds: index)
 	$(call expect_abort,bounds_subrange_oob,bounds_subrange_oob.mc,bounds: index)

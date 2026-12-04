@@ -175,13 +175,34 @@ skip_toplevel_semi(Compiler* c) {
 	}
 }
 
-// Diagnose function prototypes in user .mc files (allowed only in headers).
+// Diagnose non-foreign function prototypes in user .mc files.
 static void reject_user_prototype(Compiler* c, Span sp) {
 	if (c->opt.iface_import)
 		return;
 	if (user_source(c, sp))
 		error_at(c, sp,
-			 "function prototypes are not allowed in %%C user code (allowed in headers)");
+			 "function prototypes are not allowed in %%C user code (allowed in headers), except file-scope extern foreign declarations");
+}
+
+static Symbol*
+define_func_prototype(Compiler* c, const char* name, Type* ty, int storage, Span sp,
+		      int isoverload, int ismethod, Type* recv_ty, const char* recv_tag) {
+	int i;
+
+	if (!c->opt.iface_import && user_source(c, sp) && storage == StExtern &&
+	    !ismethod && !isoverload && c->syms.block == 0) {
+		if (ty->base && (is_ranged(ty->base) || ty->base->is_tuple))
+			error_at(c, sp, "foreign functions cannot return ranged or tuple types");
+		for (i = 0; i < ty->params_len; i++)
+			if (is_ranged(ty->params[i]) || ty->params[i]->is_tuple)
+				error_at(c, sp, "foreign functions cannot take ranged or tuple types");
+		return symbol_declare_foreign_func(c, name, ty, sp);
+	}
+	reject_user_prototype(c, sp);
+	if (ismethod)
+		return symbol_define_method(c, name, recv_ty, recv_tag, ty,
+					    storage == StStatic ? StStatic : StExtern, sp);
+	return symbol_define_func(c, name, ty, storage == StStatic ? StStatic : StExtern, sp, isoverload);
 }
 
 // Find a prescan-registered function symbol matching name, type, and overload flag.
@@ -4425,6 +4446,8 @@ parse_decl_or_def(Compiler* c, int in_func) {
 					s->type = ty;
 			}
 		} else {
+			if (!c->opt.iface_import && user_source(c, sp))
+				symbol_check_foreign_definition(c, name, sp);
 			s = find_prescan_func(c, name, ty, isoverload);
 			if (s == NULL)
 				s = symbol_define_func(c, name, ty, storage, sp, isoverload);
@@ -4494,13 +4517,8 @@ parse_decl_or_def(Compiler* c, int in_func) {
 	}
 	for (;;) {
 		if (is_func(ty)) {
-			reject_user_prototype(c, sp);
-			if (ismethod)
-				s = symbol_define_method(c, name, recv_ty, recv_tag, ty,
-						     storage == StStatic ? StStatic : StExtern, sp);
-			else
-				s = symbol_define_func(c, name, ty, storage == StStatic ? StStatic : StExtern, sp,
-						    isoverload);
+			s = define_func_prototype(c, name, ty, storage, sp, isoverload, ismethod,
+						  recv_ty, recv_tag);
 			apply_decl_attrs(c, s, attrs);
 			if (!in_func && c->syms.block == 0 && storage != StStatic && doc) {
 				s->doc = doc;
@@ -4986,18 +5004,18 @@ prescan_toplevel(Compiler* c) {
 	if (at(c, PnLbrace)) {
 		if (ismethod)
 			s = symbol_define_method(c, name, recv_ty, recv_tag, ty, storage, sp);
-		else
+		else {
+			if (!c->opt.iface_import && user_source(c, sp))
+				symbol_check_foreign_definition(c, name, sp);
 			s = symbol_define_func(c, name, ty, storage, sp, isoverload);
+		}
 		apply_decl_attrs(c, s, attrs);
 		skip_braced(c);
 		(void)s;
 		return;
 	}
-	reject_user_prototype(c, sp);
-	if (ismethod)
-		s = symbol_define_method(c, name, recv_ty, recv_tag, ty, storage == StStatic ? StStatic : StExtern, sp);
-	else
-		s = symbol_define_func(c, name, ty, storage == StStatic ? StStatic : StExtern, sp, isoverload);
+	s = define_func_prototype(c, name, ty, storage, sp, isoverload, ismethod,
+				  recv_ty, recv_tag);
 	apply_decl_attrs(c, s, attrs);
 	expect(c, PnSemi, "';'");
 	(void)s;
