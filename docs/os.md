@@ -196,6 +196,7 @@ Not yet: permissions, owner, atime, `lstat`, symlink kind, `fstat`, recursive wa
 - `void os_sleep_ms(int64_t ms)`: `ms < 0` is treated as 0. On Win32, values
   above one billion milliseconds are clamped; on POSIX there is no upper clamp.
 - `int64_t os_mono_ns()`: monotonic nanoseconds since an arbitrary epoch; 0 if unavailable.
+  For cryptographically secure bytes, see [rand](rand.md) (not a wall clock or PRNG).
 - `void os_exit(int code)`: does not return.
 - `(char[..], bool) os_look_path([[region]] Pool* p, const char[..] name)`: resolve a bare name via `PATH` (or return `name` when it contains `/`). Path view is minted into `p`.
 

@@ -37,6 +37,7 @@
 | [http](http.md) | Buffered HTTP client (Windows backend experimental) |
 | [url](url.md) | HTTP(S) URL parse, resolve, and percent encode/decode |
 | [json](json.md) | Pool-backed JSON parse/stringify (lossless numbers) |
+| [rand](rand.md) | OS entropy (`getentropy` / `BCryptGenRandom`) |
 | [utf8](utf8.md) | Rune decode/encode, navigation, display width, validation |
 | [term](term.md) | Alternate screen, Kitty/ANSI keys, paste/resize handlers |
 | [`modc format`](modc-format.md) | Source formatting |

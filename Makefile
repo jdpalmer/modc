@@ -449,6 +449,8 @@ check-special: $(MODC)
 	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/json/.pkg.meta
 	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/url/.pkg.o
 	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/url/.pkg.meta
+	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/rand/.pkg.o
+	@test -f $(BUILD)/cache_stale/install-probe/stage/usr/local/lib/modc/pkg/rand/.pkg.meta
 	# --- cache: body-only dep edit keeps importer hit; API change misses ---
 	@rm -rf $(BUILD)/cache_iface
 	@mkdir -p $(BUILD)/cache_iface/roots/lib $(BUILD)/cache_iface/app
@@ -846,7 +848,8 @@ install: $(MODC)
 		$(DESTDIR)$(MODCLIB)/pkg/crash $(DESTDIR)$(MODCLIB)/pkg/utf8 \
 		$(DESTDIR)$(MODCLIB)/pkg/term $(DESTDIR)$(MODCLIB)/pkg/net \
 		$(DESTDIR)$(MODCLIB)/pkg/event $(DESTDIR)$(MODCLIB)/pkg/http \
-		$(DESTDIR)$(MODCLIB)/pkg/json $(DESTDIR)$(MODCLIB)/pkg/url
+		$(DESTDIR)$(MODCLIB)/pkg/json $(DESTDIR)$(MODCLIB)/pkg/url \
+		$(DESTDIR)$(MODCLIB)/pkg/rand
 	cp -R $(ROOT)/str $(DESTDIR)$(MODCLIB)/pkg/str
 	cp -R $(ROOT)/path $(DESTDIR)$(MODCLIB)/pkg/path
 	cp -R $(ROOT)/fs $(DESTDIR)$(MODCLIB)/pkg/fs
@@ -859,6 +862,7 @@ install: $(MODC)
 	cp -R $(ROOT)/http $(DESTDIR)$(MODCLIB)/pkg/http
 	cp -R $(ROOT)/json $(DESTDIR)$(MODCLIB)/pkg/json
 	cp -R $(ROOT)/url $(DESTDIR)$(MODCLIB)/pkg/url
+	cp -R $(ROOT)/rand $(DESTDIR)$(MODCLIB)/pkg/rand
 	rm -rf $(DESTDIR)$(MODCLIB)/docs
 	mkdir -p $(DESTDIR)$(MODCLIB)/docs
 	cp $(ROOT)/docs/*.md $(DESTDIR)$(MODCLIB)/docs/
@@ -886,6 +890,7 @@ install: $(MODC)
 	    'import "http";' \
 	    'import "json";' \
 	    'import "url";' \
+	    'import "rand";' \
 	    'int main() { return 0; }' >$$tmpdir/stamp.mc && \
 	  (cd $$tmpdir && \
 	    MODC_PKG=$(DESTDIR)$(MODCLIB)/pkg \
