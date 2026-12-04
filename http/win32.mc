@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+import "url";
 #pragma modc c_libs(winhttp)
 
 // The ABI check extracts this block to compare it with native headers.
@@ -219,8 +220,8 @@ static HttpError http_backend_exchange(HttpState* state, const char[..] method, 
 	if (len(body) > 0xffffffffu) {
 		return http_error(HttpInvalid, 0, "request body exceeds WinHTTP limit");
 	}
-	HttpUrl parsed = { 0 };
-	if (!http_url_parse(url, &parsed)) {
+	auto (parsed, parse_err) = url_parse(url);
+	if (parse_err != UrlOk) {
 		return http_error(HttpInvalid, 0, "invalid URL");
 	}
 	pool scratch {

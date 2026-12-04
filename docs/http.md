@@ -2,7 +2,8 @@
 
 The `http` package provides a synchronous, buffered HTTP client. It is not a
 full implementation of Go's `net/http`: there is no server, streaming, cookie
-jar, proxy configuration, cancellation, or whole-request deadline.
+jar, proxy configuration, cancellation, or whole-request deadline. Absolute URL
+parse/normalize/resolve for redirects comes from the [url](url.md) package.
 
 **Status:** the Linux and Windows backends have been cross-built but not yet
 runtime tested on those platforms; Windows is experimental. WinHTTP converts

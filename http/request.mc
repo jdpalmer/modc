@@ -3,10 +3,12 @@
 #include <stdlib.h>
 #include <string.h>
 import "utf8";
+import "url";
 
 static bool http_request_valid(HttpRequest request) {
-	HttpUrl parsed = { 0 };
-	if (!http_token(request.method) || !http_url_parse(request.url, &parsed) || len(request.body) > (size_t)9223372036854775807l || (len(request.body) != 0 && ptr(request.body) == NULL) || (len(request.headers) != 0 && ptr(request.headers) == NULL)) {
+	auto (parsed, url_err) = url_parse(request.url);
+	(void)parsed;
+	if (!http_token(request.method) || url_err != UrlOk || len(request.body) > (size_t)9223372036854775807l || (len(request.body) != 0 && ptr(request.body) == NULL) || (len(request.headers) != 0 && ptr(request.headers) == NULL)) {
 		return false;
 	}
 	if (http_equal(request.method, "HEAD") && len(request.body) != 0) {
@@ -231,8 +233,8 @@ static HttpError http_mint_error([[region]] Pool* p, HttpError error) {
 	const char[..] method = request.method;
 	const uint8_t[..] body = request.body;
 	pool scratch {
-		auto (first, url_error) = http_url_normalize(&scratch, request.url);
-		if (url_error != HttpOk) {
+		auto (first, url_error) = url_normalize(&scratch, request.url);
+		if (url_error != UrlOk) {
 			return (empty, http_mint_error(p, http_error(url_error, 0, "invalid URL or out of memory")));
 		}
 		const char[..] current = first;
@@ -259,19 +261,19 @@ static HttpError http_mint_error([[region]] Pool* p, HttpError error) {
 			if (locations != 1) {
 				return (empty, http_mint_error(p, http_error(HttpTransport, 0, "ambiguous redirect location")));
 			}
-			auto (next, redirect_error) = http_url_resolve(&scratch, current, location);
-			if (redirect_error != HttpOk) {
+			auto (next, redirect_error) = url_resolve(&scratch, current, location);
+			if (redirect_error != UrlOk) {
 				return (empty, http_mint_error(p, http_error(redirect_error, 0, "invalid redirect or out of memory")));
 			}
-			HttpUrl before = { 0 };
-			HttpUrl after = { 0 };
-			if (!http_url_parse(current, &before) || !http_url_parse(next, &after)) {
+			auto (before, before_err) = url_parse(current);
+			auto (after, after_err) = url_parse(next);
+			if (before_err != UrlOk || after_err != UrlOk) {
 				return (empty, http_mint_error(p, http_error(HttpInvalid, 0, "invalid redirect URL")));
 			}
 			if (before.secure && !after.secure) {
 				return (empty, http_mint_error(p, http_error(HttpInvalid, 0, "HTTPS downgrade refused")));
 			}
-			if (!http_same_origin(current, &before, next, &after)) {
+			if (!url_same_origin(current, &before, next, &after)) {
 				forward_headers = false;
 			}
 			if (((exchange.status == 301 || exchange.status == 302) && http_equal(method, "POST")) || (exchange.status == 303 && !http_equal(method, "HEAD"))) {
