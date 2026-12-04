@@ -311,11 +311,18 @@ modc build
 
 `modc vendor` recursively evaluates `modc.ini` manifests across all dependencies, converts `tag` and `branch` references to concrete Git commit hashes, and deduplicates packages by import name. Conflicting pins for the same import name raise an error. Dependency trees containing symbolic links are rejected. The complete tree is staged before `vendor/` and `modc.lock` are replaced, so a clone or copy failure preserves the previous vendored state. The command requires `git` on `PATH`.
 
-Use `modc vendor --check` in CI to verify that `vendor/` matches `modc.lock`. Use `modc vendor -C dir` to target another project root, and `-v` to inspect underlying Git operations.
+Use `modc vendor --check` in CI to verify that each `vendor/<name>/` tree matches
+both its lockfile revision and the content digest recorded at materialize time
+(hand-edits fail the check). Use `modc vendor -C dir` to target another project
+root, and `-v` to inspect underlying Git operations.
 
 ### Lockfiles and workflows
 
-Commit the generated `modc.lock` file to version control to guarantee reproducible builds. Each vendored tree includes a `.modc-vendor-rev` metadata file used during `--check` validation.
+Commit the generated `modc.lock` file to version control to pin dependency
+revisions. Each vendored tree includes a `.modc-vendor-rev` file with the git
+revision and a content digest; `--check` and the build-cache freeze require both
+to match. Hand-editing `vendor/` breaks the digest so builds rehash sources
+instead of trusting the lock-only freeze.
 
 ```ini
 # modc lockfile v1
@@ -392,11 +399,11 @@ Each package builds three products beside the package directory (or
   opened while building the package (including `-I` hits).
 
 Rebuild `.pkg.o` when sources, `c_sources`, compile knobs, opened external
-headers, or a dependency's `.pkg.mc` change. Impl-only edits do not cascade to importers. Packages under `vendor/`
-may **freeze** source hashing to `modc.lock` when `.modc-vendor-rev` matches
-(like FPC `-Ur`); hits still require a matching `.pkg.meta`. Generated
-`.pkg.*` files are gitignored; `modc clean` deletes them (and any leftover
-`.modc-cache`).
+headers, or a dependency's `.pkg.mc` change. Impl-only edits do not cascade to importers. Packages under `vendor/` may **freeze** source hashing to `modc.lock` when
+`.modc-vendor-rev` matches the lock revision and its content digest still
+matches the tree (like FPC `-Ur`, but edits are detected); hits still require a
+matching `.pkg.meta`. Generated `.pkg.*` files are gitignored; `modc clean`
+deletes them (and any leftover `.modc-cache`).
 
 Header inclusion priority follows [interop.md](interop.md) (`modc` stubs, then
 `-I` paths, then system headers). C header symbols remain strictly scoped to the

@@ -217,20 +217,29 @@ check-special: $(MODC)
 	@test ! -e $(BUILD)/vendor_rooted/vendor/rooted/README.md
 	./modc build $(BUILD)/vendor_rooted/main.mc -o $(BUILD)/vendor_rooted-bin
 	$(BUILD)/vendor_rooted-bin
-	# Vendored freeze (lock+rev): touching vendor sources must not miss.
-	@printf '%s\n' 'import "log";' 'int engine_val() { log_ping(); return 7; } /* touch */' \
-		> $(BUILD)/vendor_app/vendor/engine/mod.mc
+	# Untouched vendor freeze still hits; hand-edits bust content stamp + --check.
 	./modc build -v $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin \
 		2>&1 | tee $(BUILD)/vendor_freeze.log
 	@grep -q 'cache hit pkg engine' $(BUILD)/vendor_freeze.log
 	@grep -q 'cache hit graph' $(BUILD)/vendor_freeze.log
-	# Updating the lock fingerprint must invalidate the freeze.
+	./modc vendor --check -C $(BUILD)/vendor_app
+	@printf '%s\n' 'import "log";' 'int engine_val() { log_ping(); return 7; } /* touch */' \
+		> $(BUILD)/vendor_app/vendor/engine/mod.mc
+	@./modc vendor --check -C $(BUILD)/vendor_app >$(BUILD)/vendor_check_edit.out 2>&1; test $$? -ne 0
+	@grep -Fq 'vendor/engine is stale' $(BUILD)/vendor_check_edit.out
+	./modc build -v $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin \
+		2>&1 | tee $(BUILD)/vendor_freeze_edit.log
+	@grep -q 'cache miss pkg engine' $(BUILD)/vendor_freeze_edit.log
+	$(BUILD)/vendor_app-bin
+	# Updating the lock fingerprint must also invalidate the freeze.
+	./modc vendor -C $(BUILD)/vendor_app
+	./modc build $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin
 	@printf '\n# freeze-bust\n' >> $(BUILD)/vendor_app/modc.lock
 	./modc build -v $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin \
 		2>&1 | tee $(BUILD)/vendor_freeze2.log
 	@grep -q 'cache miss pkg engine' $(BUILD)/vendor_freeze2.log
 	$(BUILD)/vendor_app-bin
-	# Re-vendor, then missing .modc-vendor-rev refuses freeze (source edit misses).
+	# Missing .modc-vendor-rev refuses freeze (source edit misses).
 	./modc vendor -C $(BUILD)/vendor_app
 	./modc build $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin
 	@rm -f $(BUILD)/vendor_app/vendor/engine/.modc-vendor-rev

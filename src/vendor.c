@@ -824,18 +824,92 @@ copy_tree(const char* src, const char* dst) {
 	return 0;
 }
 
-// Record the pinned revision in vendor/NAME/.modc-vendor-rev for staleness checks.
+/* Content fingerprint of vendor/NAME (excludes .modc-vendor-rev and .git). */
+static int
+cmp_cstr(const void* a, const void* b) {
+	return strcmp(*(const char* const*)a, *(const char* const*)b);
+}
+
+static uint64_t
+hash_vendor_tree(const char* dir, const char* rel, uint64_t h, int depth) {
+	HostDir* d;
+	const char* name;
+	char path[HOST_PATH_MAX], child_rel[HOST_PATH_MAX];
+	char** names;
+	int i, n, cap;
+
+	if (dir == NULL || depth > 32)
+		return h;
+	d = host_opendir(dir);
+	if (d == NULL)
+		return cache_hash_mix(h, cache_hash_str("!opendir"));
+	names = NULL;
+	n = 0;
+	cap = 0;
+	while ((name = host_readdir(d)) != NULL) {
+		if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
+		    strcmp(name, ".git") == 0 || strcmp(name, ".modc-vendor-rev") == 0)
+			continue;
+		if (n == cap) {
+			cap = cap ? cap * 2 : 16;
+			names = xrealloc(names, (size_t)cap * sizeof(*names));
+		}
+		names[n++] = xstrdup(name);
+	}
+	host_closedir(d);
+	if (n > 1)
+		qsort(names, (size_t)n, sizeof(names[0]), cmp_cstr);
+	for (i = 0; i < n; i++) {
+		if (snprintf(path, sizeof(path), "%s/%s", dir, names[i]) >= (int)sizeof(path)) {
+			free(names[i]);
+			continue;
+		}
+		if (rel && rel[0]) {
+			if (snprintf(child_rel, sizeof(child_rel), "%s/%s", rel, names[i]) >=
+			    (int)sizeof(child_rel)) {
+				free(names[i]);
+				continue;
+			}
+		} else if (snprintf(child_rel, sizeof(child_rel), "%s", names[i]) >=
+			   (int)sizeof(child_rel)) {
+			free(names[i]);
+			continue;
+		}
+		if (host_is_symlink(path)) {
+			h = cache_hash_mix(h, cache_hash_str(child_rel));
+			h = cache_hash_mix(h, cache_hash_str("!symlink"));
+		} else if (host_is_dir(path)) {
+			h = hash_vendor_tree(path, child_rel, h, depth + 1);
+		} else if (host_is_file(path)) {
+			h = cache_hash_mix(h, cache_hash_str(child_rel));
+			h = cache_mix_file(h, path);
+		}
+		free(names[i]);
+	}
+	free(names);
+	return h;
+}
+
+static uint64_t
+vendor_tree_digest(const char* pkgdir) {
+	return hash_vendor_tree(pkgdir, "", cache_hash_str("vendor-content"), 0);
+}
+
+// Record pinned revision + tree digest in vendor/NAME/.modc-vendor-rev.
 static int
 write_stamp(const char* pkgdir, const char* rev) {
-	char path[1024];
+	char path[1024], hex[24];
 	FILE* f;
 	int err;
+	uint64_t content;
 
+	content = vendor_tree_digest(pkgdir);
+	cache_hash_hex(content, hex, sizeof(hex));
 	snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir);
 	f = fopen(path, "w");
 	if (f == NULL)
 		return 1;
-	err = fprintf(f, "%s\n", rev) < 0 || ferror(f);
+	err = fprintf(f, "%s\ncontent %s\n", rev, hex) < 0 || ferror(f);
 	if (fclose(f) != 0)
 		err = 1;
 	if (err)
@@ -860,6 +934,37 @@ read_stamp(const char* pkgdir, char* rev, size_t nrev) {
 	fclose(f);
 	rev[strcspn(rev, "\r\n")] = 0;
 	return rev[0] == 0;
+}
+
+/* 0 when stamp content line matches the current vendor tree digest. */
+static int
+stamp_content_matches(const char* pkgdir) {
+	char path[1024], line[256], hex[24], want[24];
+	FILE* f;
+	uint64_t content;
+
+	snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir);
+	f = fopen(path, "r");
+	if (f == NULL)
+		return 1;
+	if (fgets(line, sizeof(line), f) == NULL) {
+		fclose(f);
+		return 1;
+	}
+	if (fgets(line, sizeof(line), f) == NULL) {
+		fclose(f);
+		return 1;
+	}
+	fclose(f);
+	line[strcspn(line, "\r\n")] = 0;
+	if (strncmp(line, "content ", 8) != 0)
+		return 1;
+	snprintf(want, sizeof(want), "%s", line + 8);
+	if (strlen(want) != 16)
+		return 1;
+	content = vendor_tree_digest(pkgdir);
+	cache_hash_hex(content, hex, sizeof(hex));
+	return strcmp(want, hex) == 0 ? 0 : 1;
 }
 
 // Copy a cloned (sub)tree into vendor/NAME and stamp the pinned revision.
@@ -954,7 +1059,8 @@ vendor_check(VendorCtx* ctx) {
 			locked_free_all(pkgs, n);
 			return 1;
 		}
-		if (read_stamp(path, rev, sizeof(rev)) || strcmp(rev, pkgs[i].rev) != 0) {
+		if (read_stamp(path, rev, sizeof(rev)) || strcmp(rev, pkgs[i].rev) != 0 ||
+		    stamp_content_matches(path) != 0) {
 			fprintf(stderr,
 				"modc vendor --check: vendor/%s is stale (run modc vendor)\n",
 				pkgs[i].name);
@@ -968,8 +1074,9 @@ vendor_check(VendorCtx* ctx) {
 
 /*
  * True (0) when pkg_dir's .modc-vendor-rev matches its [pkg.NAME] rev in
- * projroot/modc.lock. Used by the build cache to refuse a lock-only freeze when
- * vendor/ is missing or out of sync (same idea as `modc vendor --check`).
+ * projroot/modc.lock and the stamped tree digest still matches on disk.
+ * Used by the build cache to refuse a lock-only freeze when vendor/ is missing,
+ * out of sync, or hand-edited (same idea as `modc vendor --check`).
  */
 int
 vendor_pkg_rev_matches(const char* projroot, const char* pkg_dir) {
@@ -985,6 +1092,8 @@ vendor_pkg_rev_matches(const char* projroot, const char* pkg_dir) {
 	if (!host_is_file(lockpath))
 		return 1;
 	if (read_stamp(pkg_dir, rev, sizeof(rev)) != 0)
+		return 1;
+	if (stamp_content_matches(pkg_dir) != 0)
 		return 1;
 	name = host_path_basename(pkg_dir);
 	if (name == NULL || name[0] == 0)
