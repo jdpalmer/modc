@@ -2022,10 +2022,16 @@ type_name(Type* t) {
 	}
 }
 
+// Backend view of a type: a fixed-underlying enum is its underlying integer.
+Type* type_canon(Type* t) {
+	if (t && t->kind == TyEnum && t->base)
+		return t->base;
+	return t;
+}
+
 // Map ModC type to QBE value class (w/l/s/d/@) for temps and calls.
 char qbe_class(Type* t) {
-	if (t && t->kind == TyEnum && t->base)
-		t = t->base; /* fixed underlying type (C23 : T) decides the width */
+	t = type_canon(t);
 	if (t == NULL)
 		return 'w';
 	if (t->kind == TyPtr || t->kind == TyArray || t->kind == TyFunc)

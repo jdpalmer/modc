@@ -217,6 +217,7 @@ static const char*
 storeop(Compiler* c, Type* t) {
 	int w;
 
+	t = type_canon(t);
 	w = storewidth(c, t);
 	if (t) {
 		switch (t->kind) {
@@ -255,8 +256,7 @@ storeop(Compiler* c, Type* t) {
 // QBE load instruction for a ModC type (loadub/sh/uh/w/l/s/d).
 static const char*
 loadop(Type* t) {
-	if (t && t->kind == TyEnum && t->base)
-		t = t->base; /* same underlying type as qbe_class */
+	t = type_canon(t);
 	if (t == NULL)
 		return "loadw";
 	switch (t->kind) {
@@ -307,6 +307,7 @@ static void
 emit_subtype(Compiler* c, Type* t) {
 	int n;
 
+	t = type_canon(t);
 	if (t == NULL) {
 		fputc('w', outf);
 		return;

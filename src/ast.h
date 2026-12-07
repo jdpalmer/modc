@@ -918,6 +918,7 @@ int is_null_expr(Node* n);
 Type* decay(Compiler* c, Type* t);
 Type* promote(Compiler* c, Type* t);
 char qbe_class(Type* t);
+Type* type_canon(Type* t);
 int user_source(Compiler* c, Span sp);
 int anon_embed_offset(Type* outer, Type* inner, int* off);
 int anon_embed_unique_ranged(Type* outer, Type** ranged, int* off);
