@@ -13,7 +13,7 @@ typedef struct Screen {
 	Cell* cells;
 } Screen;
 
-Cell* cell_at(Screen* s, int row, int col) {
+Cell* cell_at([[borrows]] Screen* s, int row, int col) {
 	if (row < 0 || col < 0 || row >= s.rows || col >= s.cols) {
 		return 0;
 	}

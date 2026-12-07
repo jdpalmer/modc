@@ -16,7 +16,7 @@
 
 char* stash = NULL;
 
-void keep(char* p) {
+void keep([[retains]] char* p) {
 	stash = p;
 }
 

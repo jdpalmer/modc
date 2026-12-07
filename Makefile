@@ -564,7 +564,7 @@ check-special: $(MODC)
 	@mkdir -p $(BUILD)/cache_retains/lib $(BUILD)/cache_retains/app
 	@printf '%s\n' 'int *slot;' \
 		'void keep([[retains]] int *p) { slot = p; }' \
-		'int *id(int *p) { return p; }' \
+		'int *id([[borrows]] int *p) { return p; }' \
 		> $(BUILD)/cache_retains/lib/mod.mc
 	@printf '%s\n' 'import "lib";' \
 		'int g_x;' \

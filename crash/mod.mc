@@ -155,7 +155,7 @@ static void crash_install_faults() {
 }
 
 // Register a cleanup and install fault handlers; NULL only installs handlers.
-void crash_init(CrashCleanup fn) {
+void crash_init([[retains]] CrashCleanup fn) {
 	if (fn != NULL && crash_ncleanups < CrashMaxCleanups) {
 		crash_cleanups[crash_ncleanups] = fn;
 		crash_ncleanups++;
@@ -345,7 +345,7 @@ void __modc_assert_fail(const char* file, int line, const char* expr) {
 	crash_die();
 }
 
-static const char* crash_zmsg(const char[..] msg, char* buf, size_t cap) {
+static const char* crash_zmsg(const char[..] msg, [[borrows]] char* buf, size_t cap) {
 	size_t n = len(msg);
 	if (cap == 0) {
 		return "";
@@ -428,7 +428,7 @@ static bool __modc_pool_grow(__modc_pool* a, size_t need) {
 	return true;
 }
 
-static char* __modc_pool_bump_aligned(__modc_pool* a, size_t n, size_t align) {
+static char* __modc_pool_bump_aligned([[borrows]] __modc_pool* a, size_t n, size_t align) {
 	if (a == NULL || n == 0) {
 		return NULL;
 	}

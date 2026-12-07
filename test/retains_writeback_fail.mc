@@ -12,15 +12,15 @@ struct Cur {
 	char* p;
 };
 
-void stash_global(int* p) {
+void stash_global([[retains]] int* p) {
 	g = p;
 }
 
-void stash_into(Holder* h, int* p) {
+void stash_into(Holder* h, [[retains]] int* p) {
 	h.p = p;
 }
 
-void set_field(Cur* c, char* other) {
+void set_field(Cur* c, [[retains]] char* other) {
 	c.p = other;
 }
 

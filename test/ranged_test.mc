@@ -12,7 +12,7 @@ int sum_elems(int[..] s) {
 	return t;
 }
 
-int[..] id_ranged(int[..] s) {
+int[..] id_ranged([[borrows]] int[..] s) {
 	return s;
 }
 

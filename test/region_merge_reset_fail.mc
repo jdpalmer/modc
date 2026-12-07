@@ -7,7 +7,7 @@ struct Reg {
 	int* base;
 };
 
-int* ([[region]] Reg* r).bump() {
+int* ([[region]] [[borrows]] Reg* r).bump() {
 	return r.base;
 }
 

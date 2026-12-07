@@ -16,7 +16,7 @@ typedef void(*BufferAfterEditFn)(Buffer* buf, int begin, int end);
 
 static BufferAfterEditFn g_fn;
 
-void buffer_set_after_edit(BufferAfterEditFn fn) {
+void buffer_set_after_edit([[retains]] BufferAfterEditFn fn) {
 	g_fn = fn;
 }
 

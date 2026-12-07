@@ -27,7 +27,7 @@ static char[..] path_empty() {
 	return ranged((char*)0, 0);
 }
 
-static(char[..], bool) path_put(char[..] dst, const char* src, size_t n) {
+static(char[..], bool) path_put([[borrows]] char[..] dst, const char* src, size_t n) {
 	if (cap(dst) < n) {
 		if (cap(dst) > 0) {
 			char[..] room = ranged(dst, cap(dst));
@@ -51,7 +51,7 @@ bool (const char[..] p).is_abs() {
 }
 
 // Directory of p as a view. "" if none; "/" if p is root.
-const? char[..] (const? char[..] p).dir() {
+const? char[..] ([[borrows]] const? char[..] p).dir() {
 	size_t n = len(p);
 	if (n == 0) {
 		return path_empty();
@@ -77,7 +77,7 @@ const? char[..] (const? char[..] p).dir() {
 }
 
 // Final component as a view. Trailing slashes ignored. "/" for root.
-const? char[..] (const? char[..] p).base() {
+const? char[..] ([[borrows]] const? char[..] p).base() {
 	size_t n = len(p);
 	if (n == 0) {
 		return path_empty();

@@ -9,7 +9,7 @@ struct Entity {
 	Transform;
 };
 
-int take(Transform t) {
+int take([[borrows]] Transform t) {
 	return t.x;
 }
 

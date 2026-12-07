@@ -477,14 +477,14 @@ static size_t fs_buf_cap(size_t cap) {
 	return cap;
 }
 
-static File* fs_bufw_file(FsBufW* b) {
+static File* fs_bufw_file([[borrows]] FsBufW* b) {
 	if (b.owns) {
 		return &b.owned;
 	}
 	return b.borrow;
 }
 
-static File* fs_bufr_file(FsBufR* b) {
+static File* fs_bufr_file([[borrows]] FsBufR* b) {
 	if (b.owns) {
 		return &b.owned;
 	}
@@ -547,7 +547,7 @@ static int fs_bufw_flush_all(FsBufW* b) {
 }
 
 /* Owned: File by value (moves native). Borrow: stores File* ([[retains]]). */
-static int fs_bufw_setup_owned(FsBufW* b, File f, size_t cap) {
+static int fs_bufw_setup_owned(FsBufW* b, [[retains]] File f, size_t cap) {
 	size_t c = fs_buf_cap(cap);
 	if (b == NULL || f.native == NULL) {
 		return 0;
@@ -568,7 +568,7 @@ static int fs_bufw_setup_owned(FsBufW* b, File f, size_t cap) {
 	return 1;
 }
 
-static int fs_bufw_setup_borrow(FsBufW* b, File* f, size_t cap) {
+static int fs_bufw_setup_borrow(FsBufW* b, [[retains]] File* f, size_t cap) {
 	size_t c = fs_buf_cap(cap);
 	if (b == NULL || f == NULL || f.native == NULL) {
 		return 0;
@@ -589,7 +589,7 @@ static int fs_bufw_setup_borrow(FsBufW* b, File* f, size_t cap) {
 	return 1;
 }
 
-static int fs_bufr_setup_owned(FsBufR* b, File f, size_t cap) {
+static int fs_bufr_setup_owned(FsBufR* b, [[retains]] File f, size_t cap) {
 	size_t c = fs_buf_cap(cap);
 	if (b == NULL || f.native == NULL) {
 		return 0;
@@ -611,7 +611,7 @@ static int fs_bufr_setup_owned(FsBufR* b, File f, size_t cap) {
 	return 1;
 }
 
-static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
+static int fs_bufr_setup_borrow(FsBufR* b, [[retains]] File* f, size_t cap) {
 	size_t c = fs_buf_cap(cap);
 	if (b == NULL || f == NULL || f.native == NULL) {
 		return 0;
@@ -946,7 +946,7 @@ static char[..] fs_empty() {
 }
 
 /* Keep in sync with os_temp_dir (fs cannot import os). */
-static(char[..], bool) fs_default_temp_dir(char[..] dst) {
+static(char[..], bool) fs_default_temp_dir([[borrows]] char[..] dst) {
 #ifdef _WIN32
 	char host[FsPathMax] = { 0 };
 	unsigned n = 0;
@@ -1115,7 +1115,7 @@ static size_t fs_temp_leaf(const char[..] pattern, char[..] leaf) {
 }
 
 /* Copy dir into rootbuf, or resolve the default temp root. */
-static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
+static(char[..], bool) fs_temp_base([[borrows]] char[..] rootbuf, const char[..] dir) {
 	if (len(dir) == 0) {
 		return fs_default_temp_dir(rootbuf);
 	}
@@ -1484,7 +1484,7 @@ static int fs_dotname(char* name, size_t n) {
 }
 
 // Next entry name, skipping . and ..; empty with true is the end, with false an error.
-(char[..], bool) (Dir* d).next() {
+(char[..], bool) ([[borrows]] Dir* d).next() {
 #ifdef _WIN32
 	char* name = NULL;
 	size_t n = 0;

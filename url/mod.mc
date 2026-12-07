@@ -190,18 +190,18 @@ static bool url_host_char(char c) {
 	return (out, UrlOk);
 }
 
-const char[..] (const Url* u).scheme(const char[..] text) {
+const char[..] (const Url* u).scheme([[borrows]] const char[..] text) {
 	if (u.secure) {
 		return text[0 .. 5];
 	}
 	return text[0 .. 4];
 }
 
-const char[..] (const Url* u).host(const char[..] text) {
+const char[..] (const Url* u).host([[borrows]] const char[..] text) {
 	return text[u.host_start .. u.host_end];
 }
 
-const char[..] (const Url* u).path(const char[..] text) {
+const char[..] (const Url* u).path([[borrows]] const char[..] text) {
 	if (u.path_end == u.authority_end) {
 		return "/";
 	}
@@ -209,7 +209,7 @@ const char[..] (const Url* u).path(const char[..] text) {
 }
 
 // Query without leading '?'. Empty when absent.
-const char[..] (const Url* u).query(const char[..] text) {
+const char[..] (const Url* u).query([[borrows]] const char[..] text) {
 	if (u.path_end >= u.end || text[u.path_end] != '?') {
 		return "";
 	}
@@ -291,7 +291,7 @@ static bool url_unreserved(char c) {
 }
 
 // First matching key in a query string (no leading '?'). Values are not decoded.
-(const char[..], bool) url_query_get(const char[..] query, const char[..] key) {
+(const char[..], bool) url_query_get([[borrows]] const char[..] query, const char[..] key) {
 	size_t i = 0;
 	while (i < len(query)) {
 		size_t key_start = i;

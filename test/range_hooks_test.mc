@@ -19,12 +19,12 @@ struct Triple {
 	int c;
 };
 
-overload size_t range_count(MyBuf b, int** out_ptr) {
+overload size_t range_count([[retains]] MyBuf b, int** out_ptr) {
 	*out_ptr = b.data;
 	return b.n;
 }
 
-overload size_t range_count(Triple t, int** out_ptr) {
+overload size_t range_count([[retains]] Triple t, int** out_ptr) {
 	(void)t;
 	*out_ptr = 0;
 	return 3;
@@ -45,7 +45,7 @@ overload int range_at(Triple t, size_t i) {
 	return t.c;
 }
 
-int sum_buf(MyBuf b) {
+int sum_buf([[retains]] MyBuf b) {
 	int s = { 0 };
 	for (auto x: b) {
 		s = s + x;

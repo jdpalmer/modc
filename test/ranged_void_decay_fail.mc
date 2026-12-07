@@ -1,6 +1,6 @@
 // fail: F:cannot pass ranged array to pointer; use ptr()
 
-void take(void* p) {
+void take([[borrows]] void* p) {
 	(void)p;
 }
 

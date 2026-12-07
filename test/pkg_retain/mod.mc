@@ -6,6 +6,6 @@ void pkg_retain_keep([[retains]] int* p) {
 	pkg_retain_slot = p;
 }
 
-int* pkg_retain_id(int* p) {
+int* pkg_retain_id([[borrows]] int* p) {
 	return p;
 }

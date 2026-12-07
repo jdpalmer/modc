@@ -10,7 +10,7 @@ static(int, bool) maybe(int x) {
 	return (x, true);
 }
 
-static char[..] take_view(char[..] s) {
+static char[..] take_view([[borrows]] char[..] s) {
 	return s;
 }
 

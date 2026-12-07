@@ -79,7 +79,7 @@ static(size_t, bool) http_header_start(const char[..] raw) {
 }
 
 // Return 1 for a field, 0 at the end, and -1 for malformed input.
-static int http_next_header(const char[..] raw, size_t* cursor, HttpHeader* out) {
+static int http_next_header([[retains]] const char[..] raw, size_t* cursor, HttpHeader* out) {
 	while (*cursor < len(raw)) {
 		size_t start = *cursor;
 		size_t end = start;
@@ -122,7 +122,7 @@ static int http_next_header(const char[..] raw, size_t* cursor, HttpHeader* out)
 
 // Inspect the final response fields without allocating. Duplicate Location is
 // rejected to avoid choosing different redirect destinations on each backend.
-static(int, size_t, int, const char[..]) http_inspect_headers(const char[..] raw, size_t* used, size_t limit) {
+static(int, size_t, int, const char[..]) http_inspect_headers([[retains]] const char[..] raw, size_t* used, size_t limit) {
 	auto (cursor, found) = http_header_start(raw);
 	if (!found) {
 		return (HttpTransport, 0, 0, "");
@@ -164,7 +164,7 @@ static(int, size_t, int, const char[..]) http_inspect_headers(const char[..] raw
 	return (HttpOk, count, locations, location);
 }
 
-static(HttpResponse, HttpError) http_mint_response([[region]] Pool* p, int status, const char[..] raw, const char[..] data, size_t count) {
+static(HttpResponse, HttpError) http_mint_response([[region]] Pool* p, int status, [[retains]] const char[..] raw, const char[..] data, size_t count) {
 	HttpResponse response = { 0 };
 	if (count > ~(size_t)0 / sizeof(HttpHeader)) {
 		return (response, http_error(HttpMemory, 0, "response is too large"));
@@ -207,7 +207,7 @@ static bool http_redirect_status(int status) {
 	return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
 
-static HttpError http_mint_error([[region]] Pool* p, HttpError error) {
+static HttpError http_mint_error([[region]] Pool* p, [[borrows]] HttpError error) {
 	char[..] message = { 0 };
 	if (len(error.message) != 0 && !p.copy(&message, error.message)) {
 		return http_error(HttpMemory, error.native_code, "out of memory reporting HTTP error");

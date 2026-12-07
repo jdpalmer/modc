@@ -11,7 +11,7 @@ static char[..] empty() {
 	return e;
 }
 
-char[..] pick(Ent* cur) {
+char[..] pick([[borrows]] Ent* cur) {
 	return cur != NULL ? cur.file_name : empty();
 }
 

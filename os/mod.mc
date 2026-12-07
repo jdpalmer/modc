@@ -757,7 +757,7 @@ int (Poll* p).ready_count() {
 }
 
 // Ready entry i as (File, revents); (NULL, 0) if that entry is not a file.
-(File*, unsigned) (Poll* p).ready_file(int i) {
+(File*, unsigned) ([[borrows]] Poll* p).ready_file(int i) {
 	if (p.native == NULL || i < 0) {
 		return ((File*)0, 0);
 	}
@@ -773,7 +773,7 @@ int (Poll* p).ready_count() {
 }
 
 // Ready entry i as a Cmd, or NULL if that entry is not a command.
-Cmd* (Poll* p).ready_cmd(int i) {
+Cmd* ([[borrows]] Poll* p).ready_cmd(int i) {
 	if (p.native == NULL || i < 0) {
 		return NULL;
 	}

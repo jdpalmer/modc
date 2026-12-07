@@ -1621,8 +1621,8 @@ check_method_receiver_func(Compiler* c, Node* fn) {
  *   Field stores into pointer-carrying aggregates are weak updates.
  * - No path correlation: outer owners on early-return arms are not reported.
  * - Loops: exactly two passes (silent, then reported), not a fixpoint.
- * - One infer walk for [[retains]]/[[borrows]], then one diagnostic walk.
- * Non-goals: per-field ownership, call-graph fixpoints, points-to.
+ * - [[retains]]/[[borrows]] come from attributes (no inference).
+ * Non-goals: per-field ownership, attribute inference, points-to.
  */
 /* ---- stack escape + ownership (asymmetric: prove .mc) ---- */
 
@@ -1653,7 +1653,6 @@ struct EscapeState {
 	Type* fnty;
 	Symbol* fnsym;
 	int fn_provides;
-	int infer;
 	int diag;
 	/* Defers in nested blocks: kill[i] invalidated at exit of scope i. */
 	Symbol* kill[MaxDeferDepth][MaxDeferKills];
@@ -3097,42 +3096,6 @@ lhs_taint_target(Node* lhs) {
 	return NULL;
 }
 
-static void
-mark_param_flag(EscapeState* st, char* flags, int i) {
-	if (st->fnty == NULL || flags == NULL)
-		return;
-	if (i < 0 || i >= st->fnty->params_len)
-		return;
-	if (flags[i])
-		return;
-	flags[i] = 1;
-}
-
-/* Stash past the call (global / *out / [[retains]] callee) — not mere return. */
-static void
-note_retains_param_bits(EscapeState* st, uint64_t bits) {
-	int i;
-
-	if (!st->infer || bits == 0 || st->fnty == NULL)
-		return;
-	for (i = 0; i < st->nparams && i < MaxParams; i++) {
-		if (bits & ((uint64_t)1 << i))
-			mark_param_flag(st, st->fnty->param_retains, i);
-	}
-}
-
-static void
-note_borrows_param_bits(EscapeState* st, uint64_t bits) {
-	int i;
-
-	if (!st->infer || bits == 0 || st->fnty == NULL)
-		return;
-	for (i = 0; i < st->nparams && i < MaxParams; i++) {
-		if (bits & ((uint64_t)1 << i))
-			mark_param_flag(st, st->fnty->param_borrows, i);
-	}
-}
-
 static int
 param_is_retains(Type* ft, int i) {
 	if (ft == NULL || ft->param_retains == NULL || i < 0 || i >= ft->params_len)
@@ -3463,7 +3426,6 @@ esc_apply_push_retain(Compiler* c, EscapeState* st, Node* call) {
 	if (st->diag && expr_may_stack(st, elem))
 		error_at(c, elem->span,
 			 "passing stack address to push into a pointer slice");
-	note_retains_param_bits(st, expr_param_bits(st, elem));
 	esc_clear_owned_in_expr(st, elem);
 }
 
@@ -3514,7 +3476,6 @@ esc_check_call(Compiler* c, EscapeState* st, Node* call) {
 		arg = call->children[i];
 		if (!param_is_retains(ft, i))
 			continue;
-		note_retains_param_bits(st, expr_param_bits(st, arg));
 		esc_clear_owned(st, consume_target_sym(arg));
 		if (st->diag && expr_may_stack(st, arg)) {
 			pname = (ft->param_names && ft->param_names[i]) ? ft->param_names[i]
@@ -3822,7 +3783,6 @@ esc_on_escape_value(Compiler* c, EscapeState* st, Node* n, int via_return) {
 		return;
 	}
 	if (via_return) {
-		note_borrows_param_bits(st, expr_param_bits(st, n));
 		if (expr_carries_owned(st, n)) {
 			if (!st->fn_provides) {
 				if (st->diag)
@@ -3832,7 +3792,6 @@ esc_on_escape_value(Compiler* c, EscapeState* st, Node* n, int via_return) {
 				esc_clear_owned_in_expr(st, n);
 		}
 	} else {
-		note_retains_param_bits(st, expr_param_bits(st, n));
 		if (expr_carries_owned(st, n))
 			esc_clear_owned_in_expr(st, n);
 	}
@@ -4103,7 +4062,6 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 
 			rhs_bits = expr_param_bits(st, n->b);
 			through_bits = expr_param_bits(st, lhs_store_through(n->a));
-			note_retains_param_bits(st, rhs_bits & ~through_bits);
 			if (expr_carries_owned(st, n->b))
 				esc_clear_owned_in_expr(st, n->b);
 			if (st->diag) {
@@ -4374,7 +4332,7 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 }
 
 static void
-escape_analyze_func(Compiler* c, Node* fn, int infer, int diag) {
+escape_analyze_func(Compiler* c, Node* fn, int diag) {
 	EscapeState st = { 0 };
 	Symbol *owner, *s;
 	Type* ty;
@@ -4390,7 +4348,6 @@ escape_analyze_func(Compiler* c, Node* fn, int infer, int diag) {
 	st.fnty = ty;
 	st.fnsym = owner;
 	st.fn_provides = owner->provides || (ty && is_func(ty) && ty->provides);
-	st.infer = infer;
 	st.diag = diag;
 	st.nparams = 0;
 	if (ty && is_func(ty)) {
@@ -4417,11 +4374,8 @@ static void
 check_stack_escape_unit(Compiler* c) {
 	int i;
 
-	/* Infer [[retains]]/[[borrows]] from bodies, then diagnose. One pass each. */
 	for (i = 0; i < c->unit.funcs_len; i++)
-		escape_analyze_func(c, c->unit.funcs[i], 1, 0);
-	for (i = 0; i < c->unit.funcs_len; i++)
-		escape_analyze_func(c, c->unit.funcs[i], 0, 1);
+		escape_analyze_func(c, c->unit.funcs[i], 1);
 }
 
 static int global_pointer_constant(Compiler* c, Node* n);

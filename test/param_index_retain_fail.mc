@@ -2,12 +2,12 @@
 
 int* saved;
 
-void save_second(int first, int* second) {
+void save_second(int first, [[retains]] int* second) {
 	(void)first;
 	saved = second;
 }
 
-void forward_second(int first, int* second) {
+void forward_second(int first, [[retains]] int* second) {
 	save_second(first, second);
 }
 

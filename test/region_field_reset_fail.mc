@@ -10,7 +10,7 @@ struct Box {
 	int* p;
 };
 
-int* ([[region]] Reg* r).bump() {
+int* ([[region]] [[borrows]] Reg* r).bump() {
 	return r.base;
 }
 

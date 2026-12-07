@@ -670,7 +670,7 @@ static void opoll_init(OsPoll* p) {
 	memset(p, 0, sizeof(*p));
 }
 
-static int opoll_add_file(OsPoll* p, void* file, unsigned events) {
+static int opoll_add_file(OsPoll* p, [[retains]] void* file, unsigned events) {
 	int i = 0;
 	if (p == 0 || file == 0 || p.n >= OsPollMax) {
 		return 0;
@@ -691,7 +691,7 @@ static int opoll_add_file(OsPoll* p, void* file, unsigned events) {
 	return 1;
 }
 
-static int opoll_add_cmd(OsPoll* p, void* cmd_handle, void* ocmd) {
+static int opoll_add_cmd(OsPoll* p, [[retains]] void* cmd_handle, [[retains]] void* ocmd) {
 	int i = 0;
 	if (p == 0 || cmd_handle == 0 || ocmd == 0 || p.n >= OsPollMax) {
 		return 0;

@@ -123,7 +123,7 @@ static bool g_title_pushed;
 
 // term_set_config stores open/resume policy. Handlers are borrowed for the
 // session — they must outlive the open TTY. Prefer term_open(cfg).
-void term_set_config(TermConfig c) {
+void term_set_config([[retains]] TermConfig c) {
 	g_cfg = c;
 	if (g_cfg.prog[0] == 0) {
 		snprintf(g_cfg.prog, sizeof(g_cfg.prog), "term");
@@ -761,7 +761,7 @@ bool term_open() {
 	return true;
 }
 
-overload bool term_open(TermConfig c) {
+overload bool term_open([[retains]] TermConfig c) {
 	term_set_config(c);
 	return term_open();
 }

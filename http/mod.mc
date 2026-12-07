@@ -69,7 +69,7 @@ static struct HttpExchange {
 	char[..] body;
 };
 
-static HttpError http_error(int category, int native, const char[..] message) {
+static HttpError http_error(int category, int native, [[borrows]] const char[..] message) {
 	HttpError e = {
 		category,
 		native,
@@ -122,7 +122,7 @@ static bool http_equal(const char[..] a, const char[..] b) {
 
 // Find the first matching field, comparing ASCII names without regard to case.
 // Iterate response.headers directly to inspect all repeated fields.
-(const char[..], bool) (const HttpResponse* r).header(const char[..] name) {
+(const char[..], bool) ([[borrows]] const HttpResponse* r).header(const char[..] name) {
 	for (size_t i = 0; i < len(r.headers); i++) {
 		if (http_name_equal(r.headers[i].name, name)) {
 			return (r.headers[i].value, true);

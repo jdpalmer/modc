@@ -51,7 +51,7 @@ struct JsonValue {
 	JsonEntry[..] entries;
 };
 
-static JsonError json_error(int code, size_t line, size_t column, const char[..] message) {
+static JsonError json_error(int code, size_t line, size_t column, [[borrows]] const char[..] message) {
 	JsonError e = {
 		code,
 		line,
@@ -145,7 +145,7 @@ bool (JsonValue* array).push([[region]] Pool* p, JsonValue* item) {
 	return p.push(&array.items, item);
 }
 
-static JsonEntry* json_object_find(JsonValue* object, const char[..] key) {
+static JsonEntry* json_object_find([[borrows]] JsonValue* object, const char[..] key) {
 	if (object == NULL || object.type != JsonObject) {
 		return NULL;
 	}
@@ -157,7 +157,7 @@ static JsonEntry* json_object_find(JsonValue* object, const char[..] key) {
 	return NULL;
 }
 
-bool (JsonValue* object).set([[region]] Pool* p, const char[..] key, JsonValue* value) {
+bool (JsonValue* object).set([[region]] Pool* p, const char[..] key, [[retains]] JsonValue* value) {
 	if (p == NULL || value == NULL || object.type != JsonObject) {
 		return false;
 	}
@@ -187,7 +187,7 @@ int (const JsonValue* v).kind() {
 	return (v.boolean, true);
 }
 
-(const char[..], bool) (const JsonValue* v).as_string() {
+(const char[..], bool) ([[borrows]] const JsonValue* v).as_string() {
 	const char[..] empty = {
 		0
 	};
@@ -198,7 +198,7 @@ int (const JsonValue* v).kind() {
 }
 
 // Lexical number text as stored at parse/construction time.
-(const char[..], bool) (const JsonValue* v).as_number() {
+(const char[..], bool) ([[borrows]] const JsonValue* v).as_number() {
 	const char[..] empty = {
 		0
 	};
@@ -274,14 +274,14 @@ size_t (const JsonValue* v).len() {
 	return 0;
 }
 
-JsonValue* (const JsonValue* array).at(size_t index) {
+JsonValue* ([[borrows]] const JsonValue* array).at(size_t index) {
 	if (array.type != JsonArray || index >= len(array.items)) {
 		return NULL;
 	}
 	return array.items[index];
 }
 
-(JsonValue*, bool) (const JsonValue* object).get(const char[..] key) {
+(JsonValue*, bool) ([[borrows]] const JsonValue* object).get(const char[..] key) {
 	if (object.type != JsonObject) {
 		return (NULL, false);
 	}
@@ -293,7 +293,7 @@ JsonValue* (const JsonValue* array).at(size_t index) {
 	return (NULL, false);
 }
 
-(const char[..], JsonValue*, bool) (const JsonValue* object).entry_at(size_t index) {
+(const char[..], JsonValue*, bool) ([[borrows]] const JsonValue* object).entry_at(size_t index) {
 	const char[..] empty = {
 		0
 	};

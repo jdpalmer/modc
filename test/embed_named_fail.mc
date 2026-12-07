@@ -9,7 +9,7 @@ struct Named {
 	Transform t;
 };
 
-int take(Transform* t) {
+int take([[borrows]] Transform* t) {
 	return t.x;
 }
 

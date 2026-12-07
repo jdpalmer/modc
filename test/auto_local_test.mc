@@ -13,7 +13,7 @@ double infer_double() {
 	return q;
 }
 
-void* infer_ptr(void* p) {
+void* infer_ptr([[borrows]] void* p) {
 	auto r = p;
 	return r;
 }

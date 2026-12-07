@@ -53,7 +53,7 @@ void bad_out_store(int** out) {
 	*out = &x;
 }
 
-Box* bad_param_struct(Box s) {
+Box* bad_param_struct([[borrows]] Box s) {
 	return &s;
 }
 
@@ -79,7 +79,7 @@ void bad_retains_call() {
 	stash(&x);
 }
 
-int* id_returns(int* p) {
+int* id_returns([[borrows]] int* p) {
 	return p;
 }
 
@@ -88,7 +88,7 @@ void bad_return_flow() {
 	g = id_returns(&x);
 }
 
-void stash_infer(int* p) {
+void stash_infer([[retains]] int* p) {
 	g = p;
 }
 
