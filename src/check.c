@@ -1825,6 +1825,11 @@ alias_copy_src(Node* n) {
 		return alias_copy_src(n->a);
 	if (n->kind == NdComma)
 		return alias_copy_src(n->b);
+	/* ranged(p, …) / ptr(s) view the same storage as p / s. */
+	if (n->kind == NdCall && n->a && n->a->kind == NdName && n->a->s && !n->a->symbol &&
+	    (strcmp(n->a->s, "ranged") == 0 || strcmp(n->a->s, "ptr") == 0) &&
+	    n->children_len >= 1)
+		return alias_copy_src(n->children[0]);
 	if (n->kind == NdName && n->symbol && sym_can_alias(n->symbol) &&
 	    type_is_aliasable(n->symbol->type))
 		return n->symbol;
@@ -3202,7 +3207,7 @@ esc_propagate_to(EscapeState* st, Symbol* dst, Node* src) {
 		Symbol* rs = ranged_owned_ptr_sym(st, src);
 		Symbol* slice = owned_slice_from_ptr_expr(st, src);
 
-		esc_mark_owned(st, dst);
+		/* Clear the source before marking dst: they may now share an alias group. */
 		if (rs)
 			esc_clear_owned(st, rs);
 		else if (slice)
@@ -3217,6 +3222,7 @@ esc_propagate_to(EscapeState* st, Symbol* dst, Node* src) {
 			 src->symbol->type && !is_ptr(src->symbol->type) &&
 			 !is_ranged(src->symbol->type))
 			esc_clear_owned(st, src->symbol);
+		esc_mark_owned(st, dst);
 	} else if (type_is_aliasable(dst->type)) {
 		/* Ptr/T[..] rebind clears ownership; aggregate field stores do not. */
 		st->owned_taint[i] = 0;
