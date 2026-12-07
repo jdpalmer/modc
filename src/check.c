@@ -3203,14 +3203,13 @@ esc_propagate_to(EscapeState* st, Symbol* dst, Node* src) {
 	else
 		st->dead_taint[i] = 0;
 	esc_alias_join(st, dst, src);
-	if (expr_carries_owned(st, src)) {
-		Symbol* rs = ranged_owned_ptr_sym(st, src);
+	if (ranged_owned_ptr_sym(st, src)) {
+		/* ranged(p, …) view: p stays the owner; the shared alias group carries it. */
+	} else if (expr_carries_owned(st, src)) {
 		Symbol* slice = owned_slice_from_ptr_expr(st, src);
 
 		/* Clear the source before marking dst: they may now share an alias group. */
-		if (rs)
-			esc_clear_owned(st, rs);
-		else if (slice)
+		if (slice)
 			esc_clear_owned(st, slice);
 		/* Destructure: move ownership out of the temporary aggregate. */
 		else if ((src->kind == NdDot || src->kind == NdArrow) && src->a &&
@@ -3797,7 +3796,19 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 			}
 		}
 		dst = lhs_taint_target(n->a);
-		if (dst) {
+		if (dst && n->a->kind != NdName && type_is_aliasable(dst->type)) {
+			/* Element store into a T[..]: the slice is not rebound, so only add taint. */
+			int di = esc_index(st, dst);
+
+			if (di >= 0 && expr_may_stack(st, n->b))
+				st->stack_taint[di] = 1;
+			if (expr_carries_owned(st, n->b)) {
+				esc_clear_owned_in_expr(st, n->b);
+				esc_mark_owned(st, dst);
+			}
+			esc_add_region_deps_from_expr(st, dst, n->b);
+			esc_add_param_bits(st, dst, expr_param_bits(st, n->b));
+		} else if (dst) {
 			if (st->diag && esc_owned_tainted(st, dst) &&
 			    expr_carries_owned(st, n->b)) {
 				Symbol* from = alias_copy_src(n->b);

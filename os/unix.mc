@@ -296,7 +296,7 @@ static int ocmd_resolve_path(const char* name, char* dst, size_t dstcap) {
 	return 0;
 }
 
-static char** ocmd_build_env(OsCmd* c) {
+[[provides]] static char** ocmd_build_env(OsCmd* c) {
 	char** e = environ;
 	int n = 0;
 	if (e) {
@@ -368,7 +368,7 @@ static char** ocmd_build_env(OsCmd* c) {
 	return env;
 }
 
-static void ocmd_free_envp(char** env, OsCmd* c) {
+static void ocmd_free_envp([[releases]] char** env, OsCmd* c) {
 	int i = 0;
 	int nparent = 0;
 	int nenv = 0;
