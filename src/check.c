@@ -913,70 +913,75 @@ typedef struct GEvent GEvent;
 struct GEvent {
 	int kind;
 	Node* n;
+	Node* scope;
 };
 
 // Append one GEvent (decl/label/goto) to the linearized timeline.
 static void
-ge_add(GEvent* ev, int* nev, int kind, Node* n) {
+ge_add(GEvent* ev, int* nev, int kind, Node* n, Node* scope) {
 	if (*nev >= GEMax)
 		return;
 	ev[*nev].kind = kind;
 	ev[*nev].n = n;
+	ev[*nev].scope = scope;
 	(*nev)++;
 }
 
 // Linearize decls, labels, and gotos in statement order for goto-over-decl checks.
 static void
-ge_walk(Node* n, GEvent* ev, int* nev) {
+ge_walk(Node* n, Node* scope, GEvent* ev, int* nev) {
 	int i;
 
 	if (n == NULL)
 		return;
 	switch (n->kind) {
 	case NdDecl:
-		ge_add(ev, nev, GEDecl, n);
+		ge_add(ev, nev, GEDecl, n, scope);
 		return;
 	case NdLabel:
-		ge_add(ev, nev, GELabel, n);
-		ge_walk(n->a, ev, nev);
+		ge_add(ev, nev, GELabel, n, n->scope);
+		ge_walk(n->a, scope, ev, nev);
 		return;
 	case NdGoto:
-		ge_add(ev, nev, GEGoto, n);
+		ge_add(ev, nev, GEGoto, n, n->scope);
 		return;
 	case NdDefer:
-		ge_add(ev, nev, GEDefer, n);
+		ge_add(ev, nev, GEDefer, n, n->scope);
 		return;
 	case NdBlock:
+		/* Decl-statement wrapper blocks have no scope; only lexical blocks do. */
+		if (n->scope)
+			scope = n;
 		for (i = 0; i < n->children_len; i++)
-			ge_walk(n->children[i], ev, nev);
+			ge_walk(n->children[i], scope, ev, nev);
 		return;
 	case NdIf:
-		ge_walk(n->a, ev, nev);
-		ge_walk(n->b, ev, nev);
-		ge_walk(n->c, ev, nev);
+		ge_walk(n->a, scope, ev, nev);
+		ge_walk(n->b, scope, ev, nev);
+		ge_walk(n->c, scope, ev, nev);
 		return;
 	case NdWhile:
 	case NdDo:
-		ge_walk(n->a, ev, nev);
-		ge_walk(n->b, ev, nev);
+		ge_walk(n->a, scope, ev, nev);
+		ge_walk(n->b, scope, ev, nev);
 		return;
 	case NdFor:
-		ge_walk(n->a, ev, nev);
-		ge_walk(n->b, ev, nev);
-		ge_walk(n->c, ev, nev);
+		ge_walk(n->a, scope, ev, nev);
+		ge_walk(n->b, scope, ev, nev);
+		ge_walk(n->c, scope, ev, nev);
 		for (i = 0; i < n->children_len; i++)
-			ge_walk(n->children[i], ev, nev);
+			ge_walk(n->children[i], scope, ev, nev);
 		return;
 	case NdSwitch:
-		ge_walk(n->a, ev, nev);
-		ge_walk(n->b, ev, nev);
+		ge_walk(n->a, scope, ev, nev);
+		ge_walk(n->b, scope, ev, nev);
 		return;
 	default:
-		ge_walk(n->a, ev, nev);
-		ge_walk(n->b, ev, nev);
-		ge_walk(n->c, ev, nev);
+		ge_walk(n->a, scope, ev, nev);
+		ge_walk(n->b, scope, ev, nev);
+		ge_walk(n->c, scope, ev, nev);
 		for (i = 0; i < n->children_len; i++)
-			ge_walk(n->children[i], ev, nev);
+			ge_walk(n->children[i], scope, ev, nev);
 		return;
 	}
 }
@@ -1003,7 +1008,7 @@ check_goto_over_decl(Compiler* c, Node* fn) {
 	if (!user_source(c, fn->span))
 		return;
 	nev = 0;
-	ge_walk(fn->a, ev, &nev);
+	ge_walk(fn->a, fn->a, ev, &nev);
 	for (i = 0; i < nev; i++) {
 		if (ev[i].kind != GEGoto)
 			continue;
@@ -1031,8 +1036,10 @@ check_goto_over_decl(Compiler* c, Node* fn) {
 		if (j <= i)
 			continue; /* backward goto */
 		for (k = i + 1; k < j; k++) {
-			if (ev[k].kind == GEDefer &&
-			    scope_contains(ev[k].n->scope, lab->scope)) {
+			/* Decls/defers in blocks closed before the label are out of scope there. */
+			if (!scope_contains(ev[k].scope, lab->scope))
+				continue;
+			if (ev[k].kind == GEDefer) {
 				error_at(c, g->span, "goto jumps over a defer");
 				help_topic(c, "defer");
 				break;
