@@ -2024,6 +2024,8 @@ type_name(Type* t) {
 
 // Map ModC type to QBE value class (w/l/s/d/@) for temps and calls.
 char qbe_class(Type* t) {
+	if (t && t->kind == TyEnum && t->base)
+		t = t->base; /* fixed underlying type (C23 : T) decides the width */
 	if (t == NULL)
 		return 'w';
 	if (t->kind == TyPtr || t->kind == TyArray || t->kind == TyFunc)

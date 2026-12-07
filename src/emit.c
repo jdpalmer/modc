@@ -255,6 +255,8 @@ storeop(Compiler* c, Type* t) {
 // QBE load instruction for a ModC type (loadub/sh/uh/w/l/s/d).
 static const char*
 loadop(Type* t) {
+	if (t && t->kind == TyEnum && t->base)
+		t = t->base; /* same underlying type as qbe_class */
 	if (t == NULL)
 		return "loadw";
 	switch (t->kind) {
