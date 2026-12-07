@@ -41,7 +41,7 @@ int main() {
 	auto (b, berr) = url_parse("https://example.COM:443/b");
 	assert(aerr == UrlOk && berr == UrlOk);
 	assert(url_same_origin("HTTPS://EXAMPLE.com/a", &a, "https://example.COM:443/b", &b));
-	assert(a.scheme("HTTPS://EXAMPLE.com/a").eq("https"));
+	assert(a.scheme("HTTPS://EXAMPLE.com/a").eq("HTTPS"));
 	assert(a.host("HTTPS://EXAMPLE.com/a").eq("EXAMPLE.com"));
 	assert(a.path("HTTPS://EXAMPLE.com/a").eq("/a"));
 

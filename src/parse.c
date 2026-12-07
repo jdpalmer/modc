@@ -401,10 +401,13 @@ parse_struct(Compiler* c, int kind, int outer_storage) {
 	}
 	tail = &t->fields;
 	while (!at(c, PnRbrace) && peek(c)->kind != TkEof) {
+		int pos_member;
+
 		if (at(c, PnSemi)) {
 			take(c);
 			continue;
 		}
+		pos_member = c->lex.pos;
 		storage = StNone;
 		saw = 0;
 		base = parse_declspec(c, &storage, &saw);
@@ -455,7 +458,16 @@ parse_struct(Compiler* c, int kind, int outer_storage) {
 				(void)w;
 			}
 		}
-		expect(c, PnSemi, "';'");
+		if (!eat(c, PnSemi)) {
+			error_tok(c, peek(c), "expected ';'");
+			/* Force progress when declspec/declarator consumed nothing (e.g. `123;`). */
+			while (!at(c, PnSemi) && !at(c, PnRbrace) && peek(c)->kind != TkEof)
+				take(c);
+			if (at(c, PnSemi))
+				take(c);
+			else if (c->lex.pos == pos_member && peek(c)->kind != TkEof)
+				take(c);
+		}
 		if (c->diag.fatal)
 			break;
 	}
@@ -1733,14 +1745,21 @@ parse_method_declarator(Compiler* c, Type* ret, char** name, char** recv_name, T
 			else
 				*recv_tag = xstrdup(tag);
 		}
-		if (peek(c)->kind != TkIdent)
+		if (peek(c)->kind != TkIdent) {
 			error_tok(c, peek(c), "expected receiver name");
+			*recv_name = NULL;
+			*name = NULL;
+			return type_func(c, ret, NULL, 0, 0);
+		}
 		rname = take(c)->s;
 		*recv_name = rname;
 		expect(c, PnRparen, "')'");
 		expect(c, PnDot, "'.'");
-		if (peek(c)->kind != TkIdent)
+		if (peek(c)->kind != TkIdent) {
 			error_tok(c, peek(c), "expected method name");
+			*name = NULL;
+			return type_func(c, ret, NULL, 0, 0);
+		}
 		*name = take(c)->s;
 		expect(c, PnLparen, "'('");
 		ft = parse_param_list(c, ret);
@@ -2007,8 +2026,10 @@ parse_destruct_decl(Compiler* c, Span sp, int allauto) {
 	rhs = type_expr(c, parse_assign(c));
 	expect(c, PnSemi, "';'");
 	tuplety = rhs ? rhs->type : NULL;
-	if (tuplety == NULL || !is_tuple(tuplety))
+	if (tuplety == NULL || !is_tuple(tuplety)) {
 		error_at(c, sp, "destructuring requires a multi-return value");
+		return node(NdSkip, sp);
+	}
 	nf = 0;
 	for (f = tuplety->fields; f; f = f->next)
 		nf++;
@@ -2165,8 +2186,10 @@ type_number_lit(Compiler* c, Span sp, const char* s, int64_t* out) {
 		}
 	}
 	suf = s + i;
-	if ((size_t)i >= sizeof(num))
+	if ((size_t)i >= sizeof(num)) {
+		error_at(c, sp, "integer literal is too long");
 		i = (int)sizeof(num) - 1;
+	}
 	memcpy(num, s, (size_t)i);
 	num[i] = 0;
 
@@ -2206,7 +2229,9 @@ type_number_lit(Compiler* c, Span sp, const char* s, int64_t* out) {
 	}
 
 	if (suf[0] == 0) {
-		if (*out >= -2147483647LL - 1 && *out <= 2147483647LL)
+		/* Classify by unsigned magnitude: 0xffffffffffffffff must not
+		 * look like int just because (int64_t)uv wrapped to -1. */
+		if (uv <= 2147483647ULL)
 			return c->types.type_int;
 		return c->types.type_llong; /* fixed 64-bit, not host long */
 	}
@@ -2579,7 +2604,7 @@ parse_cast(Compiler* c) {
 			finish_array_from_init(c, &n->type, n->init);
 			validate_initializer(c, n->type, n->init, n->span);
 			n->is_lvalue = 1;
-			return n;
+			return parse_postfix(c, n);
 		}
 		n = node1(NdCast, t->span, parse_cast(c));
 		n->type = ty;
@@ -2729,6 +2754,7 @@ static Node*
 parse_expr(Compiler* c) {
 	Node* n;
 	int saw_comma;
+	Span sp;
 
 	n = parse_assign(c);
 	saw_comma = 0;
@@ -2736,7 +2762,10 @@ parse_expr(Compiler* c) {
 		if (!saw_comma && user_source(c, peek(c)->span))
 			error_tok(c, peek(c), "%%C does not support the comma operator");
 		saw_comma = 1;
-		n = parse_assign(c);
+		/* Headers (assert.h) need NdComma so LHS side effects run. */
+		sp = peek(c)->span;
+		n = node2(NdComma, sp, n, parse_assign(c));
+		n = type_expr(c, n);
 	}
 	return n;
 }
@@ -2854,6 +2883,7 @@ parse_init(Compiler* c) {
 				}
 				it = parse_init_elem(c);
 				in->items[in->items_len++] = *it;
+				free(it);
 				if (!eat(c, PnComma))
 					break;
 				if (at(c, PnRbrace))
@@ -3208,6 +3238,8 @@ parse_range_for(Compiler* c, Span sp) {
 	symbol_push_block(c);
 	outer = node(NdBlock, sp);
 	outer->int_val = c->syms.block;
+	outer->scope = c->syms.current_scope;
+	c->syms.current_scope = outer;
 
 	if (ri.needtmp) {
 		rsym = symbol_define(c, rname, SkVar, range->type, StLocal, sp);
@@ -3297,6 +3329,7 @@ parse_range_for(Compiler* c, Span sp) {
 	node_add(f, bodyblk);
 
 	node_add(outer, f);
+	c->syms.current_scope = outer->scope;
 	symbol_pop_block(c);
 	return outer;
 }
@@ -3623,6 +3656,9 @@ parse_stmt(Compiler* c) {
 	}
 	if (peek_destruct_decl(c) || peek_auto_local(c) || is_storage(c) || is_typename(c)) {
 		n = node(NdBlock, sp);
+		/* int_val = block depth; scope stays NULL — check.c treats scoped
+		 * NdBlocks as lexical scopes for goto-over-decl. */
+		n->int_val = c->syms.block;
 		parse_local_decl_attrs(c, n, attrs);
 		return n;
 	}
@@ -3849,8 +3885,11 @@ parse_stmt(Compiler* c) {
 		return n;
 	}
 	if (eatkw(c, KwGoto)) {
-		if (peek(c)->kind != TkIdent)
+		if (peek(c)->kind != TkIdent) {
 			error_tok(c, peek(c), "expected label");
+			expect(c, PnSemi, "';'");
+			return node(NdSkip, sp);
+		}
 		t = take(c);
 		s = symbol_define(c, t->s, SkLabel, NULL, StNone, t->span);
 		n = node(NdGoto, sp);
@@ -4765,8 +4804,14 @@ prescan_unit_type_bodies(Compiler* c) {
 			continue;
 		}
 		if (atkw(c, KwTypedef) || atkw(c, KwStruct) || atkw(c, KwUnion) || atkw(c, KwEnum)) {
+			int err0 = c->diag.error_count;
+
 			parse_decl_or_def(c, 0);
-			if (c->diag.error_count && peek(c)->kind != TkEof)
+			/* Only resync when the next token is not already a new decl. */
+			if (c->diag.error_count > err0 && peek(c)->kind != TkEof &&
+			    !is_typename(c) && !is_storage(c) && !atkw(c, KwTypedef) &&
+			    !atkw(c, KwStruct) && !atkw(c, KwUnion) && !atkw(c, KwEnum) &&
+			    !atkw(c, KwImport) && !atkw(c, KwStaticAssert))
 				skip_to_balance(c);
 			continue;
 		}
@@ -4775,9 +4820,14 @@ prescan_unit_type_bodies(Compiler* c) {
 
 			take(c);
 			if (atkw(c, KwStruct) || atkw(c, KwUnion) || atkw(c, KwEnum)) {
+				int err0 = c->diag.error_count;
+
 				c->lex.pos = pos0;
 				parse_decl_or_def(c, 0);
-				if (c->diag.error_count && peek(c)->kind != TkEof)
+				if (c->diag.error_count > err0 && peek(c)->kind != TkEof &&
+				    !is_typename(c) && !is_storage(c) && !atkw(c, KwTypedef) &&
+				    !atkw(c, KwStruct) && !atkw(c, KwUnion) && !atkw(c, KwEnum) &&
+				    !atkw(c, KwImport) && !atkw(c, KwStaticAssert))
 					skip_to_balance(c);
 				continue;
 			}
@@ -4805,9 +4855,17 @@ prescan_unit_funcs(Compiler* c) {
 			expect(c, PnSemi, "';'");
 			continue;
 		}
-		prescan_toplevel(c);
-		if (c->diag.error_count && peek(c)->kind != TkEof)
-			skip_to_balance(c);
+		{
+			int err0 = c->diag.error_count;
+
+			prescan_toplevel(c);
+			if (c->diag.error_count > err0 && peek(c)->kind != TkEof &&
+			    !is_typename(c) && !is_storage(c) && !atkw(c, KwTypedef) &&
+			    !atkw(c, KwStruct) && !atkw(c, KwUnion) && !atkw(c, KwEnum) &&
+			    !atkw(c, KwImport) && !atkw(c, KwStaticAssert) &&
+			    !atkw(c, KwOverload))
+				skip_to_balance(c);
+		}
 	}
 }
 
@@ -5053,11 +5111,15 @@ void parse_unit(Compiler* c) {
 		}
 		if (skip_parsed_type_decl(c))
 			continue;
-		parse_decl_or_def(c, 0);
-		if (c->diag.error_count && peek(c)->kind != TkEof) {
-			/* recover at next likely declaration */
-			if (!is_typename(c) && !is_storage(c) && peek(c)->kind != TkEof)
-				skip_to_balance(c);
+		{
+			int err0 = c->diag.error_count;
+
+			parse_decl_or_def(c, 0);
+			if (c->diag.error_count > err0 && peek(c)->kind != TkEof) {
+				/* recover at next likely declaration */
+				if (!is_typename(c) && !is_storage(c) && peek(c)->kind != TkEof)
+					skip_to_balance(c);
+			}
 		}
 	}
 }
