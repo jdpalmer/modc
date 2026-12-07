@@ -3761,8 +3761,8 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 		return;
 	}
 	if (n->kind == NdAssign) {
-		/* Reassignment to a plain local/param is not a use of its old value. */
-		if (!(n->a->kind == NdName && lhs_taint_target(n->a)))
+		/* Plain reassignment of a local/param is not a use; compound assignment is. */
+		if (n->op != PnEq || !(n->a->kind == NdName && lhs_taint_target(n->a)))
 			esc_check_expr_use(c, st, n->a);
 		/* Rvalue first so release apply lands before propagate. */
 		esc_walk_rvalue(c, st, n->b);
