@@ -24,6 +24,15 @@
  * functions that contain goto (by design; goto-over-decl is separate).
  * Growable — no silent cap drop.
  */
+/* Defer bodies pending in enclosing blocks; loop = first index inside the innermost loop. */
+typedef struct DADefers DADefers;
+struct DADefers {
+	Node** v;
+	int n;
+	int cap;
+	int loop;
+};
+
 typedef struct DAState DAState;
 struct DAState {
 	Symbol** symbols;
@@ -32,6 +41,7 @@ struct DAState {
 	uint64_t* field_reach;     /* bits of fields still holding decl init */
 	int n;
 	int cap;
+	DADefers* defers; /* shared by every copy */
 };
 
 static void
@@ -220,6 +230,7 @@ da_copy(DAState* dst, DAState* src) {
 		memcpy(dst->field_reach, src->field_reach, (size_t)src->n * sizeof(uint64_t));
 	}
 	dst->n = src->n;
+	dst->defers = src->defers;
 	/* Branch-local used bits start clear; OR into parent at join. */
 	for (i = 0; i < dst->n; i++)
 		dst->init_used[i] = 0;
@@ -476,13 +487,36 @@ for_init_da(Compiler* c, Node* init, DAState* st) {
 		da_expr(c, init, st, 0);
 }
 
+/* Run pending defer bodies registered at index from and up, last first. */
+static void
+da_run_defers(Compiler* c, DAState* st, int from) {
+	int i;
+
+	for (i = st->defers->n - 1; i >= from; i--)
+		da_stmt(c, st->defers->v[i], st);
+}
+
+/* return/break/continue leave through these defers on this path only. */
+static void
+da_exit(Compiler* c, DAState* st, int from) {
+	DAState a = { 0 };
+
+	da_copy(&a, st);
+	da_run_defers(c, &a, from);
+	da_or_used(st, &a);
+	da_release(&a);
+}
+
 static void
 da_stmt(Compiler* c, Node* n, DAState* st) {
 	DAState a = { 0 }, b = { 0 };
-	int i, has_init;
+	DADefers* d = st->defers;
+	int i, has_init, mark, loop;
 
 	if (n == NULL)
 		return;
+	mark = d->n;
+	loop = d->loop;
 	switch (n->kind) {
 	case NdDecl:
 		da_init(c, n->init, st);
@@ -494,6 +528,8 @@ da_stmt(Compiler* c, Node* n, DAState* st) {
 	case NdBlock:
 		for (i = 0; i < n->children_len; i++)
 			da_stmt(c, n->children[i], st);
+		da_run_defers(c, st, mark);
+		d->n = mark;
 		return;
 	case NdIf:
 		da_expr(c, n->a, st, 0);
@@ -509,21 +545,27 @@ da_stmt(Compiler* c, Node* n, DAState* st) {
 	case NdWhile:
 		da_expr(c, n->a, st, 0);
 		da_copy(&a, st);
+		d->loop = mark;
 		da_stmt(c, n->b, &a);
+		d->loop = loop;
 		da_or_used(st, &a);
 		/* body may not run — keep pre-loop reach */
 		da_release(&a);
 		return;
 	case NdDo:
+		d->loop = mark;
 		da_stmt(c, n->a, st);
+		d->loop = loop;
 		da_expr(c, n->b, st, 0);
 		return;
 	case NdFor:
 		for_init_da(c, n->a, st);
 		da_expr(c, n->b, st, 0);
 		da_copy(&a, st);
+		d->loop = mark;
 		if (n->children_len > 0)
 			da_stmt(c, n->children[0], &a);
+		d->loop = loop;
 		da_expr(c, n->c, &a, 0);
 		da_or_used(st, &a);
 		da_release(&a);
@@ -541,6 +583,8 @@ da_stmt(Compiler* c, Node* n, DAState* st) {
 				else
 					da_stmt(c, k, &a);
 			}
+			da_run_defers(c, &a, mark);
+			d->n = mark;
 		} else
 			da_stmt(c, n->b, &a);
 		da_or_used(st, &a);
@@ -554,15 +598,21 @@ da_stmt(Compiler* c, Node* n, DAState* st) {
 		return;
 	case NdReturn:
 		da_expr(c, n->a, st, 0);
+		da_exit(c, st, 0);
 		return;
 	case NdDefer:
-		da_copy(&a, st);
-		da_stmt(c, n->a, &a);
-		da_or_used(st, &a);
-		da_release(&a);
+		/* Runs at scope exit, not here. */
+		if (d->n == d->cap) {
+			d->cap = d->cap ? d->cap * 2 : 8;
+			d->v = xrealloc(d->v, (size_t)d->cap * sizeof(Node*));
+		}
+		d->v[d->n++] = n->a;
 		return;
 	case NdBreak:
 	case NdContinue:
+		/* break in a switch exits fewer defers; running down to the loop over-counts uses only. */
+		da_exit(c, st, loop);
+		return;
 	case NdGoto:
 	case NdFallthrough:
 	case NdSkip:
@@ -576,6 +626,7 @@ da_stmt(Compiler* c, Node* n, DAState* st) {
 /* .mc only: scalar/aggregate decl init never read before overwrite. */
 static void
 check_dead_init_func(Compiler* c, Node* fn) {
+	DADefers defers = { 0 };
 	DAState st = { 0 };
 	int i;
 	Symbol* s;
@@ -586,7 +637,9 @@ check_dead_init_func(Compiler* c, Node* fn) {
 		return;
 	if (da_has_goto(fn->a))
 		return;
+	st.defers = &defers;
 	da_stmt(c, fn->a, &st);
+	free(defers.v);
 	for (i = 0; i < st.n; i++) {
 		if (st.init_used[i])
 			continue;
