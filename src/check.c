@@ -1883,6 +1883,9 @@ esc_alias_join(EscapeState* st, Symbol* dst, Node* src) {
 	di = esc_index(st, dst);
 	if (di < 0)
 		return;
+	/* Ptr/T[..] strong update leaves the old group before joining the new one. */
+	if (type_is_aliasable(dst->type))
+		st->alias_gid[di] = ++st->alias_gen;
 	/* q = cond ? a : b — merge both arms, then join q. */
 	if (src && src->kind == NdCond) {
 		tarm = alias_copy_src(src->b);
@@ -1897,15 +1900,10 @@ esc_alias_join(EscapeState* st, Symbol* dst, Node* src) {
 		esc_alias_merge_syms(st, dst, from);
 		return;
 	}
+	/* Aggregates keep the group joined via field stores. */
 	from = alias_copy_src(src);
-	if (from == NULL || from == dst) {
-		/* Keep existing group when dst is an aggregate already joined
-		 * via field store; only refresh for ptr/T[..] strong updates. */
-		if (type_is_aliasable(dst->type))
-			st->alias_gid[di] = ++st->alias_gen;
-		return;
-	}
-	esc_alias_merge_syms(st, dst, from);
+	if (from != NULL && from != dst)
+		esc_alias_merge_syms(st, dst, from);
 }
 
 static void
