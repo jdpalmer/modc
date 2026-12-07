@@ -1315,6 +1315,40 @@ cast_value_preserving(Type* dst, Type* src, Node* expr) {
 	return dst->kind == TyDouble && src->kind == TyFloat;
 }
 
+/* Reject casts that are not value conversions (aggregates, float↔pointer). */
+static void
+check_cast_ok(Compiler* c, Node* n) {
+	Type *to, *from;
+
+	if (c == NULL || n == NULL || n->kind != NdCast || n->is_synth ||
+	    !user_source(c, n->span) || n->a == NULL)
+		return;
+	to = n->type;
+	from = n->a->type ? decay(c, n->a->type) : NULL;
+	if (to == NULL || from == NULL || is_error(to) || is_error(from))
+		return;
+	if (to->kind == TyVoid)
+		return;
+	if (is_ranged(to) || is_ranged(from))
+		return; /* ranged casts have their own lowering */
+	if (is_aggr(to)) {
+		error_at(c, n->span, "cannot cast to aggregate type");
+		return;
+	}
+	if (is_aggr(from)) {
+		error_at(c, n->span, "cannot cast from aggregate type");
+		return;
+	}
+	if (is_ptr(to) && (from->kind == TyFloat || from->kind == TyDouble)) {
+		error_at(c, n->span, "cannot cast floating value to pointer");
+		return;
+	}
+	if (is_ptr(from) && (to->kind == TyFloat || to->kind == TyDouble)) {
+		error_at(c, n->span, "cannot cast pointer to floating type");
+		return;
+	}
+}
+
 // Diagnose a user cast that a typed boundary would perform identically.
 static void
 check_unnecessary_cast(Compiler* c, Type* expected, Node* n) {
@@ -4054,6 +4088,7 @@ Node* type_expr(Compiler* c, Node* n) {
 			return type_poison(c, n);
 		if (n->a)
 			n->a = maybe_resolve_overload_value(c, n->type, n->a);
+		check_cast_ok(c, n);
 		check_unnecessary_cast(c, NULL, n);
 		if (n->type && is_ranged(n->type))
 			n->a = apply_implicit_conversions(c, n->type, n->a);
