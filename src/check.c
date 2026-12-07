@@ -1563,6 +1563,19 @@ struct EscapeState {
 	Symbol* kill[MaxDeferDepth][MaxDeferKills];
 	int kill_n[MaxDeferDepth];
 	int scope_depth;
+	/* Innermost break target (loop/switch) and continue target (loop). */
+	struct EscEdge* brk;
+	struct EscEdge* cont;
+	int loop_depth;
+};
+
+/* Union of dead/owned bits over every break or continue edge to one target. */
+typedef struct EscEdge EscEdge;
+struct EscEdge {
+	unsigned char* dead;
+	unsigned char* owned;
+	int n;
+	int hit;
 };
 
 static int
@@ -3412,14 +3425,15 @@ esc_check_call(Compiler* c, EscapeState* st, Node* call) {
 
 static void esc_walk_stmt(Compiler* c, EscapeState* st, Node* n);
 
-/* True if every path through n leaves the enclosing function (return/goto). */
+/* True if every path through n leaves straight-line flow (return/goto/break/continue). */
 static int
 stmt_always_exits(Node* n) {
 	int i;
 
 	if (n == NULL)
 		return 0;
-	if (n->kind == NdReturn || n->kind == NdGoto)
+	if (n->kind == NdReturn || n->kind == NdGoto || n->kind == NdBreak ||
+	    n->kind == NdContinue)
 		return 1;
 	if (n->kind == NdBlock) {
 		for (i = 0; i < n->children_len; i++) {
@@ -3497,6 +3511,44 @@ esc_union_dead(EscapeState* st, unsigned char* a, int an, unsigned char* b, int 
 static void
 esc_union_owned(EscapeState* st, unsigned char* a, int an, unsigned char* b, int bn) {
 	esc_union_bits(st->owned_taint, st->n, a, an, b, bn);
+}
+
+/* Record the current state on a break/continue edge. */
+static void
+esc_edge_add(EscapeState* st, EscEdge* e) {
+	int i;
+
+	if (e == NULL)
+		return;
+	if (e->n < st->n) {
+		e->dead = xrealloc(e->dead, (size_t)st->n);
+		e->owned = xrealloc(e->owned, (size_t)st->n);
+		memset(e->dead + e->n, 0, (size_t)(st->n - e->n));
+		memset(e->owned + e->n, 0, (size_t)(st->n - e->n));
+		e->n = st->n;
+	}
+	for (i = 0; i < st->n; i++) {
+		e->dead[i] |= st->dead_taint[i];
+		e->owned[i] |= st->owned_taint[i];
+	}
+	e->hit = 1;
+}
+
+static void
+esc_edge_merge(EscapeState* st, EscEdge* e) {
+	int i;
+
+	for (i = 0; i < e->n && i < st->n; i++) {
+		st->dead_taint[i] |= e->dead[i];
+		st->owned_taint[i] |= e->owned[i];
+	}
+}
+
+static void
+esc_edge_free(EscEdge* e) {
+	free(e->dead);
+	free(e->owned);
+	memset(e, 0, sizeof(*e));
 }
 
 static int
@@ -3760,6 +3812,100 @@ esc_walk_init(Compiler* c, EscapeState* st, Initializer* in, Symbol* dest) {
 		esc_walk_init(c, st, &in->items[i], dest);
 }
 
+/* One loop iteration from the head: cond/body/step in execution order. */
+static void
+esc_walk_loop_iter(Compiler* c, EscapeState* st, Node* n, EscEdge* cont) {
+	int i;
+
+	if (n->kind == NdDo) {
+		esc_walk_stmt(c, st, n->a);
+		esc_edge_merge(st, cont);
+		esc_check_expr_use(c, st, n->b);
+		esc_walk_stmt(c, st, n->b);
+		return;
+	}
+	if (n->kind == NdWhile) {
+		esc_check_expr_use(c, st, n->a);
+		esc_walk_stmt(c, st, n->a);
+		esc_walk_stmt(c, st, n->b);
+		esc_edge_merge(st, cont);
+		return;
+	}
+	esc_check_expr_use(c, st, n->b);
+	esc_walk_stmt(c, st, n->b);
+	for (i = 0; i < n->children_len; i++)
+		esc_walk_stmt(c, st, n->children[i]);
+	esc_edge_merge(st, cont);
+	esc_check_expr_use(c, st, n->c);
+	esc_walk_stmt(c, st, n->c);
+}
+
+/*
+ * Walk a loop: a silent pass finds the back-edge state, then the reported
+ * pass starts from entry ∪ back edge so second-iteration uses are seen.
+ * ponytail: two passes, not a fixpoint; taint needing 3+ trips around is
+ * missed, and nesting past MaxLoopReplay falls back to one pass.
+ */
+enum { MaxLoopReplay = 8 };
+
+static void
+esc_walk_loop(Compiler* c, EscapeState* st, Node* n) {
+	EscEdge brk = { 0 }, cont = { 0 };
+	EscEdge *obrk = st->brk, *ocont = st->cont;
+	unsigned char *head_d = NULL, *head_o = NULL;
+	int head_dn = 0, head_on = 0, diag = st->diag, forever;
+
+	if (n->kind == NdFor) {
+		esc_check_expr_use(c, st, n->a);
+		esc_walk_stmt(c, st, n->a);
+		forever = n->b == NULL || is_const_nonzero(c, n->b);
+	} else
+		forever = is_const_nonzero(c, n->kind == NdWhile ? n->a : n->b);
+	st->brk = &brk;
+	st->cont = &cont;
+	st->loop_depth++;
+	if (st->loop_depth <= MaxLoopReplay) {
+		head_d = esc_snapshot_dead(st, &head_dn);
+		head_o = esc_snapshot_owned(st, &head_on);
+		st->diag = 0;
+		esc_walk_loop_iter(c, st, n, &cont);
+		st->diag = diag;
+		esc_union_dead(st, head_d, head_dn, st->dead_taint, st->n);
+		esc_union_owned(st, head_o, head_on, st->owned_taint, st->n);
+		esc_edge_free(&brk);
+		esc_edge_free(&cont);
+	}
+	free(head_d);
+	free(head_o);
+	head_d = esc_snapshot_dead(st, &head_dn);
+	head_o = esc_snapshot_owned(st, &head_on);
+	esc_walk_loop_iter(c, st, n, &cont);
+	st->loop_depth--;
+	/* Exit: a false cond at the head (while/for) or after the body (do), or a break. */
+	if (forever) {
+		/* No break: nothing after the loop is reachable, so carry no state. */
+		esc_restore_dead(st, brk.dead, brk.n);
+		esc_restore_owned(st, brk.owned, brk.n);
+	} else {
+		Symbol* nonsym = cond_nonnull_checked_sym(n->kind == NdWhile ? n->a : n->b);
+
+		if (n->kind != NdDo) {
+			esc_union_dead(st, head_d, head_dn, st->dead_taint, st->n);
+			esc_union_owned(st, head_o, head_on, st->owned_taint, st->n);
+		}
+		/* while (p) / while (p != NULL) exits with p null. */
+		if (nonsym)
+			esc_clear_owned(st, nonsym);
+		esc_edge_merge(st, &brk);
+	}
+	free(head_d);
+	free(head_o);
+	esc_edge_free(&brk);
+	esc_edge_free(&cont);
+	st->brk = obrk;
+	st->cont = ocont;
+}
+
 static void
 esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 	Symbol* dst;
@@ -3866,6 +4012,14 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 	}
 	if (n->kind == NdCall) {
 		esc_walk_rvalue(c, st, n);
+		return;
+	}
+	if (n->kind == NdBreak) {
+		esc_edge_add(st, st->brk);
+		return;
+	}
+	if (n->kind == NdContinue) {
+		esc_edge_add(st, st->cont);
 		return;
 	}
 	switch (n->kind) {
@@ -3977,30 +4131,21 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 	case NdWhile:
 	case NdDo:
 	case NdFor:
-		/* Conditions / for-iter expressions may read released pointers. */
-		esc_check_expr_use(c, st, n->a);
-		esc_check_expr_use(c, st, n->b);
-		esc_check_expr_use(c, st, n->c);
-		esc_walk_stmt(c, st, n->a);
-		esc_walk_stmt(c, st, n->b);
-		esc_walk_stmt(c, st, n->c);
-		for (i = 0; i < n->children_len; i++)
-			esc_walk_stmt(c, st, n->children[i]);
-		{
-			Node* cond = n->kind == NdWhile ? n->a : n->b;
-			Node* body = n->kind == NdWhile ? n->b
-				     : n->kind == NdDo ? n->a
-				     : n->children_len > 0 ? n->children[0] : NULL;
-
-			/* for (;;) / while (1) without break: nothing after the loop is reachable. */
-			if ((cond == NULL ? n->kind == NdFor : is_const_nonzero(c, cond)) &&
-			    !node_has_break(body)) {
-				esc_restore_dead(st, NULL, 0);
-				esc_restore_owned(st, NULL, 0);
-			}
-		}
+		esc_walk_loop(c, st, n);
 		break;
-	case NdSwitch:
+	case NdSwitch: {
+		EscEdge brk = { 0 };
+		EscEdge* obrk = st->brk;
+
+		esc_check_expr_use(c, st, n->a);
+		esc_walk_stmt(c, st, n->a);
+		st->brk = &brk;
+		esc_walk_stmt(c, st, n->b);
+		st->brk = obrk;
+		esc_edge_merge(st, &brk);
+		esc_edge_free(&brk);
+		break;
+	}
 	case NdCase:
 	case NdDefault:
 	case NdLabel:
