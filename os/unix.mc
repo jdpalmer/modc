@@ -317,16 +317,13 @@ static int ocmd_resolve_path(const char* name, char* dst, size_t dstcap) {
 	int i = 0;
 	for (; i < n; i++) {
 		char* row = es[i];
-		char* eq = 0;
-		size_t kn = 0;
 		int skip = 0;
-		int k = 0;
-		eq = strchr(row, '=');
+		char* eq = strchr(row, '=');
 		if (eq == 0) {
 			continue;
 		}
-		kn = (size_t)(eq - row);
-		for (k = 0; k < c.nenv; k++) {
+		size_t kn = (size_t)(eq - row);
+		for (int k = 0; k < c.nenv; k++) {
 			if (strlen(c.ekey[k]) == kn && memcmp(c.ekey[k], row, kn) == 0) {
 				skip = 1;
 				break;
@@ -394,8 +391,7 @@ static void ocmd_free_envp([[releases]] char** env, OsCmd* c) {
 	/* Overlay lines were malloc'd after parent copies — free any not in environ */
 	for (; i < nenv; i++) {
 		int from_parent = 0;
-		int j = 0;
-		for (j = 0; j < nparent; j++) {
+		for (int j = 0; j < nparent; j++) {
 			if (es[i] == parent[j]) {
 				from_parent = 1;
 				break;

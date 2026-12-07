@@ -216,10 +216,10 @@ static bool term_write_all(const char* buf, size_t n) {
 			return fflush(stdout) == 0;
 		}
 		while (off < n) {
-			ssize_t wn = 0;
-			do {
+			ssize_t wn = write(fd, buf + off, n - off);
+			while (wn < 0 && (errno == EINTR || errno == EAGAIN)) {
 				wn = write(fd, buf + off, n - off);
-			} while (wn < 0 && (errno == EINTR || errno == EAGAIN));
+			}
 			if (wn <= 0) {
 				return false;
 			}

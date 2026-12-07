@@ -279,6 +279,7 @@ da_join(DAState* dst, DAState* a, DAState* b) {
 	}
 }
 
+/* After a body that may not run: OR uses into dst, keep dst reach; absorb inner decls. */
 static void
 da_or_used(DAState* dst, DAState* src) {
 	int i, j;
@@ -287,6 +288,22 @@ da_or_used(DAState* dst, DAState* src) {
 		j = da_find(dst, src->symbols[i]);
 		if (j >= 0)
 			dst->init_used[j] = (unsigned char)(dst->init_used[j] | src->init_used[i]);
+		else
+			da_absorb(dst, src, i);
+	}
+}
+
+/* A case label is also reached straight from the switch: rejoin the pre-switch reach. */
+static void
+da_case_entry(DAState* dst, DAState* entry) {
+	int i, j;
+
+	for (i = 0; i < entry->n; i++) {
+		j = da_find(dst, entry->symbols[i]);
+		if (j < 0)
+			continue;
+		dst->field_reach[j] |= entry->field_reach[i];
+		dst->init_reach[j] = dst->field_reach[j] != 0;
 	}
 }
 
@@ -515,7 +532,17 @@ da_stmt(Compiler* c, Node* n, DAState* st) {
 		/* Conservative: case assigns do not kill after the switch. */
 		da_expr(c, n->a, st, 0);
 		da_copy(&a, st);
-		da_stmt(c, n->b, &a);
+		if (n->b && n->b->kind == NdBlock) {
+			for (i = 0; i < n->b->children_len; i++) {
+				Node* k = n->b->children[i];
+
+				if (k->kind == NdCase || k->kind == NdDefault)
+					da_case_entry(&a, st);
+				else
+					da_stmt(c, k, &a);
+			}
+		} else
+			da_stmt(c, n->b, &a);
 		da_or_used(st, &a);
 		da_release(&a);
 		return;

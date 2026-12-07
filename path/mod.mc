@@ -180,19 +180,17 @@ static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) 
 		tmp[n++] = '/';
 	}
 	while (i < len(path)) {
-		size_t start = 0;
-		size_t clen = 0;
 		while (i < len(path) && path_slash(path[i])) {
 			i++;
 		}
 		if (i >= len(path)) {
 			break;
 		}
-		start = i;
+		size_t start = i;
 		while (i < len(path) && !path_slash(path[i])) {
 			i++;
 		}
-		clen = i - start;
+		size_t clen = i - start;
 		if (clen == 1 && path[start] == '.') {
 			continue;
 		}

@@ -734,7 +734,6 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 		}
 		{
 			size_t room = b.cap - b.len;
-			size_t take = 0;
 			if (room == 0) {
 				if (!fs_bufw_flush_safe(b)) {
 					return ((int64_t)done, false);
@@ -744,7 +743,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, File* f, size_t cap) {
 				}
 				room = b.cap - b.len;
 			}
-			take = rem < room ? rem : room;
+			size_t take = rem < room ? rem : room;
 			memcpy(b.buf + b.len, p + done, take);
 			b.len = b.len + take;
 			done = done + take;
@@ -842,8 +841,6 @@ void ([[releases]] Writer* w).close() {
 		return (0, false);
 	}
 	while (got < want) {
-		size_t avail = 0;
-		size_t take = 0;
 		if (b.off >= b.end) {
 			auto (n, ok) = f.read(ranged(b.buf, 0, b.cap));
 			if (!ok) {
@@ -861,8 +858,8 @@ void ([[releases]] Writer* w).close() {
 			b.off = 0;
 			b.end = (size_t)n;
 		}
-		avail = b.end - b.off;
-		take = avail < (want - got) ? avail : (want - got);
+		size_t avail = b.end - b.off;
+		size_t take = avail < (want - got) ? avail : (want - got);
 		memcpy(out + got, b.buf + b.off, take);
 		b.off = b.off + take;
 		got = got + take;

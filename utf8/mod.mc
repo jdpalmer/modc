@@ -256,11 +256,10 @@ int (const char[..] data).prefix_cols(size_t byte_end) {
 	}
 	while (i < n) {
 		auto (r, sz) = data.decode_rune(i);
-		int w = 0;
 		if (sz == 0 || i + sz > n) {
 			break;
 		}
-		w = utf8_rune_width(r);
+		int w = utf8_rune_width(r);
 		if (w <= 0) {
 			w = 1;
 		}

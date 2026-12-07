@@ -225,7 +225,6 @@ static bool json_parse_string_into(JsonParser* parser, char[..]* buffer) {
 		case 'u': {
 			uint16_t high = 0;
 			uint16_t low = 0;
-			uint32_t escaped = 0;
 			if (!json_parse_hex4(parser, &high)) {
 				return false;
 			}
@@ -244,12 +243,8 @@ static bool json_parse_string_into(JsonParser* parser, char[..]* buffer) {
 				json_fail(parser, JsonInvalid, "Invalid UTF-16 surrogate pair");
 				return false;
 			}
-			if (low == 0) {
-				escaped = high;
-			} else {
-				escaped = (((uint32_t)high - 0xD800) << 10) +
-					((uint32_t)low - 0xDC00) + 0x10000;
-			}
+			uint32_t escaped = low == 0 ? high
+				: (((uint32_t)high - 0xD800) << 10) + ((uint32_t)low - 0xDC00) + 0x10000;
 			if (!json_append_utf8(parser, buffer, escaped)) {
 				return false;
 			}
@@ -378,8 +373,6 @@ static JsonValue* json_parse_object(JsonParser* parser) {
 		char[..] key = {
 			0
 		};
-		JsonValue* value = NULL;
-
 		if (!json_parse_string_into(parser, &key)) {
 			parser.depth--;
 			return NULL;
@@ -389,7 +382,7 @@ static JsonValue* json_parse_object(JsonParser* parser) {
 			parser.depth--;
 			return NULL;
 		}
-		value = json_parse_value(parser);
+		JsonValue* value = json_parse_value(parser);
 		if (value == NULL) {
 			parser.depth--;
 			return NULL;
@@ -399,11 +392,7 @@ static JsonValue* json_parse_object(JsonParser* parser) {
 			if (existing != NULL) {
 				existing.value = value;
 			} else {
-				JsonEntry entry = {
-					0
-				};
-				entry.key = key;
-				entry.value = value;
+				JsonEntry entry = { key, value };
 				if (!parser.p.push(&object.entries, entry)) {
 					json_fail(parser, JsonMemory, "Out of memory");
 					parser.depth--;

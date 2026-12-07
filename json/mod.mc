@@ -234,12 +234,11 @@ int (const JsonValue* v).kind() {
 	}
 	for (; i < n; i++) {
 		char c = text[i];
-		uint64_t digit = 0;
 		uint64_t umax = (uint64_t)0 - 1;
 		if (c < '0' || c > '9') {
 			return (0, false);
 		}
-		digit = c - '0';
+		uint64_t digit = c - '0';
 		if (acc > (umax / 10)) {
 			return (0, false);
 		}
