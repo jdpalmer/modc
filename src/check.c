@@ -3290,7 +3290,7 @@ expr_carries_owned(EscapeState* st, Node* n) {
 }
 
 static void
-esc_propagate_to(EscapeState* st, Symbol* dst, Node* src) {
+esc_propagate_to(EscapeState* st, Symbol* dst, Node* src, int weak_stack) {
 	int i;
 
 	if (dst == NULL || src == NULL)
@@ -3302,8 +3302,8 @@ esc_propagate_to(EscapeState* st, Symbol* dst, Node* src) {
 		return;
 	if (expr_may_stack(st, src))
 		st->stack_taint[i] = 1;
-	else
-		st->stack_taint[i] = 0; /* strong update on clear */
+	else if (!weak_stack)
+		st->stack_taint[i] = 0; /* whole-object assign clears; field stores do not */
 	/*
 	 * Only already-released (free/reset), not defer-scheduled. Defer still
 	 * blocks escapes; copying ptr(s) into a local must remain usable until
@@ -3902,7 +3902,7 @@ esc_walk_init(Compiler* c, EscapeState* st, Initializer* in, Symbol* dest) {
 		esc_walk_rvalue(c, st, in->expr);
 		esc_check_expr_use(c, st, in->expr);
 		if (dest && (dest->storage == StLocal || dest->storage == StParam))
-			esc_propagate_to(st, dest, in->expr);
+			esc_propagate_to(st, dest, in->expr, 0);
 		else if (dest && dest->storage != StLocal && dest->storage != StParam)
 			esc_on_escape_value(c, st, in->expr, 0);
 	}
@@ -4146,7 +4146,11 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 						 "owned value '%s' overwritten without release",
 						 dst->name ? dst->name : "");
 			}
-			esc_propagate_to(st, dst, n->b);
+			/* Field store into a pointer-carrying aggregate is a weak update. */
+			esc_propagate_to(st, dst, n->b,
+					 (n->a->kind == NdDot || n->a->kind == NdArrow) &&
+					 dst->type && !is_ptr(dst->type) &&
+					 type_may_carry_ptr(dst->type));
 			/* Local aggregate.field = ptr: join alias groups (b.p = z). */
 			if ((n->a->kind == NdDot || n->a->kind == NdArrow) &&
 			    dst->type && !is_ptr(dst->type) && type_may_carry_ptr(dst->type)) {
@@ -4176,7 +4180,7 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 			esc_walk_rvalue(c, st, n->init->expr);
 			esc_check_expr_use(c, st, n->init->expr);
 			if (n->symbol)
-				esc_propagate_to(st, n->symbol, n->init->expr);
+				esc_propagate_to(st, n->symbol, n->init->expr, 0);
 		} else if (n->init)
 			esc_walk_init(c, st, n->init, n->symbol);
 		esc_walk_stmt(c, st, n->a);
