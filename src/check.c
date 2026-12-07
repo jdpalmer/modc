@@ -598,6 +598,25 @@ static int node_has_break(Node* n) {
 	return 0;
 }
 
+// True if a goto label appears anywhere in n.
+static int node_has_label(Node* n) {
+	if (n == NULL) {
+		return 0;
+	}
+	if (n->kind == NdLabel) {
+		return 1;
+	}
+	if (node_has_label(n->a) || node_has_label(n->b) || node_has_label(n->c)) {
+		return 1;
+	}
+	for (int i = 0; i < n->children_len; i++) {
+		if (node_has_label(n->children[i])) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 // True if n is a constant expression evaluating to non-zero.
 static int is_const_nonzero(Compiler* c, Node* n) {
 	int64_t v;
@@ -811,6 +830,9 @@ switch_returns(Compiler* c, Node* body, Type* swty) {
 			falling = 0;
 			continue;
 		}
+		/* Code after a return is dead unless a goto can land in it. */
+		if (path_open && path_returned && !node_has_label(s))
+			continue;
 		if (s->kind == NdDefer || s->kind == NdSkip)
 			continue;
 		if (s->kind == NdFallthrough) {
@@ -843,7 +865,7 @@ switch_returns(Compiler* c, Node* body, Type* swty) {
 // True if every path through n returns (or never falls off).
 static int
 stmt_returns(Compiler* c, Node* n) {
-	int i;
+	int i, ret;
 
 	if (n == NULL)
 		return 0;
@@ -854,12 +876,15 @@ stmt_returns(Compiler* c, Node* n) {
 		/* path leaves; labels may still fall off — OK for linear tails */
 		return 1;
 	case NdBlock:
-		for (i = n->children_len - 1; i >= 0; i--) {
+		ret = 0;
+		for (i = 0; i < n->children_len; i++) {
 			if (n->children[i]->kind == NdDefer)
 				continue;
-			return stmt_returns(c, n->children[i]);
+			/* Code after a return is dead unless a goto can land in it. */
+			if (!ret || node_has_label(n->children[i]))
+				ret = stmt_returns(c, n->children[i]);
 		}
-		return 0;
+		return ret;
 	case NdIf:
 		return stmt_returns(c, n->b) && n->c != NULL && stmt_returns(c, n->c);
 	case NdLabel:

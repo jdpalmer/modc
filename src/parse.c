@@ -3328,7 +3328,7 @@ defer_has_control(Node* n) {
 // True when a statement cannot fall through (return, break, goto, etc.).
 static int
 stmt_terminates(Node* n) {
-	int i;
+	int i, ret;
 
 	if (n == NULL)
 		return 0;
@@ -3340,12 +3340,14 @@ stmt_terminates(Node* n) {
 	case NdFallthrough:
 		return 1;
 	case NdBlock:
-		for (i = n->children_len - 1; i >= 0; i--) {
+		ret = 0;
+		for (i = 0; i < n->children_len; i++) {
 			if (n->children[i]->kind == NdDefer)
 				continue;
-			return stmt_terminates(n->children[i]);
+			if (!ret || n->children[i]->kind == NdLabel)
+				ret = stmt_terminates(n->children[i]);
 		}
-		return 0;
+		return ret;
 	case NdIf:
 		return stmt_terminates(n->b) && n->c != NULL && stmt_terminates(n->c);
 	case NdLabel:
@@ -3382,6 +3384,9 @@ walk_switch_fallthrough(Compiler* c, Node* n, int* has_code, int* terminated) {
 		return;
 	}
 	if (n->kind == NdDefer || n->kind == NdSkip)
+		return;
+	/* ponytail: only a direct label revives dead code; labels nested in if/loops do not. */
+	if (*terminated && n->kind != NdLabel)
 		return;
 	*has_code = 1;
 	*terminated = stmt_terminates(n);
