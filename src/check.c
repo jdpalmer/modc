@@ -3234,8 +3234,17 @@ esc_apply_releases(EscapeState* st, Node* call) {
 	if (call == NULL || call->kind != NdCall)
 		return;
 	for (i = 0; i < call->children_len; i++) {
+		Node* arg = call->children[i];
+
 		if (!call_arg_releases(call, i))
 			continue;
+		while (arg && arg->kind == NdCast)
+			arg = arg->a;
+		/* Releasing one element (free(a[i])) discharges ownership but leaves the container live. */
+		if (arg && arg->kind == NdIndex) {
+			esc_clear_owned(st, consume_target_sym(arg));
+			continue;
+		}
 		/* reset: invalidate views only; pool stays reusable. */
 		if (i == 0 && call_is_pool_reset(call))
 			esc_invalidate_region_views(st, consume_target_sym(call->children[i]));
