@@ -931,8 +931,7 @@ check_falloff_func(Compiler* c, Node* fn) {
 enum { GEDecl = 1,
        GELabel,
        GEGoto,
-       GEDefer,
-       GEMax = 512 };
+       GEDefer };
 
 typedef struct GEvent GEvent;
 struct GEvent {
@@ -941,72 +940,81 @@ struct GEvent {
 	Node* scope;
 };
 
+typedef struct GEList GEList;
+struct GEList {
+	GEvent* v;
+	int n;
+	int cap;
+};
+
 // Append one GEvent (decl/label/goto) to the linearized timeline.
 static void
-ge_add(GEvent* ev, int* nev, int kind, Node* n, Node* scope) {
-	if (*nev >= GEMax)
-		return;
-	ev[*nev].kind = kind;
-	ev[*nev].n = n;
-	ev[*nev].scope = scope;
-	(*nev)++;
+ge_add(GEList* ev, int kind, Node* n, Node* scope) {
+	if (ev->n >= ev->cap) {
+		ev->cap = ev->cap ? ev->cap * 2 : 64;
+		ev->v = xrealloc(ev->v, (size_t)ev->cap * sizeof(GEvent));
+	}
+	ev->v[ev->n].kind = kind;
+	ev->v[ev->n].n = n;
+	ev->v[ev->n].scope = scope;
+	ev->n++;
 }
 
 // Linearize decls, labels, and gotos in statement order for goto-over-decl checks.
 static void
-ge_walk(Node* n, Node* scope, GEvent* ev, int* nev) {
+ge_walk(Node* n, Node* scope, GEList* ev) {
 	int i;
 
 	if (n == NULL)
 		return;
 	switch (n->kind) {
 	case NdDecl:
-		ge_add(ev, nev, GEDecl, n, scope);
+		ge_add(ev, GEDecl, n, scope);
 		return;
 	case NdLabel:
-		ge_add(ev, nev, GELabel, n, n->scope);
-		ge_walk(n->a, scope, ev, nev);
+		ge_add(ev, GELabel, n, n->scope);
+		ge_walk(n->a, scope, ev);
 		return;
 	case NdGoto:
-		ge_add(ev, nev, GEGoto, n, n->scope);
+		ge_add(ev, GEGoto, n, n->scope);
 		return;
 	case NdDefer:
-		ge_add(ev, nev, GEDefer, n, n->scope);
+		ge_add(ev, GEDefer, n, n->scope);
 		return;
 	case NdBlock:
 		/* Decl-statement wrapper blocks have no scope; only lexical blocks do. */
 		if (n->scope)
 			scope = n;
 		for (i = 0; i < n->children_len; i++)
-			ge_walk(n->children[i], scope, ev, nev);
+			ge_walk(n->children[i], scope, ev);
 		return;
 	case NdIf:
-		ge_walk(n->a, scope, ev, nev);
-		ge_walk(n->b, scope, ev, nev);
-		ge_walk(n->c, scope, ev, nev);
+		ge_walk(n->a, scope, ev);
+		ge_walk(n->b, scope, ev);
+		ge_walk(n->c, scope, ev);
 		return;
 	case NdWhile:
 	case NdDo:
-		ge_walk(n->a, scope, ev, nev);
-		ge_walk(n->b, scope, ev, nev);
+		ge_walk(n->a, scope, ev);
+		ge_walk(n->b, scope, ev);
 		return;
 	case NdFor:
-		ge_walk(n->a, scope, ev, nev);
-		ge_walk(n->b, scope, ev, nev);
-		ge_walk(n->c, scope, ev, nev);
+		ge_walk(n->a, scope, ev);
+		ge_walk(n->b, scope, ev);
+		ge_walk(n->c, scope, ev);
 		for (i = 0; i < n->children_len; i++)
-			ge_walk(n->children[i], scope, ev, nev);
+			ge_walk(n->children[i], scope, ev);
 		return;
 	case NdSwitch:
-		ge_walk(n->a, scope, ev, nev);
-		ge_walk(n->b, scope, ev, nev);
+		ge_walk(n->a, scope, ev);
+		ge_walk(n->b, scope, ev);
 		return;
 	default:
-		ge_walk(n->a, scope, ev, nev);
-		ge_walk(n->b, scope, ev, nev);
-		ge_walk(n->c, scope, ev, nev);
+		ge_walk(n->a, scope, ev);
+		ge_walk(n->b, scope, ev);
+		ge_walk(n->c, scope, ev);
 		for (i = 0; i < n->children_len; i++)
-			ge_walk(n->children[i], scope, ev, nev);
+			ge_walk(n->children[i], scope, ev);
 		return;
 	}
 }
@@ -1023,7 +1031,8 @@ scope_contains(Node* ancestor, Node* scope) {
 // Reject gotos that enter scopes or skip declarations/defer registration.
 static void
 check_goto_over_decl(Compiler* c, Node* fn) {
-	GEvent ev[GEMax];
+	GEList list = {0};
+	GEvent* ev;
 	int nev, i, j, k;
 	Node *g, *lab, *d;
 	const char* name;
@@ -1032,8 +1041,9 @@ check_goto_over_decl(Compiler* c, Node* fn) {
 		return;
 	if (!user_source(c, fn->span))
 		return;
-	nev = 0;
-	ge_walk(fn->a, fn->a, ev, &nev);
+	ge_walk(fn->a, fn->a, &list);
+	ev = list.v;
+	nev = list.n;
 	for (i = 0; i < nev; i++) {
 		if (ev[i].kind != GEGoto)
 			continue;
@@ -1080,6 +1090,7 @@ check_goto_over_decl(Compiler* c, Node* fn) {
 			break;
 		}
 	}
+	free(list.v);
 }
 
 static void check_unseq_init(Compiler* c, Initializer* in);
