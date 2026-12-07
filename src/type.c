@@ -320,12 +320,17 @@ Type* type_ptr(Compiler* c, Type* base) {
 // Fixed-length array; size is known when len and the element layout are complete.
 Type* type_array(Compiler* c, Type* base, int64_t len) {
 	Type* t;
+	int sz;
 
 	t = type_new(c, TyArray);
 	t->base = base;
 	t->len = len;
 	if (len >= 0 && base && base->size > 0) {
-		t->size = (int)(len * base->size);
+		if (size_mul_overflow(len, base->size, &sz)) {
+			type_size_overflow(c, t);
+			t->size = 1;
+		} else
+			t->size = sz;
 		t->align = base->align > 0 ? base->align : 1;
 		t->complete = 1;
 		t->laid_out = 1;
