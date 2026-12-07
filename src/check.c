@@ -3824,6 +3824,22 @@ esc_walk_init(Compiler* c, EscapeState* st, Initializer* in, Symbol* dest) {
 		esc_walk_init(c, st, &in->items[i], dest);
 }
 
+/* Apply a defer body's releases, as when it runs at scope exit. */
+static void
+esc_apply_deferred(EscapeState* st, Node* n) {
+	int i;
+
+	if (n == NULL)
+		return;
+	if (n->kind == NdBlock) {
+		for (i = n->children_len - 1; i >= 0; i--)
+			esc_apply_deferred(st, n->children[i]);
+	} else if (n->kind == NdCall)
+		esc_apply_releases(st, n);
+	else if (n->kind == NdCast || n->kind == NdComma)
+		esc_apply_deferred(st, n->kind == NdComma ? n->b : n->a);
+}
+
 static void
 esc_walk_block_children(Compiler* c, EscapeState* st, Node* n) {
 	EscSwitch* sw = st->sw && st->sw->body == n ? st->sw : NULL;
@@ -3849,6 +3865,11 @@ esc_walk_block_children(Compiler* c, EscapeState* st, Node* n) {
 		esc_walk_stmt(c, st, k);
 		if (sw && stmt_always_exits(k))
 			sw->exits = 1;
+	}
+	/* Falling off the block runs its defers, last registered first. */
+	for (i = n->children_len - 1; i >= 0; i--) {
+		if (n->children[i]->kind == NdDefer)
+			esc_apply_deferred(st, n->children[i]->a);
 	}
 }
 
@@ -4036,6 +4057,16 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 		return;
 	}
 	if (n->kind == NdDecl) {
+		/* A (re)declaration, e.g. on a later loop trip, starts a fresh object. */
+		i = n->symbol ? esc_find(st, n->symbol) : -1;
+		if (i >= 0) {
+			st->stack_taint[i] = 0;
+			st->dead_taint[i] = 0;
+			st->owned_taint[i] = 0;
+			st->alias_gid[i] = ++st->alias_gen;
+			st->param_bits[i] = 0;
+			esc_clear_region_deps(st, i);
+		}
 		if (n->init && n->init->expr) {
 			esc_walk_rvalue(c, st, n->init->expr);
 			esc_check_expr_use(c, st, n->init->expr);
