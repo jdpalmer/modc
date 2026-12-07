@@ -646,7 +646,7 @@ static int swcases_add_range(SwitchCases* sc, int64_t lo, int64_t hi) {
 	if (hi < lo) {
 		return 0;
 	}
-	if (hi - lo > SwitchRangeMax) {
+	if ((uint64_t)hi - (uint64_t)lo > SwitchRangeMax) {
 		sc->overflow = 1;
 		return -1;
 	}
