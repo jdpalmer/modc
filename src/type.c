@@ -2196,15 +2196,80 @@ int intern_str(Compiler* c, const char* raw, int* out_len) {
 	return off;
 }
 
+/* Truncate/sign-extend v into integer type t (after type_canon). */
+static int
+trunc_int_to_type(Compiler* c, Type* t, int64_t v, int64_t* out) {
+	int bits;
+	uint64_t uv, mask;
+
+	t = type_canon(t);
+	if (t == NULL || !is_int(t) || out == NULL)
+		return 0;
+	bits = type_size(c, t) * 8;
+	if (bits <= 0 || bits > 64)
+		return 0;
+	uv = (uint64_t)v;
+	mask = bits == 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1;
+	uv &= mask;
+	if (!t->is_unsigned && bits < 64 && (uv & (UINT64_C(1) << (bits - 1))))
+		uv |= ~mask;
+	*out = (int64_t)uv;
+	return 1;
+}
+
+/* True when binary op should use unsigned arithmetic / comparison. */
+static int
+eval_bin_unsigned(Compiler* c, Node* n) {
+	Type *ta, *tb, *u;
+
+	if (n == NULL)
+		return 0;
+	if (n->type && is_int(n->type) && n->type->is_unsigned)
+		return 1;
+	ta = n->a && n->a->type ? promote(c, type_canon(n->a->type)) : NULL;
+	tb = n->b && n->b->type ? promote(c, type_canon(n->b->type)) : NULL;
+	if (ta == NULL || tb == NULL || !is_int(ta) || !is_int(tb))
+		return 0;
+	u = usual_arith(c, ta, tb);
+	return u && is_int(u) && u->is_unsigned;
+}
+
+static int
+eval_shift_bits(Compiler* c, Node* n, Type** typ) {
+	Type* ty;
+	int bits;
+
+	ty = n->type;
+	if (ty == NULL || !is_int(ty))
+		ty = n->a ? n->a->type : NULL;
+	ty = type_canon(ty);
+	if (ty == NULL || !is_int(ty))
+		return 0;
+	ty = promote(c, ty);
+	bits = type_size(c, ty) * 8;
+	if (bits <= 0 || bits > 64)
+		return 0;
+	if (typ)
+		*typ = ty;
+	return bits;
+}
+
 // Recursively evaluate a constant expression tree into an int64.
 static int
 eval_rec(Compiler* c, Node* n, int64_t* out) {
-	int64_t a, b, d;
+	int64_t a, b, r;
+	uint64_t ua, ub, ur;
+	int bits, unsign;
+	Type* ty;
+	double d;
 
 	if (n == NULL)
 		return 0;
 	switch (n->kind) {
 	case NdLit:
+		/* Float lits are not integer constants; cast path uses eval_float_const. */
+		if (n->type && (n->type->kind == TyFloat || n->type->kind == TyDouble))
+			return 0;
 		*out = n->int_val;
 		return 1;
 	case NdSizeof:
@@ -2216,10 +2281,28 @@ eval_rec(Compiler* c, Node* n, int64_t* out) {
 		else
 			return 0;
 		return 1;
-	case NdCast:
+	case NdCast: {
+		Type* to = type_canon(n->type);
+		Type* from = n->a ? n->a->type : NULL;
+
+		if (to == NULL)
+			return 0;
+		if (to->kind == TyVoid)
+			return 0;
+		if (from && (from->kind == TyFloat || from->kind == TyDouble)) {
+			if (!is_int(to))
+				return 0;
+			if (!eval_float_const(c, n->a, &d))
+				return 0;
+			return trunc_int_to_type(c, to, (int64_t)d, out);
+		}
 		if (!eval_rec(c, n->a, out))
 			return 0;
+		if (is_int(to))
+			return trunc_int_to_type(c, to, *out, out);
+		/* Pointer / other: keep integer bit pattern (null, intptr). */
 		return 1;
+	}
 	case NdUn:
 		if (!eval_rec(c, n->a, &a))
 			return 0;
@@ -2230,6 +2313,8 @@ eval_rec(Compiler* c, Node* n, int64_t* out) {
 		case PnMinus: {
 			int64_t min = INT64_MIN;
 
+			if (n->type && is_int(n->type) && n->type->is_unsigned)
+				return trunc_int_to_type(c, n->type, (int64_t)(0u - (uint64_t)a), out);
 			if (n->type && is_signed_int(n->type))
 				(void)signed_type_min(c, n->type, &min);
 			else if (n->a && n->a->type && is_signed_int(n->a->type))
@@ -2240,6 +2325,8 @@ eval_rec(Compiler* c, Node* n, int64_t* out) {
 			return 1;
 		}
 		case PnTilde:
+			if (n->type && is_int(n->type))
+				return trunc_int_to_type(c, n->type, ~a, out);
 			*out = ~a;
 			return 1;
 		case PnBang:
@@ -2251,12 +2338,28 @@ eval_rec(Compiler* c, Node* n, int64_t* out) {
 	case NdBin:
 		if (!eval_rec(c, n->a, &a) || !eval_rec(c, n->b, &b))
 			return 0;
+		unsign = eval_bin_unsigned(c, n);
 		switch (n->op) {
 		case PnPlus:
 		case PnMinus:
 		case PnStar: {
-			int64_t min = INT64_MIN, max = INT64_MAX, r;
+			int64_t min = INT64_MIN, max = INT64_MAX;
 
+			if (unsign) {
+				ua = (uint64_t)a;
+				ub = (uint64_t)b;
+				if (n->op == PnPlus)
+					ur = ua + ub;
+				else if (n->op == PnMinus)
+					ur = ua - ub;
+				else
+					ur = ua * ub;
+				ty = n->type ? type_canon(n->type) : NULL;
+				if (ty && is_int(ty))
+					return trunc_int_to_type(c, ty, (int64_t)ur, out);
+				*out = (int64_t)ur;
+				return 1;
+			}
 			if (n->type && is_signed_int(n->type))
 				(void)signed_type_bounds(c, n->type, &min, &max);
 			else if (n->a && n->a->type && is_signed_int(n->a->type))
@@ -2272,6 +2375,16 @@ eval_rec(Compiler* c, Node* n, int64_t* out) {
 
 			if (b == 0)
 				return 0;
+			if (unsign) {
+				ua = (uint64_t)a;
+				ub = (uint64_t)b;
+				ur = (n->op == PnSlash) ? ua / ub : ua % ub;
+				ty = n->type ? type_canon(n->type) : NULL;
+				if (ty && is_int(ty))
+					return trunc_int_to_type(c, ty, (int64_t)ur, out);
+				*out = (int64_t)ur;
+				return 1;
+			}
 			if (b == -1) {
 				min = INT64_MIN;
 				if (n->type && is_signed_int(n->type))
@@ -2286,55 +2399,65 @@ eval_rec(Compiler* c, Node* n, int64_t* out) {
 		}
 		case PnAmp:
 			*out = a & b;
-			return 1;
+			goto bin_trunc;
 		case PnPipe:
 			*out = a | b;
-			return 1;
+			goto bin_trunc;
 		case PnCaret:
 			*out = a ^ b;
-			return 1;
+			goto bin_trunc;
 		case PnShl: {
 			int64_t min, max;
-			int bits;
-			Type* ty;
 
+			bits = eval_shift_bits(c, n, &ty);
+			if (bits <= 0 || b < 0 || b >= (int64_t)bits)
+				return 0;
+			if (unsign || (ty && ty->is_unsigned)) {
+				ua = (uint64_t)a;
+				ur = ua << (unsigned)b;
+				return trunc_int_to_type(c, ty ? ty : n->type, (int64_t)ur, out);
+			}
 			/* C UB: negative LHS or unrepresentable result; avoid host UB. */
 			if (a < 0)
 				return 0;
-			ty = n->type;
-			if (ty == NULL || !is_signed_int(ty))
-				ty = n->a ? n->a->type : NULL;
 			if (ty && is_signed_int(ty) && signed_type_bounds(c, ty, &min, &max)) {
-				bits = type_size(c, promote(c, ty)) * 8;
-				if (bits <= 0 || b < 0 || b >= (int64_t)bits)
-					return 0;
 				if (a > (max >> b))
 					return 0;
-			} else if (b < 0 || b >= 63)
-				return 0;
+			}
 			*out = a << b;
 			return 1;
 		}
 		case PnShr:
+			bits = eval_shift_bits(c, n, &ty);
+			if (bits <= 0 || b < 0 || b >= (int64_t)bits)
+				return 0;
+			if (unsign || (ty && ty->is_unsigned)) {
+				ua = (uint64_t)a;
+				if (bits < 64)
+					ua &= (UINT64_C(1) << bits) - 1;
+				ur = ua >> (unsigned)b;
+				*out = (int64_t)ur;
+				return 1;
+			}
 			*out = a >> b;
 			return 1;
 		case PnEqEq:
-			*out = a == b;
+			*out = unsign ? ((uint64_t)a == (uint64_t)b) : (a == b);
 			return 1;
 		case PnBangEq:
-			*out = a != b;
+			*out = unsign ? ((uint64_t)a != (uint64_t)b) : (a != b);
 			return 1;
 		case PnLt:
-			*out = a < b;
+			*out = unsign ? ((uint64_t)a < (uint64_t)b) : (a < b);
 			return 1;
 		case PnGt:
-			*out = a > b;
+			*out = unsign ? ((uint64_t)a > (uint64_t)b) : (a > b);
 			return 1;
 		case PnLe:
-			*out = a <= b;
+			*out = unsign ? ((uint64_t)a <= (uint64_t)b) : (a <= b);
 			return 1;
 		case PnGe:
-			*out = a >= b;
+			*out = unsign ? ((uint64_t)a >= (uint64_t)b) : (a >= b);
 			return 1;
 		case PnAmpAmp:
 			*out = a && b;
@@ -2344,6 +2467,10 @@ eval_rec(Compiler* c, Node* n, int64_t* out) {
 			return 1;
 		default:
 			return 0;
+		bin_trunc:
+			if (n->type && is_int(n->type))
+				return trunc_int_to_type(c, n->type, *out, out);
+			return 1;
 		}
 	case NdCond:
 		if (!eval_rec(c, n->a, &a))
@@ -2365,10 +2492,8 @@ eval_rec(Compiler* c, Node* n, int64_t* out) {
 	case NdComma:
 		return eval_rec(c, n->b, out);
 	default:
-		(void)d;
 		return 0;
 	}
-	return 0;
 }
 
 // Evaluate a constant expression into *out; returns 0 on failure.
