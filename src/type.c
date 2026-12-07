@@ -2736,15 +2736,13 @@ find_field(Type* t, const char* name, int* off) {
 	return NULL;
 }
 
-// Struct/union, or one peel of T* / T[N] (same as C `->`).
+// Struct/union, or one peel of T* (C `->`). Arrays are not peeled — use a[i].f.
 Type*
 field_lhs(Type* t) {
 	if (t == NULL)
 		return NULL;
 	if (is_aggr(t))
 		return t;
-	if (is_array(t))
-		t = t->base;
 	if (t && is_ptr(t))
 		t = t->base;
 	return t;
