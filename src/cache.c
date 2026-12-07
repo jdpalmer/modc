@@ -260,7 +260,7 @@ void cache_path_key(const char* path, const char* projroot, char* out, size_t ou
 
 // Print "modc cache hit|miss …" when -v is set.
 void cache_log(int verbose, const char* hitmiss, const char* what) {
-	char msg[256];
+	char msg[HOST_PATH_MAX + 32]; /* what can be a full path ("foreign <path>") */
 
 	if (!verbose)
 		return;
