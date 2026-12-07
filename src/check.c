@@ -1567,6 +1567,18 @@ struct EscapeState {
 	struct EscEdge* brk;
 	struct EscEdge* cont;
 	int loop_depth;
+	struct EscSwitch* sw; /* innermost switch whose body block is being walked */
+};
+
+/* Switch body walk: each case label restarts from the scrutinee state. */
+typedef struct EscSwitch EscSwitch;
+struct EscSwitch {
+	Node* body;
+	unsigned char* dead;
+	unsigned char* owned;
+	int dn, on;
+	int exits; /* current case path already left (break/return/…) */
+	int has_default;
 };
 
 /* Union of dead/owned bits over every break or continue edge to one target. */
@@ -3812,6 +3824,34 @@ esc_walk_init(Compiler* c, EscapeState* st, Initializer* in, Symbol* dest) {
 		esc_walk_init(c, st, &in->items[i], dest);
 }
 
+static void
+esc_walk_block_children(Compiler* c, EscapeState* st, Node* n) {
+	EscSwitch* sw = st->sw && st->sw->body == n ? st->sw : NULL;
+	Node* k;
+	int i;
+
+	for (i = 0; i < n->children_len; i++) {
+		k = n->children[i];
+		if (sw && (k->kind == NdCase || k->kind == NdDefault)) {
+			/* Reached by the switch jump, plus fallthrough if the last case did not leave. */
+			if (sw->exits) {
+				esc_restore_dead(st, sw->dead, sw->dn);
+				esc_restore_owned(st, sw->owned, sw->on);
+			} else {
+				esc_union_dead(st, sw->dead, sw->dn, st->dead_taint, st->n);
+				esc_union_owned(st, sw->owned, sw->on, st->owned_taint, st->n);
+			}
+			sw->exits = 0;
+			if (k->kind == NdDefault)
+				sw->has_default = 1;
+			continue;
+		}
+		esc_walk_stmt(c, st, k);
+		if (sw && stmt_always_exits(k))
+			sw->exits = 1;
+	}
+}
+
 /* One loop iteration from the head: cond/body/step in execution order. */
 static void
 esc_walk_loop_iter(Compiler* c, EscapeState* st, Node* n, EscEdge* cont) {
@@ -4027,14 +4067,11 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 		if (st->scope_depth < MaxDeferDepth) {
 			st->kill_n[st->scope_depth] = 0;
 			st->scope_depth++;
-			for (i = 0; i < n->children_len; i++)
-				esc_walk_stmt(c, st, n->children[i]);
+			esc_walk_block_children(c, st, n);
 			st->scope_depth--;
 			st->kill_n[st->scope_depth] = 0;
-		} else {
-			for (i = 0; i < n->children_len; i++)
-				esc_walk_stmt(c, st, n->children[i]);
-		}
+		} else
+			esc_walk_block_children(c, st, n);
 		break;
 	case NdIf: {
 		/* Path-sensitive dead/owned: free/releases in a returning branch
@@ -4136,14 +4173,32 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 	case NdSwitch: {
 		EscEdge brk = { 0 };
 		EscEdge* obrk = st->brk;
+		EscSwitch sw = { 0 };
+		EscSwitch* osw = st->sw;
 
 		esc_check_expr_use(c, st, n->a);
 		esc_walk_stmt(c, st, n->a);
+		sw.body = n->b;
+		sw.dead = esc_snapshot_dead(st, &sw.dn);
+		sw.owned = esc_snapshot_owned(st, &sw.on);
 		st->brk = &brk;
+		st->sw = &sw;
 		esc_walk_stmt(c, st, n->b);
+		st->sw = osw;
 		st->brk = obrk;
+		/* Exit: fall off the last case, any break, or no case matched. */
+		if (sw.exits) {
+			esc_restore_dead(st, NULL, 0);
+			esc_restore_owned(st, NULL, 0);
+		}
+		if (!sw.has_default) {
+			esc_union_dead(st, sw.dead, sw.dn, st->dead_taint, st->n);
+			esc_union_owned(st, sw.owned, sw.on, st->owned_taint, st->n);
+		}
 		esc_edge_merge(st, &brk);
 		esc_edge_free(&brk);
+		free(sw.dead);
+		free(sw.owned);
 		break;
 	}
 	case NdCase:
