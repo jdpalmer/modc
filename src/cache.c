@@ -403,7 +403,8 @@ int cache_deps_valid(const char* path) {
 		errno = 0;
 		char *end;
 		uint64_t want = strtoull(hex, &end, 16);
-		if (errno || *end || cache_hash_file(line + 17) != want) {
+		/* 0 is cache_hash_file's unreadable result; cache_write_deps never records it. */
+		if (errno || *end || want == 0 || cache_hash_file(line + 17) != want) {
 			free(text);
 			return 0;
 		}
