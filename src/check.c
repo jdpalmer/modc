@@ -1613,7 +1613,18 @@ check_method_receiver_func(Compiler* c, Node* fn) {
 	check_method_recv_expr(c, fn->a, recv);
 }
 
-/* ---- stack escape + [[retains]] / [[region]] (asymmetric: prove .mc) ---- */
+/*
+ * Stack escape + [[provides]] / [[releases]] / [[retains]] / [[region]].
+ *
+ * Cut (do not deepen without a new bug class):
+ * - Whole-object taint on locals (one stack/owned/dead bit per name).
+ *   Field stores into pointer-carrying aggregates are weak updates.
+ * - No path correlation: outer owners on early-return arms are not reported.
+ * - Loops: exactly two passes (silent, then reported), not a fixpoint.
+ * - One infer walk for [[retains]]/[[borrows]], then one diagnostic walk.
+ * Non-goals: per-field ownership, call-graph fixpoints, points-to.
+ */
+/* ---- stack escape + ownership (asymmetric: prove .mc) ---- */
 
 enum {
 	MaxRegionDeps = 4,
@@ -1644,7 +1655,6 @@ struct EscapeState {
 	int fn_provides;
 	int infer;
 	int diag;
-	int changed;
 	/* Defers in nested blocks: kill[i] invalidated at exit of scope i. */
 	Symbol* kill[MaxDeferDepth][MaxDeferKills];
 	int kill_n[MaxDeferDepth];
@@ -1652,7 +1662,6 @@ struct EscapeState {
 	/* Innermost break target (loop/switch) and continue target (loop). */
 	struct EscEdge* brk;
 	struct EscEdge* cont;
-	int loop_depth;
 	struct EscSwitch* sw; /* innermost switch whose body block is being walked */
 };
 
@@ -3097,7 +3106,6 @@ mark_param_flag(EscapeState* st, char* flags, int i) {
 	if (flags[i])
 		return;
 	flags[i] = 1;
-	st->changed = 1;
 }
 
 /* Stash past the call (global / *out / [[retains]] callee) — not mere return. */
@@ -4013,11 +4021,8 @@ esc_walk_loop_iter(Compiler* c, EscapeState* st, Node* n, EscEdge* cont) {
 /*
  * Walk a loop: a silent pass finds the back-edge state, then the reported
  * pass starts from entry ∪ back edge so second-iteration uses are seen.
- * ponytail: two passes, not a fixpoint; taint needing 3+ trips around is
- * missed, and nesting past MaxLoopReplay falls back to one pass.
+ * ponytail: two passes, not a fixpoint; taint needing 3+ trips around is missed.
  */
-enum { MaxLoopReplay = 8 };
-
 static void
 esc_walk_loop(Compiler* c, EscapeState* st, Node* n) {
 	EscEdge brk = { 0 }, cont = { 0 };
@@ -4033,24 +4038,20 @@ esc_walk_loop(Compiler* c, EscapeState* st, Node* n) {
 		forever = is_const_nonzero(c, n->kind == NdWhile ? n->a : n->b);
 	st->brk = &brk;
 	st->cont = &cont;
-	st->loop_depth++;
-	if (st->loop_depth <= MaxLoopReplay) {
-		head_d = esc_snapshot_dead(st, &head_dn);
-		head_o = esc_snapshot_owned(st, &head_on);
-		st->diag = 0;
-		esc_walk_loop_iter(c, st, n, &cont);
-		st->diag = diag;
-		esc_union_dead(st, head_d, head_dn, st->dead_taint, st->n);
-		esc_union_owned(st, head_o, head_on, st->owned_taint, st->n);
-		esc_edge_free(&brk);
-		esc_edge_free(&cont);
-	}
+	head_d = esc_snapshot_dead(st, &head_dn);
+	head_o = esc_snapshot_owned(st, &head_on);
+	st->diag = 0;
+	esc_walk_loop_iter(c, st, n, &cont);
+	st->diag = diag;
+	esc_union_dead(st, head_d, head_dn, st->dead_taint, st->n);
+	esc_union_owned(st, head_o, head_on, st->owned_taint, st->n);
+	esc_edge_free(&brk);
+	esc_edge_free(&cont);
 	free(head_d);
 	free(head_o);
 	head_d = esc_snapshot_dead(st, &head_dn);
 	head_o = esc_snapshot_owned(st, &head_on);
 	esc_walk_loop_iter(c, st, n, &cont);
-	st->loop_depth--;
 	/* Exit: a false cond at the head (while/for) or after the body (do), or a break. */
 	if (forever) {
 		/* No break: nothing after the loop is reachable, so carry no state. */
@@ -4372,7 +4373,7 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 	}
 }
 
-static int
+static void
 escape_analyze_func(Compiler* c, Node* fn, int infer, int diag) {
 	EscapeState st = { 0 };
 	Symbol *owner, *s;
@@ -4380,9 +4381,9 @@ escape_analyze_func(Compiler* c, Node* fn, int infer, int diag) {
 	int i;
 
 	if (fn == NULL || fn->kind != NdFunc || fn->a == NULL || fn->symbol == NULL)
-		return 0;
+		return;
 	if (!user_source(c, fn->span))
-		return 0;
+		return;
 	owner = fn->symbol;
 	ty = owner->type;
 	st.c = c;
@@ -4409,23 +4410,16 @@ escape_analyze_func(Compiler* c, Node* fn, int infer, int diag) {
 	}
 	esc_walk_stmt(c, &st, fn->a);
 	esc_report_leaks(c, &st, 0);
-	i = st.changed;
 	esc_release(&st);
-	return i;
 }
 
 static void
 check_stack_escape_unit(Compiler* c) {
-	int i, iter, changed;
+	int i;
 
-	/* Fixpoint: infer [[retains]] from .mc bodies / calls. */
-	for (iter = 0; iter < 64; iter++) {
-		changed = 0;
-		for (i = 0; i < c->unit.funcs_len; i++)
-			changed |= escape_analyze_func(c, c->unit.funcs[i], 1, 0);
-		if (!changed)
-			break;
-	}
+	/* Infer [[retains]]/[[borrows]] from bodies, then diagnose. One pass each. */
+	for (i = 0; i < c->unit.funcs_len; i++)
+		escape_analyze_func(c, c->unit.funcs[i], 1, 0);
 	for (i = 0; i < c->unit.funcs_len; i++)
 		escape_analyze_func(c, c->unit.funcs[i], 0, 1);
 }
