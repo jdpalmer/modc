@@ -3302,7 +3302,7 @@ esc_propagate_to(EscapeState* st, Symbol* dst, Node* src) {
 		return;
 	if (expr_may_stack(st, src))
 		st->stack_taint[i] = 1;
-	else if (src->kind == NdName || expr_stack_addr_root(src) == NULL)
+	else
 		st->stack_taint[i] = 0; /* strong update on clear */
 	/*
 	 * Only already-released (free/reset), not defer-scheduled. Defer still
