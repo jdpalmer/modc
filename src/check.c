@@ -1549,6 +1549,7 @@ struct EscapeState {
 	unsigned char* region_dep_n;
 	unsigned char* region_dep_overflow; /* deps truncated; treat conservatively */
 	uint64_t* param_bits;
+	unsigned char* leak_reported; /* owned-leak diagnostic already issued */
 	int n;
 	int cap;
 	Symbol* params[MaxParams];
@@ -1706,6 +1707,8 @@ esc_release(EscapeState* st) {
 	free(st->region_dep_n);
 	free(st->region_dep_overflow);
 	free(st->param_bits);
+	free(st->leak_reported);
+	st->leak_reported = NULL;
 	st->syms = NULL;
 	st->stack_taint = NULL;
 	st->dead_taint = NULL;
@@ -1739,7 +1742,9 @@ esc_grow(EscapeState* st, int need) {
 	st->region_dep_n = xrealloc(st->region_dep_n, (size_t)ncap);
 	st->region_dep_overflow = xrealloc(st->region_dep_overflow, (size_t)ncap);
 	st->param_bits = xrealloc(st->param_bits, (size_t)ncap * sizeof(uint64_t));
+	st->leak_reported = xrealloc(st->leak_reported, (size_t)ncap);
 	for (i = st->cap; i < ncap; i++) {
+		st->leak_reported[i] = 0;
 		st->dead_taint[i] = 0;
 		st->owned_taint[i] = 0;
 		st->alias_gid[i] = 0;
@@ -3824,6 +3829,25 @@ esc_walk_init(Compiler* c, EscapeState* st, Initializer* in, Symbol* dest) {
 		esc_walk_init(c, st, &in->items[i], dest);
 }
 
+/* Owned locals (index >= from) still held where control leaves are leaked; once per local. */
+static void
+esc_report_leaks(Compiler* c, EscapeState* st, int from) {
+	Symbol* s;
+	int i;
+
+	if (!st->diag)
+		return;
+	for (i = from; i < st->n; i++) {
+		s = st->syms[i];
+		if (s == NULL || s->storage != StLocal || !st->owned_taint[i] ||
+		    st->leak_reported[i])
+			continue;
+		st->leak_reported[i] = 1;
+		error_at(c, s->span, "owned value '%s' never released or retained",
+			 s->name ? s->name : "");
+	}
+}
+
 /* Apply a defer body's releases, as when it runs at scope exit. */
 static void
 esc_apply_deferred(EscapeState* st, Node* n) {
@@ -4142,6 +4166,9 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 			esc_apply_push_retain(c, st, pushcall);
 		esc_walk_stmt(c, st, n->b);
 		then_exits = stmt_always_exits(n->b);
+		/* Locals first bound in an exiting branch die with it; their state is not joined. */
+		if (then_exits)
+			esc_report_leaks(c, st, after_on);
 		then_dead = esc_snapshot_dead(st, &then_n);
 		then_o = esc_snapshot_owned(st, &then_on);
 		esc_restore_dead(st, after_d, after_dn);
@@ -4153,6 +4180,8 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 			esc_restore_owned(st, pre_o, pre_on);
 		esc_walk_stmt(c, st, n->c);
 		else_exits = stmt_always_exits(n->c);
+		if (else_exits)
+			esc_report_leaks(c, st, after_on);
 		else_dead = esc_snapshot_dead(st, &else_n);
 		else_o = esc_snapshot_owned(st, &else_on);
 		if (then_exits && (else_exits || n->c == NULL)) {
@@ -4290,18 +4319,7 @@ escape_analyze_func(Compiler* c, Node* fn, int infer, int diag) {
 		}
 	}
 	esc_walk_stmt(c, &st, fn->a);
-	if (diag) {
-		for (i = 0; i < st.n; i++) {
-			s = st.syms[i];
-			if (s == NULL || s->storage != StLocal)
-				continue;
-			if (!st.owned_taint[i])
-				continue;
-			error_at(c, s->span,
-				 "owned value '%s' never released or retained",
-				 s->name ? s->name : "");
-		}
-	}
+	esc_report_leaks(c, &st, 0);
 	i = st.changed;
 	esc_release(&st);
 	return i;
