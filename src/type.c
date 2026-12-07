@@ -804,9 +804,47 @@ Type* promote(Compiler* c, Type* t) {
 	return c->types.type_int;
 }
 
+/* Conversion rank for usual arithmetic (after integer promotions). */
+static int
+int_rank(Type* t) {
+	if (t == NULL)
+		return 0;
+	switch (t->kind) {
+	case TyInt:
+	case TyUInt:
+		return 1;
+	case TyLong:
+	case TyULong:
+		return 2;
+	case TyLLong:
+	case TyULLong:
+		return 3;
+	default:
+		return 0;
+	}
+}
+
+static Type*
+unsigned_of_signed(Compiler* c, Type* t) {
+	if (t == NULL)
+		return c->types.type_uint;
+	switch (t->kind) {
+	case TyLong:
+		return c->types.type_ulong;
+	case TyLLong:
+		return c->types.type_ullong;
+	default:
+		return c->types.type_uint;
+	}
+}
+
 // Common type for binary arithmetic after integer promotions on both operands.
+// Follows C99 6.3.1.8 signed/unsigned rules (not a pure kind ladder).
 static Type*
 usual_arith(Compiler* c, Type* a, Type* b) {
+	Type *sig, *uns;
+	int ra, rb, rs, ru;
+
 	if (is_error(a) || is_error(b))
 		return c->types.type_error;
 	a = promote(c, a);
@@ -815,17 +853,24 @@ usual_arith(Compiler* c, Type* a, Type* b) {
 		return c->types.type_double;
 	if (a->kind == TyFloat || b->kind == TyFloat)
 		return c->types.type_float;
-	if (a->kind == TyULLong || b->kind == TyULLong)
-		return c->types.type_ullong;
-	if (a->kind == TyLLong || b->kind == TyLLong)
-		return c->types.type_llong;
-	if (a->kind == TyULong || b->kind == TyULong)
-		return c->types.type_ulong;
-	if (a->kind == TyLong || b->kind == TyLong)
-		return c->types.type_long;
-	if (a->kind == TyUInt || b->kind == TyUInt)
-		return c->types.type_uint;
-	return c->types.type_int;
+	if (!is_int(a) || !is_int(b))
+		return c->types.type_int;
+	if (a->kind == b->kind)
+		return a;
+	ra = int_rank(a);
+	rb = int_rank(b);
+	if (a->is_unsigned == b->is_unsigned)
+		return ra >= rb ? a : b;
+	sig = a->is_unsigned ? b : a;
+	uns = a->is_unsigned ? a : b;
+	rs = int_rank(sig);
+	ru = int_rank(uns);
+	if (ru >= rs)
+		return uns;
+	/* Signed has greater rank: use it if it holds every value of uns. */
+	if (sig->size > uns->size)
+		return sig;
+	return unsigned_of_signed(c, sig);
 }
 
 // Structural type equality for ptr/array/func/ranged/tuple; nominal aggregates
