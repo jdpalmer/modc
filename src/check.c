@@ -3975,6 +3975,19 @@ esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
 		esc_walk_stmt(c, st, n->c);
 		for (i = 0; i < n->children_len; i++)
 			esc_walk_stmt(c, st, n->children[i]);
+		{
+			Node* cond = n->kind == NdWhile ? n->a : n->b;
+			Node* body = n->kind == NdWhile ? n->b
+				     : n->kind == NdDo ? n->a
+				     : n->children_len > 0 ? n->children[0] : NULL;
+
+			/* for (;;) / while (1) without break: nothing after the loop is reachable. */
+			if ((cond == NULL ? n->kind == NdFor : is_const_nonzero(c, cond)) &&
+			    !node_has_break(body)) {
+				esc_restore_dead(st, NULL, 0);
+				esc_restore_owned(st, NULL, 0);
+			}
+		}
 		break;
 	case NdSwitch:
 	case NdCase:
