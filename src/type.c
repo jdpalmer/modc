@@ -665,6 +665,25 @@ int type_size(Compiler* c, Type* t) {
 	return t->size;
 }
 
+/* sizeof requires a complete object type; diagnose incomplete aggregates. */
+static void
+check_sizeof_complete(Compiler* c, Span sp, Type* t) {
+	if (!user_source(c, sp) || t == NULL || is_error(t))
+		return;
+	if (!t->laid_out)
+		type_layout(c, t);
+	if (t->kind == TyVoid) {
+		error_at(c, sp, "invalid application of sizeof to void");
+		return;
+	}
+	if ((t->kind == TyStruct || t->kind == TyUnion) && (!t->complete || !t->laid_out)) {
+		error_at(c, sp, "sizeof of incomplete type %s", type_name(t));
+		return;
+	}
+	if (t->kind == TyArray && (t->len < 0 || !t->laid_out))
+		error_at(c, sp, "sizeof of incomplete array type");
+}
+
 // Alignment of t, running layout first when needed.
 int type_align(Compiler* c, Type* t) {
 	if (t == NULL)
@@ -4064,6 +4083,7 @@ Node* type_expr(Compiler* c, Node* n) {
 	case NdSizeofT:
 		if (is_error(n->type))
 			return type_poison(c, n);
+		check_sizeof_complete(c, n->span, n->type);
 		n->int_val = type_size(c, n->type);
 		n->type = c->types.type_ullong;
 		n->kind = NdLit;
@@ -4077,6 +4097,8 @@ Node* type_expr(Compiler* c, Node* n) {
 				 "sizeof on array parameter '%s' is the size of a pointer",
 				 n->a->symbol->name);
 		mark_symbol_used(n->a);
+		if (n->a)
+			check_sizeof_complete(c, n->span, n->a->type);
 		n->int_val = n->a && n->a->type ? type_size(c, n->a->type) : 0;
 		n->type = c->types.type_ullong;
 		n->kind = NdLit;
