@@ -1068,14 +1068,16 @@ reject_void_ptr_arith(Compiler* c, Span sp, Type* t) {
 			 "`void *` arithmetic is not allowed in %%C user code (allowed in headers); cast to a typed pointer first");
 }
 
-// True if n is a null pointer constant (0 or cast of 0).
+// True if n is a null pointer constant (integer 0 or cast of 0 to a pointer).
 int
 is_null_expr(Node* n) {
 	if (n == NULL)
 		return 0;
-	if (n->kind == NdLit && n->int_val == 0)
+	/* Float/double lits leave int_val at 0 — only integer 0 is an NPC. */
+	if (n->kind == NdLit && n->int_val == 0 && n->type && is_int(n->type))
 		return 1;
-	if (n->kind == NdCast && n->type && is_ptr(n->type) && n->a && n->a->kind == NdLit && n->a->int_val == 0)
+	if (n->kind == NdCast && n->type && is_ptr(n->type) && n->a &&
+	    n->a->kind == NdLit && n->a->int_val == 0 && n->a->type && is_int(n->a->type))
 		return 1;
 	return 0;
 }
