@@ -164,18 +164,12 @@ int cache_root_for(const char* entry, char* out, size_t out_len) {
 			snprintf(out, out_len, "%s/.modc-cache", cur);
 			return 0;
 		}
-		snprintf(probe, sizeof(probe), "%s", cur);
-		host_dirname(probe, parent, sizeof(parent));
-		if (strcmp(parent, cur) == 0)
+		host_dirname(cur, probe, sizeof(probe));
+		if (strcmp(probe, cur) == 0)
 			break;
-		snprintf(cur, sizeof(cur), "%s", parent);
+		snprintf(cur, sizeof(cur), "%s", probe);
 	}
 	// Fall back to directory of the entry path.
-	if (host_is_file(abs)) {
-		host_dirname(abs, parent, sizeof(parent));
-	} else {
-		snprintf(parent, sizeof(parent), "%s", abs);
-	}
 	snprintf(out, out_len, "%s/.modc-cache", parent);
 	return 0;
 }
