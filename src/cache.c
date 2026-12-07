@@ -412,77 +412,82 @@ int cache_deps_valid(const char* path) {
 	return 1;
 }
 
-// Convert a GCC/Clang make-style depfile into content-hashed dependencies.
-int cache_depfile_to_deps(const char* depfile, const char* path) {
+static void
+deps_push(char*** files, int* n, int* cap, char* s) {
+	if (*n >= *cap) {
+		*cap *= 2;
+		*files = xrealloc(*files, (size_t)*cap * sizeof(char*));
+	}
+	(*files)[(*n)++] = s;
+}
+
+// Add the prerequisites of a make-style depfile (-MMD -MF) to the deps file at
+// path, which must already exist; every entry is rehashed. Only the first rule
+// counts: -MP appends phony "header:" rules after it.
+int cache_deps_add_depfile(const char* path, const char* depfile) {
 	size_t n;
-	char *text = read_file(depfile, &n);
+	char *old, *text, *buf, *p, *q, *tok, *line;
+	char** files;
+	int nfiles, cap, r;
+
+	old = read_file(path, NULL);
+	if (old == NULL)
+		return 1;
+	text = read_file(depfile, &n);
 	if (text == NULL) {
+		free(old);
 		return 1;
 	}
-	char *p = text;
-	while (*p && !(*p == ':' && isspace((unsigned char)p[1]))) {
+	nfiles = 0;
+	cap = 16;
+	files = xmalloc((size_t)cap * sizeof(char*));
+	buf = NULL;
+	r = 1;
+	for (p = old; *p;) {
+		line = p;
+		p = strchr(p, '\n');
+		if (p)
+			*p++ = 0;
+		else
+			p = line + strlen(line);
+		if (strlen(line) < 18 || line[16] != '\t')
+			goto out;
+		deps_push(&files, &nfiles, &cap, line + 17);
+	}
+	p = text;
+	while (*p && !(*p == ':' && (p[1] == 0 || isspace((unsigned char)p[1]))))
 		p++;
-	}
-	if (*p == 0) {
-		free(text);
-		return 1;
-	}
+	if (*p == 0)
+		goto out;
 	p++;
-	int nfiles = 0;
-	int cap = 8;
-	char **files = xmalloc((size_t)cap * sizeof(char*));
-	while (*p) {
-		while (isspace((unsigned char)*p) ||
-		       (*p == '\\' && (p[1] == '\n' ||
-					(p[1] == '\r' && p[2] == '\n')))) {
-			if (*p == '\\') {
-				p += p[1] == '\r' ? 3 : 2;
-			} else {
-				p++;
-			}
-		}
-		if (*p == 0) {
+	/* Unescaping only shrinks tokens, so all of them fit in n + 1 bytes. */
+	buf = xmalloc(n + 1);
+	q = buf;
+	for (;;) {
+		while (*p == ' ' || *p == '\t' || *p == '\r' ||
+		       (*p == '\\' && (p[1] == '\n' || (p[1] == '\r' && p[2] == '\n'))))
+			p += *p != '\\' ? 1 : p[1] == '\r' ? 3 : 2;
+		if (*p == 0 || *p == '\n')
 			break;
-		}
-		char *tok = xmalloc(strlen(p) + 1);
-		char *q = tok;
+		tok = q;
 		while (*p && !isspace((unsigned char)*p)) {
-			if (*p == '\\' && p[1]) {
-				if (p[1] == '\n') {
-					p += 2;
-					break;
-				}
-				if (p[1] == '\r' && p[2] == '\n') {
-					p += 3;
-					break;
-				}
-				/* Makefile escapes: \ , \#, \\. Otherwise keep '\'
-				 * so Windows drive paths (C:\…) survive. */
-				if (p[1] == ' ' || p[1] == '#' || p[1] == '\\') {
-					p++;
-				}
-			}
-			if (*p == '$' && p[1] == '$') {
+			if (*p == '\\' && (p[1] == '\n' || (p[1] == '\r' && p[2] == '\n')))
+				break;
+			/* Makefile escapes: \ , \#, \\, $$. Otherwise keep '\'
+			 * so Windows drive paths (C:\…) survive. */
+			if ((*p == '\\' && (p[1] == ' ' || p[1] == '#' || p[1] == '\\')) ||
+			    (*p == '$' && p[1] == '$'))
 				p++;
-			}
 			*q++ = *p++;
 		}
-		*q = 0;
-		if (tok[0]) {
-			if (nfiles >= cap) {
-				cap *= 2;
-				files = xrealloc(files, (size_t)cap * sizeof(char*));
-			}
-			files[nfiles++] = tok;
-		} else {
-			free(tok);
-		}
+		*q++ = 0;
+		deps_push(&files, &nfiles, &cap, tok);
 	}
-	int r = cache_write_deps(path, files, nfiles);
-	while (nfiles > 0) {
-		free(files[--nfiles]);
-	}
+	r = cache_write_deps(path, files, nfiles);
+out:
 	free(files);
+	free(buf);
 	free(text);
+	free(old);
 	return r;
 }

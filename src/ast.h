@@ -1006,7 +1006,7 @@ int cache_write_str(const char* path, const char* s);
 int cache_read_str(const char* path, char* out, size_t out_len);
 int cache_write_deps(const char* path, char** files, int nfiles);
 int cache_deps_valid(const char* path);
-int cache_depfile_to_deps(const char* depfile, const char* path);
+int cache_deps_add_depfile(const char* path, const char* depfile);
 /* Write public API of pkg_dir as real interface %C source (prototypes, no bodies). */
 int iface_write_pkg(Compiler* c, const char* pkg_dir, const char* path);
 /* Load generated .pkg.mc into Compiler (parse; symbols only). 0 ok. */

@@ -332,6 +332,23 @@ check-special: $(MODC)
 	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
 		$(BUILD)/cache_stale/ext_app/main.mc -o $(BUILD)/cache_stale/ext_out
 	$(BUILD)/cache_stale/ext_out
+	# Headers a c_sources file includes from outside the package must invalidate it too.
+	@mkdir -p $(BUILD)/cache_stale/cext_app $(BUILD)/cache_stale/roots/pkg_cext
+	@printf '%s\n' '#define C_SECRET 21' > $(BUILD)/cache_stale/extinc/cext.h
+	@printf '%s\n' '#include "cext.h"' 'int c_secret(void) { return C_SECRET; }' \
+		> $(BUILD)/cache_stale/roots/pkg_cext/shim.c
+	@printf '%s\n' 'int c_secret(void);' > $(BUILD)/cache_stale/roots/pkg_cext/shim.h
+	@printf '%s\n' '#pragma modc c_sources("shim.c")' '#include "shim.h"' \
+		'int cext_val() { return c_secret(); }' > $(BUILD)/cache_stale/roots/pkg_cext/mod.mc
+	@printf '%s\n' 'import "pkg_cext";' 'int main() { return cext_val() == 22 ? 0 : 1; }' \
+		> $(BUILD)/cache_stale/cext_app/main.mc
+	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
+		$(BUILD)/cache_stale/cext_app/main.mc -o $(BUILD)/cache_stale/cext_out
+	$(BUILD)/cache_stale/cext_out; test $$? -ne 0
+	@printf '%s\n' '#define C_SECRET 22' > $(BUILD)/cache_stale/extinc/cext.h
+	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
+		$(BUILD)/cache_stale/cext_app/main.mc -o $(BUILD)/cache_stale/cext_out
+	$(BUILD)/cache_stale/cext_out
 	@printf '%s\n' '#pragma modc c_libs(m)' 'double lib_add(double x) { return x + 1.0; }' \
 		> $(BUILD)/cache_stale/roots/pkg_lib/mod.mc
 	@printf '%s\n' 'int other_val() { return 1; }' \

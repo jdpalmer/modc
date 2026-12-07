@@ -1138,9 +1138,10 @@ hash_csource_list(const char* list) {
 	return h;
 }
 
-/* Compile one C/C++/ObjC source to out_o. 0 ok. */
+/* Compile one C/C++/ObjC source to out_o, writing its make-style deps to depfile. 0 ok. */
 static int
-compile_one_foreign(Compiler* c, CliOpts* o, const char* src, const char* out_o) {
+compile_one_foreign(Compiler* c, CliOpts* o, const char* src, const char* out_o,
+		    const char* depfile) {
 	const char* argv[MaxCmdArgs];
 	const char* comp;
 	char srcdir[1024], what[HOST_PATH_MAX];
@@ -1172,6 +1173,9 @@ compile_one_foreign(Compiler* c, CliOpts* o, const char* src, const char* out_o)
 	if (add_arg(argv, &argc, "-I") || add_arg(argv, &argc, srcdir))
 		goto toolong;
 	if (src_is_objc(src) && add_arg(argv, &argc, "-fobjc-arc"))
+		goto toolong;
+	if (add_arg(argv, &argc, "-MMD") || add_arg(argv, &argc, "-MF") ||
+	    add_arg(argv, &argc, depfile))
 		goto toolong;
 	if (add_arg(argv, &argc, src) || add_arg(argv, &argc, "-o") ||
 	    add_arg(argv, &argc, out_o))
@@ -1215,6 +1219,8 @@ relocatable_link(CliOpts* o, const char* out, char objs[][512], int nobjs) {
 	return run_argv(o->verbose, argv) != 0;
 }
 
+static void pkg_deps_path(char* out, size_t out_len, const char* metapath);
+
 /*
  * Compile this package's c_sources and ld -r them with qbe_obj into
  * pkg->objpath (single .pkg.o).
@@ -1224,9 +1230,12 @@ fold_pkg_object(Compiler* c, CliOpts* o, BuildPkg* pkg, const char* qbe_obj,
 		const char* dir, int pkg_index) {
 	char foreign[MaxForeignObj][512];
 	char parts[MaxForeignObj + 1][512];
-	int nforeign, nparts, i, fi;
+	char depfile[520], depspath[HOST_PATH_MAX];
+	int nforeign, nparts, i, fi, deps_ok;
 
 	nforeign = 0;
+	pkg_deps_path(depspath, sizeof(depspath), pkg->metapath);
+	deps_ok = depspath[0] != 0;
 	for (i = 0; i < c->paths.csources_len; i++) {
 		if (!csource_owned_by(c, i, pkg))
 			continue;
@@ -1236,9 +1245,15 @@ fold_pkg_object(Compiler* c, CliOpts* o, BuildPkg* pkg, const char* qbe_obj,
 		}
 		snprintf(foreign[nforeign], sizeof(foreign[nforeign]),
 			 "%s/pkg%d_f%d.o", dir, pkg_index, nforeign);
-		if (compile_one_foreign(c, o, c->paths.csources[i], foreign[nforeign]) !=
-		    0)
+		snprintf(depfile, sizeof(depfile), "%s.d", foreign[nforeign]);
+		if (compile_one_foreign(c, o, c->paths.csources[i], foreign[nforeign],
+					depfile) != 0)
 			return 1;
+		/* Headers the C compiler opened; without them a later hit could be stale. */
+		if (deps_ok && cache_deps_add_depfile(depspath, depfile) != 0) {
+			(void)host_unlink(depspath);
+			deps_ok = 0;
+		}
 		nforeign++;
 	}
 	if (nforeign == 0)
