@@ -231,13 +231,13 @@ check-special: $(MODC)
 		2>&1 | tee $(BUILD)/vendor_freeze_edit.log
 	@grep -q 'cache miss pkg engine' $(BUILD)/vendor_freeze_edit.log
 	$(BUILD)/vendor_app-bin
-	# Updating the lock fingerprint must also invalidate the freeze.
+	# A lock edit drops the freeze stamp; untouched sources rehash to the same impl and hit.
 	./modc vendor -C $(BUILD)/vendor_app
 	./modc build $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin
 	@printf '\n# freeze-bust\n' >> $(BUILD)/vendor_app/modc.lock
 	./modc build -v $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin \
 		2>&1 | tee $(BUILD)/vendor_freeze2.log
-	@grep -q 'cache miss pkg engine' $(BUILD)/vendor_freeze2.log
+	@grep -q 'cache hit pkg engine' $(BUILD)/vendor_freeze2.log
 	$(BUILD)/vendor_app-bin
 	# Missing .modc-vendor-rev refuses freeze (source edit misses).
 	./modc vendor -C $(BUILD)/vendor_app

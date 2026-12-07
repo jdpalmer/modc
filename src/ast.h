@@ -969,6 +969,7 @@ int pkg_is_iface_src(const char* path);
  */
 int pkg_artifact_paths(const char* pkg_root, char* mc_out, size_t mc_n, char* o_out,
 		       size_t o_n, char* meta_out, size_t meta_n);
+int is_pkg_artifact_name(const char* name);
 void pkg_file_root(const char* mcfile, char* out, size_t out_len);
 void pkg_mangle_from_root(const char* root, char* out, size_t out_len);
 void pkg_mangle_from_file(const char* mcfile, char* out, size_t out_len);

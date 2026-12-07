@@ -847,8 +847,10 @@ hash_vendor_tree(const char* dir, const char* rel, uint64_t h, int depth) {
 	n = 0;
 	cap = 0;
 	while ((name = host_readdir(d)) != NULL) {
+		/* Build products land beside vendored packages; they are not vendored content. */
 		if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
-		    strcmp(name, ".git") == 0 || strcmp(name, ".modc-vendor-rev") == 0)
+		    strcmp(name, ".git") == 0 || strcmp(name, ".modc-vendor-rev") == 0 ||
+		    is_pkg_artifact_name(name))
 			continue;
 		if (n == cap) {
 			cap = cap ? cap * 2 : 16;

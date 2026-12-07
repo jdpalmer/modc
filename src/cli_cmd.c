@@ -1363,8 +1363,8 @@ format_one(Compiler* c, const char* path) {
 	return 0;
 }
 
-/* True if basename is a package build product (.pkg.mc / .pkg.o / .pkg.meta). */
-static int
+/* True if basename is a package build product (.pkg.mc / .pkg.o / .pkg.meta / .pkg.deps). */
+int
 is_pkg_artifact_name(const char* name) {
 	size_t n;
 
