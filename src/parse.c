@@ -527,7 +527,12 @@ parse_enum_underlying(Compiler* c) {
 	if (!eat(c, PnColon))
 		return NULL;
 	sp = peek(c)->span;
-	t = parse_typename(c);
+	/* An unknown name is not a declspec: parse_typename would take it as a declarator. */
+	t = NULL;
+	if (is_typename(c))
+		t = parse_typename(c);
+	else if (peek(c)->kind == TkIdent)
+		take(c); /* skip it so only the type error is reported */
 	if (t == NULL || is_error(t) || !is_int(t) || t->kind == TyEnum) {
 		if (user_source(c, sp))
 			error_at(c, sp, "enum underlying type must be an integer type");
