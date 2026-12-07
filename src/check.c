@@ -750,10 +750,14 @@ static int swcases_add_range(SwitchCases* sc, int64_t lo, int64_t hi) {
 		sc->overflow = 1;
 		return -1;
 	}
-	for (int64_t v = lo; v <= hi; v++) {
+	for (int64_t v = lo;;) {
 		if (swcases_add(sc, v) < 0) {
 			return -1;
 		}
+		if (v == hi) {
+			break;
+		}
+		v++;
 	}
 	return 0;
 }

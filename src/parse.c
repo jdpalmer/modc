@@ -605,7 +605,8 @@ parse_enum(Compiler* c, int outer_storage) {
 		s->int_val = val;
 		if (ncons < (int)(sizeof(cons) / sizeof(cons[0])))
 			cons[ncons++] = s;
-		val++;
+		if (val < INT64_MAX)
+			val++;
 		if (!eat(c, PnComma))
 			break;
 	}
