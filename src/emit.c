@@ -97,9 +97,17 @@ static char** localslot; /* QBE slot basename; uniquified when names collide */
 static int locals_len;
 static int locals_cap;
 static int loopbrk[MaxControlDepth], loopcont[MaxControlDepth];
-static int loop_defer[MaxControlDepth], loops_len;
+/* Break pops defers to loop/switch entry; continue uses the real loop's depth
+ * (switch push inherits the enclosing loop's continue-defer so loop-body
+ * defers still run). */
+static int loop_brk_defer[MaxControlDepth], loop_cont_defer[MaxControlDepth];
+static int loops_len;
 static DeferFrame deferstk[MaxDeferDepth];
 static int defers_len;
+/* Stack slots allocated during body emit; flushed into @start (QBE rejects
+ * alloc* outside @start — those are dynamic allocas that grow in loops). */
+static int* scratch_w;
+static int scratch_len, scratch_cap;
 static InlineSite* isites;
 static int isites_len;
 static int isites_cap;
@@ -361,8 +369,6 @@ emitsutype(Compiler* c, Type* t) {
 
 	if (t == NULL || t->emit_id < 0)
 		return;
-	if (t->emit_id < 0)
-		return;
 	al = type_align(c, t);
 	if (t->kind == TyUnion) {
 		fprintf(outf, "type :%s = align %d { b %d }\n\n",
@@ -523,6 +529,7 @@ ensure_ranged_symbol(Node* n) {
 		return;
 	snprintf(buf, sizeof(buf), "__rng%d", nrngtmp++);
 	n->symbol = xmalloc(sizeof(*n->symbol));
+	memset(n->symbol, 0, sizeof(*n->symbol));
 	n->symbol->name = xstrdup(buf);
 	n->symbol->kind = SkVar;
 	n->symbol->storage = StLocal;
@@ -1337,7 +1344,8 @@ coerce(Val v, char cls, Type* to) {
 	}
 	r = vtmp(cls, to);
 	if (v.cls == 'w' && cls == 'l') {
-		op = (to && to->is_unsigned) || (v.type && v.type->is_unsigned) ? "extuw" : "extsw";
+		/* Widen by source signedness: (unsigned long)(int)-1 must extsw. */
+		op = (v.type && v.type->is_unsigned) ? "extuw" : "extsw";
 		fprintf(outf, "\t%s =l %s %s\n", r.text, op, v.text);
 		return r;
 	}
@@ -1445,7 +1453,7 @@ emit_shl_check(Compiler* c, Val l, Val r, Type* ty, Span sp) {
 static void
 fpconst(Val* v, Type* t, const char* raw) {
 	char num[64];
-	size_t n, i;
+	size_t n;
 	const char* p;
 
 	p = raw ? raw : "0";
@@ -1468,7 +1476,60 @@ fpconst(Val* v, Type* t, const char* raw) {
 		v->cls = 'd';
 		snprintf(v->text, sizeof(v->text), "d_%s", num);
 	}
-	(void)i;
+}
+
+/*
+ * Truncate a w value to bool/char/short bit-width. Same-class casts are
+ * otherwise no-ops (all share QBE 'w'), and += / ++ return untruncated w.
+ */
+static Val
+fit_scalar(Val v, Type* to) {
+	Type* t;
+	Val r;
+	const char* op;
+
+	t = type_canon(to);
+	if (t == NULL || v.cls != 'w')
+		return v;
+	if (t->kind == TyBool) {
+		r = vtmp('w', to);
+		fprintf(outf, "\t%s =w cnew %s, 0\n", r.text, v.text);
+		return r;
+	}
+	switch (t->kind) {
+	case TyChar:
+	case TyUChar:
+		op = t->is_unsigned ? "extub" : "extsb";
+		break;
+	case TyShort:
+	case TyUShort:
+		op = t->is_unsigned ? "extuh" : "extsh";
+		break;
+	default:
+		return v;
+	}
+	r = vtmp('w', to);
+	fprintf(outf, "\t%s =w %s %s\n", r.text, op, v.text);
+	return r;
+}
+
+/* Reserve an @start stack slot; returns %__scN.addr (emitted before body). */
+static Val
+emit_stack_alloc(Type* t, int w) {
+	Val v;
+
+	if (w < 1)
+		w = 1;
+	if (scratch_len >= scratch_cap) {
+		scratch_cap = scratch_cap ? scratch_cap * 2 : 16;
+		scratch_w = xrealloc(scratch_w, (size_t)scratch_cap * sizeof(*scratch_w));
+	}
+	scratch_w[scratch_len] = w;
+	snprintf(v.text, sizeof(v.text), "%%__sc%d.addr", scratch_len);
+	scratch_len++;
+	v.cls = 'l';
+	v.type = t;
+	return v;
 }
 
 // Normalize any scalar to a word-sized 0/1 for branches and logic ops.
@@ -1774,14 +1835,6 @@ emitinc(Compiler* c, Node* n, int pre, int plus) {
 	if (t && t->kind == TyPtr && t->base)
 		step = type_size(c, t->base);
 	addr = emitlval(c, n->a);
-	if (is_aggr(t)) {
-		cur = emitexpr(c, n->a);
-		neu = vtmp(cur.cls, t);
-		fprintf(outf, "\t%s =%c %s %s, %d\n",
-			neu.text, cur.cls, plus ? "add" : "sub", cur.text, step);
-		emitblit(addr, neu, storewidth(c, t));
-		return pre ? neu : cur;
-	}
 	cur = vtmp(qbe_class(t), t);
 	fprintf(outf, "\t%s =%c %s %s\n", cur.text, cur.cls, loadop(t), addr.text);
 	if (t && is_int(t) && !t->is_unsigned && !is_ptr(t) && step == 1) {
@@ -1795,6 +1848,9 @@ emitinc(Compiler* c, Node* n, int pre, int plus) {
 			neu.text, cur.cls, plus ? "add" : "sub", cur.text, step);
 	}
 	fprintf(outf, "\t%s %s, %s\n", storeop(c, t), neu.text, addr.text);
+	/* store truncates in memory; expression value must match the type width. */
+	if (pre)
+		neu = fit_scalar(neu, t);
 	return pre ? neu : cur;
 }
 
@@ -1891,7 +1947,7 @@ emitexpr_assign(Compiler* c, Node* n) {
 		if (v.cls != qbe_class(n->a->type))
 			v = coerce(v, qbe_class(n->a->type), n->a->type);
 		fprintf(outf, "\t%s %s, %s\n", storeop(c, n->a->type), v.text, addr.text);
-		return v;
+		return fit_scalar(v, n->a->type);
 	}
 	r = emitexpr(c, n->b);
 	if (is_aggr(n->a ? n->a->type : NULL)) {
@@ -2059,10 +2115,8 @@ emitexpr_call(Compiler* c, Node* n, Val v) {
 		ensure_aggregate(n->type);
 		if (n->symbol)
 			snprintf(slot.text, sizeof(slot.text), "%%%s.addr", slot_basename(n->symbol));
-		else {
-			slot = vtmp('l', n->type);
-			fprintf(outf, "\t%s =l alloc8 %d\n", slot.text, storewidth(c, n->type));
-		}
+		else
+			slot = emit_stack_alloc(n->type, storewidth(c, n->type));
 		slot.cls = 'l';
 		if (n->children_len >= 1)
 			p = emitexpr(c, n->children[0]);
@@ -2243,8 +2297,7 @@ emitexpr_call(Compiler* c, Node* n, Val v) {
 
 			ensure_aggregate(n->type);
 			w = storewidth(c, n->type);
-			slot = vtmp('l', n->type);
-			fprintf(outf, "\t%s =l alloc8 %d\n", slot.text, w);
+			slot = emit_stack_alloc(n->type, w);
 			/* Evaluate args before opening call — locals emit loads. */
 			for (ai = 0; ai < na; ai++) {
 				Node* arg = n->children[ai];
@@ -2310,8 +2363,7 @@ emitexpr_call(Compiler* c, Node* n, Val v) {
 				int w;
 
 				w = storewidth(c, at);
-				slot = vtmp('l', c->types.type_void_ptr);
-				fprintf(outf, "\t%s =l alloc8 %d\n", slot.text, w);
+				slot = emit_stack_alloc(c->types.type_void_ptr, w);
 				rv = emitexpr(c, arg);
 				if (rv.cls != 'l' && rv.cls != '@')
 					rv = coerce(rv, 'l', c->types.type_void_ptr);
@@ -2329,8 +2381,7 @@ emitexpr_call(Compiler* c, Node* n, Val v) {
 				w = storewidth(c, at);
 				if (w < 1)
 					w = 1;
-				slot = vtmp('l', c->types.type_void_ptr);
-				fprintf(outf, "\t%s =l alloc8 %d\n", slot.text, w > 8 ? w : 8);
+				slot = emit_stack_alloc(c->types.type_void_ptr, w > 8 ? w : 8);
 				rv = emitexpr(c, arg);
 				/* store value into slot */
 				if (is_aggr(at)) {
@@ -2717,8 +2768,7 @@ emitexpr_tuple(Compiler* c, Node* n) {
 
 	ensure_aggregate(n->type);
 	w = storewidth(c, n->type);
-	slot = vtmp('l', n->type);
-	fprintf(outf, "\t%s =l alloc8 %d\n", slot.text, w);
+	slot = emit_stack_alloc(n->type, w);
 	for (f = n->type->fields, i = 0; f && i < n->children_len; f = f->next, i++) {
 		off = vtmp('l', c->types.type_void_ptr);
 		fprintf(outf, "\t%s =l add %s, %d\n", off.text, slot.text, f->offset);
@@ -2754,8 +2804,7 @@ emitexpr_compound(Compiler* c, Node* n) {
 	if (is_aggr(n->type) || is_array(n->type))
 		ensure_aggregate(n->type);
 	w = storewidth(c, n->type);
-	slot = vtmp('l', n->type);
-	fprintf(outf, "\t%s =l alloc8 %d\n", slot.text, w);
+	slot = emit_stack_alloc(n->type, w);
 	if (n->init->expr && !n->init->is_list) {
 		if (is_array(n->type) && n->init->expr->kind == NdStr &&
 		    n->type->base && type_size(c, n->type->base) == 1)
@@ -2878,7 +2927,9 @@ emitexpr(Compiler* c, Node* n) {
 		if (is_ptr(n->type) && l.cls == 'w')
 			return coerce(l, 'l', n->type);
 		if (cls != l.cls)
-			return coerce(l, cls, n->type);
+			l = coerce(l, cls, n->type);
+		/* char/short/bool share 'w' with int — still need truncate/normalize. */
+		l = fit_scalar(l, n->type);
 		l.type = n->type;
 		return l;
 	case NdAddr:
@@ -2922,8 +2973,7 @@ emitexpr(Compiler* c, Node* n) {
 		stride = type_size(c, elem);
 		if (stride < 1)
 			stride = 1;
-		slot = vtmp('l', n->type);
-		fprintf(outf, "\t%s =l alloc8 %d\n", slot.text, storewidth(c, n->type));
+		slot = emit_stack_alloc(n->type, storewidth(c, n->type));
 		bt = n->a ? n->a->type : NULL;
 		{
 			int64_t flen = 0;
@@ -3057,8 +3107,7 @@ emitexpr(Compiler* c, Node* n) {
 			 * type — never phi with =@. Snapshot both arms into one slot. */
 			ensure_aggregate(n->type);
 			w = storewidth(c, n->type);
-			slot = vtmp('l', n->type);
-			fprintf(outf, "\t%s =l alloc8 %d\n", slot.text, w);
+			slot = emit_stack_alloc(n->type, w);
 			l = asbool(emitexpr(c, n->a));
 			emitjnz(l.text, ttrue, tfalse);
 			emitlbl(ttrue);
@@ -3105,11 +3154,30 @@ emitexpr(Compiler* c, Node* n) {
 	}
 }
 
-// Push break/continue targets and the defer depth at loop entry.
+// Push break/continue targets and defer depths at loop/switch entry.
 static void
 pushloop(Compiler* c, int brk, int cont) {
 	if (loops_len < MaxControlDepth) {
-		loop_defer[loops_len] = defers_len;
+		loop_brk_defer[loops_len] = defers_len;
+		loop_cont_defer[loops_len] = defers_len;
+		loopbrk[loops_len] = brk;
+		loopcont[loops_len] = cont;
+		loops_len++;
+	} else
+		error_at(c, emit_curfn ? emit_curfn->span : (Span){0},
+			 "control-flow nesting exceeds implementation limit of %d",
+			 MaxControlDepth);
+}
+
+/* Switch: break pops to switch entry; continue inherits enclosing loop depths. */
+static void
+pushloop_switch(Compiler* c, int brk, int cont) {
+	int cont_defer;
+
+	cont_defer = loops_len > 0 ? loop_cont_defer[loops_len - 1] : defers_len;
+	if (loops_len < MaxControlDepth) {
+		loop_brk_defer[loops_len] = defers_len;
+		loop_cont_defer[loops_len] = cont_defer;
 		loopbrk[loops_len] = brk;
 		loopcont[loops_len] = cont;
 		loops_len++;
@@ -3398,7 +3466,6 @@ static void
 emit_local_init(Compiler* c, Val base, Type* t, Initializer* in, int off) {
 	Val dest, r;
 	char cls;
-	int w, i;
 
 	if (t == NULL || in == NULL)
 		return;
@@ -3407,16 +3474,13 @@ emit_local_init(Compiler* c, Val base, Type* t, Initializer* in, int off) {
 		return;
 	}
 	if (t->kind == TyArray) {
-		w = t->base ? type_size(c, t->base) : 4;
 		if (in->expr && in->expr->kind == NdStr && t->base && type_size(c, t->base) == 1) {
 			dest = emit_addr_off(base, off);
 			emit_local_string_init(c, dest, t, in->expr);
 			return;
 		}
 		emit_local_init(c, base, t->base, in, off);
-		for (i = 1; i < t->len; i++)
-			; /* remaining elements already zeroed by caller */
-		(void)w;
+		/* Remaining elements already zeroed by caller. */
 		return;
 	}
 	if (!in->expr)
@@ -3494,7 +3558,8 @@ emitstmt_ret(Compiler* c, Node* n) {
 			if (n->children[i]->kind == NdDefer)
 				add_defer(c, n->children[i]->a);
 			else
-				fallen = emitstmt_ret(c, n->children[i]) || fallen;
+				/* Fallthrough state of the latest stmt (a label clears it). */
+				fallen = emitstmt_ret(c, n->children[i]);
 		}
 		if (!fallen)
 			pop_defer_frame(c);
@@ -3570,13 +3635,13 @@ emitstmt_ret(Compiler* c, Node* n) {
 		return 0;
 	case NdBreak:
 		if (loops_len > 0)
-			emit_defers_until(c, loop_defer[loops_len - 1]);
+			emit_defers_until(c, loop_brk_defer[loops_len - 1]);
 		if (loops_len > 0)
 			emitjmp(loopbrk[loops_len - 1]);
 		return 1;
 	case NdContinue:
 		if (loops_len > 0)
-			emit_defers_until(c, loop_defer[loops_len - 1]);
+			emit_defers_until(c, loop_cont_defer[loops_len - 1]);
 		if (loops_len > 0)
 			emitjmp(loopcont[loops_len - 1]);
 		return 1;
@@ -3710,7 +3775,7 @@ emitstmt_ret(Compiler* c, Node* n) {
 			emitlbl(t);
 		}
 		emitjmp(def);
-		pushloop(c, t3, loops_len > 0 ? loopcont[loops_len - 1] : 0);
+		pushloop_switch(c, t3, loops_len > 0 ? loopcont[loops_len - 1] : 0);
 		fallen = emitstmt_ret(c, n->b);
 		if (!fallen)
 			emitjmp(t3);
@@ -3811,20 +3876,11 @@ emitfunc(Compiler* c, Node* fn) {
 	has_aggregate_ret_slot = 0;
 	collect(c, fn->a);
 	register_inline_sites(c, fn->a);
-	for (i = 0; i < (ty ? ty->params_len : 0); i++) {
-		if (ty->param_names && ty->param_names[i]) {
-			Symbol* p = NULL;
-			int j;
-			/* find from locals already collected; if missing, dummy */
-			for (j = 0; j < locals_len; j++)
-				if (strcmp(locals[j]->name, ty->param_names[i]) == 0)
-					p = locals[j];
-			(void)p;
-		}
-	}
 	if (is_aggr(ret))
 		ensure_aggregate(ret);
-	fputs("export function ", outf);
+	if (s->storage != StStatic && s->storage != StLocal)
+		fputs("export ", outf);
+	fputs("function ", outf);
 	if (ret && ret->kind == TyVoid)
 		fprintf(outf, "$%s(", symbol_link_name(s));
 	else {
@@ -3872,14 +3928,15 @@ emitfunc(Compiler* c, Node* fn) {
 				for (j = 0; j < locals_len; j++)
 					if (strcmp(locals[j]->name, ty->param_names[i]) == 0)
 						found = 1;
-				if (!found) {
-					Symbol* ps = xmalloc(sizeof(*ps));
-					ps->name = ty->param_names[i];
-					ps->kind = SkVar;
-					ps->storage = StParam;
-					ps->type = ty->params[i];
-					addlocal(ps, ty->params[i], 1);
-				}
+			if (!found) {
+				Symbol* ps = xmalloc(sizeof(*ps));
+				memset(ps, 0, sizeof(*ps));
+				ps->name = ty->param_names[i];
+				ps->kind = SkVar;
+				ps->storage = StParam;
+				ps->type = ty->params[i];
+				addlocal(ps, ty->params[i], 1);
+			}
 			}
 		}
 		if (ty->is_varargs) {
@@ -3888,39 +3945,70 @@ emitfunc(Compiler* c, Node* fn) {
 			fputs("...", outf);
 		}
 	}
-	fputs(") {\n@start\n", outf);
+	fputs(") {\n", outf);
 	emit_curfn = fn;
-	emitallocs(c);
-	if (slice_main && args_name) {
-		const char* sn = args_name;
-		int j;
-
-		for (j = 0; j < locals_len; j++) {
-			if (locals[j]->name && strcmp(locals[j]->name, args_name) == 0) {
-				sn = localslot[j] ? localslot[j] : args_name;
-				break;
-			}
-		}
-		fprintf(outf, "\tcall $__modc_main_args(w %%argc, l %%argv, l %%%s.addr)\n", sn);
-	}
-	emit_recv_null_check(c, fn);
+	scratch_len = 0;
+	/* Name the aggregate ret slot before body emit so returns can blit into it. */
 	if (is_aggr(ret)) {
-		int align, width;
-
-		width = storewidth(c, ret);
-		align = type_align(c, ret);
 		aggregate_ret_slot = vtmp('l', type_ptr(c, ret));
-		fprintf(outf, "\t%s =l %s %d\n", aggregate_ret_slot.text,
-			align >= 8 ? "alloc8" : "alloc4", width);
 		has_aggregate_ret_slot = 1;
 	}
-	returned = emitstmt_ret(c, fn->a);
-	emit_curfn = NULL;
-	if (!returned) {
-		if (ret && ret->kind == TyVoid)
-			fputs("\tret\n", outf);
-		else
-			fputs("\tret 0\n", outf);
+	/*
+	 * Emit the body into a memstream first so emit_stack_alloc can collect
+	 * sizes, then write @start allocs (locals + scratches) before the body.
+	 * QBE treats alloc* outside @start as a dynamic alloca.
+	 */
+	{
+		FILE* bodyf;
+		FILE* save;
+		char* body_buf = NULL;
+		size_t body_len = 0;
+
+		bodyf = open_memstream(&body_buf, &body_len);
+		if (bodyf == NULL)
+			die("open_memstream");
+		save = outf;
+		outf = bodyf;
+		returned = emitstmt_ret(c, fn->a);
+		if (!returned) {
+			if (ret && ret->kind == TyVoid)
+				fputs("\tret\n", outf);
+			else
+				fputs("\tret 0\n", outf);
+		}
+		if (fclose(bodyf) != 0)
+			die("fclose memstream");
+		outf = save;
+		emit_curfn = NULL;
+
+		fputs("@start\n", outf);
+		emitallocs(c);
+		for (i = 0; i < scratch_len; i++)
+			fprintf(outf, "\t%%__sc%d.addr =l alloc8 %d\n", i, scratch_w[i]);
+		if (is_aggr(ret)) {
+			int align, width;
+
+			width = storewidth(c, ret);
+			align = type_align(c, ret);
+			fprintf(outf, "\t%s =l %s %d\n", aggregate_ret_slot.text,
+				align >= 8 ? "alloc8" : "alloc4", width);
+		}
+		if (slice_main && args_name) {
+			const char* sn = args_name;
+			int j;
+
+			for (j = 0; j < locals_len; j++) {
+				if (locals[j]->name && strcmp(locals[j]->name, args_name) == 0) {
+					sn = localslot[j] ? localslot[j] : args_name;
+					break;
+				}
+			}
+			fprintf(outf, "\tcall $__modc_main_args(w %%argc, l %%argv, l %%%s.addr)\n", sn);
+		}
+		emit_recv_null_check(c, fn);
+		if (body_len && body_buf)
+			fwrite(body_buf, 1, body_len, outf);
+		free(body_buf);
 	}
 	fputs("}\n\n", outf);
 }
