@@ -428,8 +428,9 @@ da_expr(Compiler* c, Node* n, DAState* st, int as_lval) {
 	case NdSubrange:
 	case NdDot:
 	case NdTupleLit:
+		/* p.x on a pointer p reads p even as a store target. */
 		da_expr(c, n->a, st,
-			as_lval && (n->kind == NdDot || n->kind == NdIndex));
+			as_lval && n->kind == NdDot && !is_ptr(n->a ? n->a->type : NULL));
 		da_expr(c, n->b, st, 0);
 		da_expr(c, n->c, st, 0);
 		for (i = 0; i < n->children_len; i++)
