@@ -795,6 +795,9 @@ Type* promote(Compiler* c, Type* t) {
 		return t;
 	if (t->kind == TyPtr || t->kind == TyArray || t->kind == TyFunc)
 		return decay(c, t);
+	/* Fixed-underlying enums promote like their integer type (headers). */
+	if (t->kind == TyEnum)
+		t = type_canon(t);
 	if (t->kind == TyLLong || t->kind == TyULLong)
 		return t;
 	if (t->kind == TyLong || t->kind == TyULong)
