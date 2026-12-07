@@ -98,7 +98,7 @@ da_all_fields_mask(Type* t) {
 	n = da_field_count(t);
 	if (n <= 0)
 		return 1ULL;
-	return (1ULL << n) - 1ULL;
+	return n == 64 ? ~0ULL : (1ULL << n) - 1ULL;
 }
 
 static int
