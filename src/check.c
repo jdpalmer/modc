@@ -3952,29 +3952,38 @@ esc_walk_block_children(Compiler* c, EscapeState* st, Node* n) {
 /* One loop iteration from the head: cond/body/step in execution order. */
 static void
 esc_walk_loop_iter(Compiler* c, EscapeState* st, Node* n, EscEdge* cont) {
-	int i;
+	Node* body;
+	int i, exits;
 
 	if (n->kind == NdDo) {
 		esc_walk_stmt(c, st, n->a);
-		esc_edge_merge(st, cont);
-		esc_check_expr_use(c, st, n->b);
-		esc_walk_stmt(c, st, n->b);
-		return;
-	}
-	if (n->kind == NdWhile) {
+		body = n->a;
+	} else if (n->kind == NdWhile) {
 		esc_check_expr_use(c, st, n->a);
 		esc_walk_stmt(c, st, n->a);
 		esc_walk_stmt(c, st, n->b);
-		esc_edge_merge(st, cont);
-		return;
+		body = n->b;
+	} else {
+		esc_check_expr_use(c, st, n->b);
+		esc_walk_stmt(c, st, n->b);
+		for (i = 0; i < n->children_len; i++)
+			esc_walk_stmt(c, st, n->children[i]);
+		body = n->children_len > 0 ? n->children[0] : NULL;
 	}
-	esc_check_expr_use(c, st, n->b);
-	esc_walk_stmt(c, st, n->b);
-	for (i = 0; i < n->children_len; i++)
-		esc_walk_stmt(c, st, n->children[i]);
+	exits = stmt_always_exits(body);
+	if (exits)
+		esc_restore_dead(st, NULL, 0);
+	/* Keep owned bits for leak reporting, including locals on exiting paths. */
 	esc_edge_merge(st, cont);
-	esc_check_expr_use(c, st, n->c);
-	esc_walk_stmt(c, st, n->c);
+	if (exits && !cont->hit)
+		return;
+	if (n->kind == NdDo) {
+		esc_check_expr_use(c, st, n->b);
+		esc_walk_stmt(c, st, n->b);
+	} else if (n->kind == NdFor) {
+		esc_check_expr_use(c, st, n->c);
+		esc_walk_stmt(c, st, n->c);
+	}
 }
 
 /*

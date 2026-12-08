@@ -45,6 +45,7 @@ format: $(MODC)
 		! -path './build/*' \
 		! -path './test/format/messy.mc' \
 		! -path './test/format/str_style.mc' \
+		! -path './test/special/diag_tabs.mc' \
 		! -path './test/pp_file_line_ok.mc' \
 		! -path './test/pp_file_line_test.mc' \
 		-print0 | while IFS= read -r -d '' f; do \
@@ -61,6 +62,7 @@ format-check: $(MODC)
 		! -path './build/*' \
 		! -path './test/format/messy.mc' \
 		! -path './test/format/str_style.mc' \
+		! -path './test/special/diag_tabs.mc' \
 		! -path './test/pp_file_line_ok.mc' \
 		! -path './test/pp_file_line_test.mc' \
 		>$(BUILD)/fmtchk.list; \
@@ -101,6 +103,18 @@ check: $(MODC)
 	./modc test test/special/cli_args_test.mc -- a b
 	./modc test -M test test/testdriver
 	./modc selftest
+	# Earlier malformed declarations must not be hidden by later type errors.
+	@./modc check test/decl_syntax_fail.mc >$(BUILD)/decl_syntax.out 2>&1; test $$? -ne 0
+	@grep -q 'unexpected string literal in declaration' $(BUILD)/decl_syntax.out
+	@! grep -q "unknown type 'Missing'" $(BUILD)/decl_syntax.out
+	@./modc check test/decl_unknown_global_fail.mc >$(BUILD)/decl_unknown_global.out 2>&1; test $$? -ne 0
+	@grep -q "unknown type 'Missing'" $(BUILD)/decl_unknown_global.out
+	@! grep -q "unknown type 'Another'" $(BUILD)/decl_unknown_global.out
+	# Carets must follow the lexer's expanded tab columns.
+	@./modc check test/special/diag_tabs.mc >$(BUILD)/diag_tabs.out 2>&1; test $$? -ne 0
+	@grep -Fx "$$(printf '  \t  ^')" $(BUILD)/diag_tabs.out >/dev/null
+	@grep -Fx "$$(printf '  \t\t^')" $(BUILD)/diag_tabs.out >/dev/null
+	@grep -Fx "$$(printf '  \t         ^')" $(BUILD)/diag_tabs.out >/dev/null
 
 	# Driver must fail the process when typecheck prints errors (no pipeline masking).
 	@./modc build -o $(BUILD)/dead_init_fail_bin test/dead_init_fail.mc \

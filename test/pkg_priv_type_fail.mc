@@ -1,4 +1,4 @@
-// fail: F:undeclared identifier Priv
+// fail: F:unknown type 'Priv'
 
 #include "pkg_priv"
 

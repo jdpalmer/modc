@@ -224,6 +224,19 @@ find_prescan_func(Compiler* c, const char* name, Type* ty, int isoverload) {
 	return NULL;
 }
 
+static Type*
+ms_int_type(Compiler* c, const char* name) {
+	if (strcmp(name, "__int64") == 0 || strcmp(name, "_int64") == 0)
+		return c->types.type_llong;
+	if (strcmp(name, "__int32") == 0 || strcmp(name, "_int32") == 0)
+		return c->types.type_int;
+	if (strcmp(name, "__int16") == 0 || strcmp(name, "_int16") == 0)
+		return c->types.type_short;
+	if (strcmp(name, "__int8") == 0 || strcmp(name, "_int8") == 0)
+		return c->types.type_char;
+	return NULL;
+}
+
 // True when a token can start a typename in a cast or declaration.
 static int
 is_typename_tok(Compiler* c, Tok* t) {
@@ -290,6 +303,21 @@ static int eat_attr_specifier(Compiler* c, unsigned* flags);
 static unsigned parse_attr_seq(Compiler* c);
 static void apply_decl_attrs(Compiler* c, Symbol* s, unsigned flags);
 static int eat_pragma_op(Compiler* c);
+
+static void
+error_missing_decl_type(Compiler* c) {
+	Tok* t = peek(c);
+	Tok* next = peekn(c, 1);
+
+	if (t->kind == TkIdent &&
+	    (next->kind == TkIdent || (next->kind == TkPunct &&
+	     (next->punct == PnStar || next->punct == PnLbrack))))
+		error_tok(c, t, "unknown type '%s'", t->s);
+	else if (t->kind == TkIdent)
+		error_tok(c, t, "expected type specifier before '%s'", t->s);
+	else
+		error_tok(c, t, "expected type specifier");
+}
 
 /* C23 standard attribute flags collected from [[...]] sequences. */
 enum {
@@ -401,16 +429,27 @@ parse_struct(Compiler* c, int kind, int outer_storage) {
 	}
 	tail = &t->fields;
 	while (!at(c, PnRbrace) && peek(c)->kind != TkEof) {
-		int pos_member;
+		int pos_member, errors;
+		Span member_sp;
 
 		if (at(c, PnSemi)) {
 			take(c);
 			continue;
 		}
 		pos_member = c->lex.pos;
+		member_sp = peek(c)->span;
 		storage = StNone;
 		saw = 0;
+		errors = c->diag.error_count;
 		base = parse_declspec(c, &storage, &saw);
+		if (!saw && user_source(c, member_sp)) {
+			if (c->diag.error_count == errors)
+				error_missing_decl_type(c);
+			while (!at(c, PnSemi) && !at(c, PnRbrace) && peek(c)->kind != TkEof)
+				take(c);
+			eat(c, PnSemi);
+			continue;
+		}
 		if (!saw)
 			base = c->types.type_int;
 		fname = NULL;
@@ -1107,17 +1146,7 @@ parse_declspec(Compiler* c, int* storage, int* saw_type) {
 		}
 		/* MSVC __intN types (Windows SDK / CRT headers). */
 		if (peek(c)->kind == TkIdent && peek(c)->s && peek(c)->s[0] == '_') {
-			const char* in = peek(c)->s;
-			Type* it = NULL;
-
-			if (strcmp(in, "__int64") == 0 || strcmp(in, "_int64") == 0)
-				it = c->types.type_llong;
-			else if (strcmp(in, "__int32") == 0 || strcmp(in, "_int32") == 0)
-				it = c->types.type_int;
-			else if (strcmp(in, "__int16") == 0 || strcmp(in, "_int16") == 0)
-				it = c->types.type_short;
-			else if (strcmp(in, "__int8") == 0 || strcmp(in, "_int8") == 0)
-				it = c->types.type_char;
+			Type* it = ms_int_type(c, peek(c)->s);
 			if (it) {
 				take(c);
 				t = it;
@@ -3662,6 +3691,14 @@ parse_stmt(Compiler* c) {
 		parse_local_decl_attrs(c, n, attrs);
 		return n;
 	}
+	if (user_source(c, sp) && peek(c)->kind == TkIdent &&
+	    peekn(c, 1)->kind == TkIdent && symbol_lookup(c, peek(c)->s) == NULL) {
+		error_missing_decl_type(c);
+		symbol_define(c, peekn(c, 1)->s, SkVar, c->types.type_error,
+			      StLocal, peekn(c, 1)->span);
+		skip_to_balance(c);
+		return node(NdSkip, sp);
+	}
 	if (attrs)
 		error_at(c, sp, "attribute not allowed here");
 	if (eatkw(c, KwIf)) {
@@ -4214,7 +4251,7 @@ parse_auto_local(Compiler* c, Node* blk, Span sp, unsigned attrs) {
 // Parse one local variable declaration and append it to a block.
 static void
 parse_local_decl_attrs(Compiler* c, Node* blk, unsigned attrs) {
-	int storage, saw, isoverload;
+	int storage, saw, isoverload, errors;
 	Type *base, *ty;
 	char* name;
 	Symbol* s;
@@ -4240,10 +4277,17 @@ parse_local_decl_attrs(Compiler* c, Node* blk, unsigned attrs) {
 	storage = StNone;
 	saw = 0;
 	pending_decl_attrs = 0;
+	errors = c->diag.error_count;
 	base = parse_declspec(c, &storage, &saw);
 	attrs |= pending_decl_attrs;
 	pending_decl_attrs = 0;
 	attrs |= parse_attr_seq(c);
+	if (!saw && user_source(c, sp)) {
+		if (c->diag.error_count == errors)
+			error_missing_decl_type(c);
+		skip_to_balance(c);
+		return;
+	}
 	if (at(c, PnSemi)) {
 		take(c);
 		return;
@@ -4340,7 +4384,7 @@ eat_pragma_op(Compiler* c) {
 // Parse a top-level or in-function declaration or function definition.
 static void
 parse_decl_or_def(Compiler* c, int in_func) {
-	int storage, saw, i, isoverload, ismethod;
+	int storage, saw, i, isoverload, ismethod, errors;
 	Type *base, *ty, *recv_ty;
 	char *name, *recv_name, *recv_tag;
 	char* doc;
@@ -4385,6 +4429,7 @@ parse_decl_or_def(Compiler* c, int in_func) {
 	storage = StNone;
 	saw = 0;
 	pending_decl_attrs = 0;
+	errors = c->diag.error_count;
 	if (at(c, PnLparen) && peek_tuple_type(c)) {
 		base = parse_tuple_type(c);
 		saw = 1;
@@ -4401,6 +4446,13 @@ parse_decl_or_def(Compiler* c, int in_func) {
 	attrs |= parse_attr_seq(c);
 	/* Anon-enum attach runs inside parse_declspec; stop sharing doc now. */
 	parse_decl_doc = NULL;
+	if (!saw && user_source(c, sp)) {
+		if (c->diag.error_count == errors)
+			error_missing_decl_type(c);
+		free(doc);
+		skip_to_balance(c);
+		return;
+	}
 	/*
 	 * Tag-only defs (`struct Point { … };` / `enum Color { … };`) have no
 	 * declarator name — attach the pending doc to the SkTag instead of
@@ -4781,6 +4833,46 @@ prescan_unit_type_names(Compiler* c) {
 	}
 }
 
+// Reject impossible declaration starts before parsing any type bodies.
+void
+prescan_unit_decl_starts(Compiler* c) {
+	c->lex.pos = 0;
+	while (peek(c)->kind != TkEof && !c->diag.fatal) {
+		int pos = c->lex.pos;
+
+		if (eat(c, PnSemi))
+			continue;
+		while (eat_pragma_op(c))
+			;
+		while (eat_attr_specifier(c, NULL))
+			;
+		while (is_storage(c) || atkw(c, KwConst)) {
+			int is_const = atkw(c, KwConst);
+			take(c);
+			if (is_const)
+				eat(c, PnQuestion);
+			while (eat_attr_specifier(c, NULL))
+				;
+		}
+		if (user_source(c, peek(c)->span) && peek(c)->kind == TkIdent) {
+			Tok* next = peekn(c, 1);
+
+			if (next->kind != TkIdent && next->kind != TkKw &&
+			    !(next->kind == TkPunct &&
+			      (next->punct == PnStar || next->punct == PnLbrack ||
+			       next->punct == PnLparen || next->punct == PnSemi ||
+			       next->punct == PnEq))) {
+				if (next->kind == TkString)
+					error_tok(c, next, "unexpected string literal in declaration");
+				else
+					error_tok(c, next, "expected declarator after '%s'", peek(c)->s);
+			}
+		}
+		c->lex.pos = pos;
+		skip_toplevel_semi(c);
+	}
+}
+
 // Parse typedefs and tag definitions (bodies); stubs should already exist.
 void
 prescan_unit_type_bodies(Compiler* c) {
@@ -4792,6 +4884,13 @@ prescan_unit_type_bodies(Compiler* c) {
 		}
 		while (eat_pragma_op(c))
 			;
+		if (!c->opt.iface_import && user_source(c, peek(c)->span) &&
+		    peek(c)->kind == TkIdent && ms_int_type(c, peek(c)->s) == NULL &&
+		    !is_typename(c) && symbol_lookup(c, peek(c)->s) == NULL &&
+		    !is_vendor_attr_ident(peek(c)->s) && strcmp(peek(c)->s, "Slice") != 0) {
+			error_missing_decl_type(c);
+			break;
+		}
 		if (atkw(c, KwStaticAssert)) {
 			parse_static_assert(c);
 			continue;

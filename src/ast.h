@@ -861,6 +861,7 @@ void pp_run(Compiler* c);
 
 // Parse
 void prescan_unit_type_names(Compiler* c);
+void prescan_unit_decl_starts(Compiler* c);
 void prescan_unit_type_bodies(Compiler* c);
 void prescan_unit_funcs(Compiler* c);
 void parse_unit(Compiler* c);

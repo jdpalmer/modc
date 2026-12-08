@@ -404,6 +404,19 @@ compile_graph(Compiler* c, char** files, int nfiles, char** exports, char** expo
 		}
 	}
 	for (i = 0; r == 0 && i < nfiles; i++) {
+		c->paths.infile = cache[i].infile;
+		c->lex.tokens = cache[i].tokens;
+		c->lex.tokens_len = cache[i].tokens_len;
+		c->lex.tokens_cap = cache[i].tokens_cap;
+		prescan_unit_decl_starts(c);
+		c->lex.tokens = NULL;
+		c->lex.tokens_len = 0;
+		c->lex.tokens_cap = 0;
+		c->paths.infile = NULL;
+		if (c->diag.error_count)
+			r = 1;
+	}
+	for (i = 0; r == 0 && i < nfiles; i++) {
 		if (profile)
 			t0 = now_sec();
 		c->paths.infile = cache[i].infile;

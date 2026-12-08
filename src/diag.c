@@ -347,6 +347,20 @@ void die(const char* fmt, ...) {
 	exit(1);
 }
 
+static int
+caret_prefix_len(const char* line, int len, int target) {
+	int i, col;
+
+	col = 1;
+	for (i = 0; i < len && col < target; i++) {
+		if (line[i] == '\t')
+			col = (col + 7) / 8 * 8 + 1;
+		else
+			col++;
+	}
+	return i;
+}
+
 // User-facing error at a source span: message, caret underline, and fatal after MaxErr.
 void error_at(Compiler* c, Span sp, const char* fmt, ...) {
 	va_list ap;
@@ -437,8 +451,9 @@ void error_at(Compiler* c, Span sp, const char* fmt, ...) {
 		if (!c->diag.quiet_diag) {
 			fprintf(stderr, "  %.*s\n  ", len, line);
 			col = sp.col > 0 ? sp.col : 1;
-			for (i = 1; i < col && i <= len; i++)
-				fputc(line[i - 1] == '\t' ? '\t' : ' ', stderr);
+			col = caret_prefix_len(line, len, col);
+			for (i = 0; i < col; i++)
+				fputc(line[i] == '\t' ? '\t' : ' ', stderr);
 			if (color_enabled(stderr)) {
 				fputs(COL_BOLD COL_GREEN, stderr);
 				fputc('^', stderr);
@@ -455,8 +470,9 @@ void error_at(Compiler* c, Span sp, const char* fmt, ...) {
 			n = snprintf(caret, sizeof(caret), "  %.*s\n  ", len, line);
 			if (n > 0 && (size_t)n < sizeof(caret)) {
 				col = sp.col > 0 ? sp.col : 1;
-				for (i = 1; i < col && i <= len && n + 1 < (int)sizeof(caret); i++)
-					caret[n++] = line[i - 1] == '\t' ? '\t' : ' ';
+				col = caret_prefix_len(line, len, col);
+				for (i = 0; i < col && n + 1 < (int)sizeof(caret); i++)
+					caret[n++] = line[i] == '\t' ? '\t' : ' ';
 				if (n + 2 < (int)sizeof(caret)) {
 					caret[n++] = '^';
 					caret[n++] = '\n';
