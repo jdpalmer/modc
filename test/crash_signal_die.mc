@@ -1,5 +1,5 @@
 /* Fault signal: cleanup then a short stderr line, then re-raise. */
-import "crash";
+#include <crash>
 #include <signal.h>
 #include <unistd.h>
 

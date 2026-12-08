@@ -1,8 +1,8 @@
 /*
  * Package vendoring: modc.ini → modc.lock → vendor/
  *
- * Resolves git dependencies, dedupes by import name, and materializes a flat
- * vendor/ tree for the existing import resolver.
+ * Resolves git dependencies, dedupes by package name, and materializes a flat
+ * vendor/ tree for package include resolution.
  */
 #include "ast.h"
 #include "ini.h"
@@ -295,7 +295,7 @@ same_git_url(const char* a, const char* b) {
 	return a && b && strcmp(a, b) == 0;
 }
 
-// Index of a locked package by import name, or -1 when not yet resolved.
+// Index of a locked package by package name, or -1 when not yet resolved.
 static int
 locked_find(LockedPkg* pkgs, int n, const char* name) {
 	int i;
@@ -525,7 +525,7 @@ read_transitive(const char* srcdir, DepSpec** out, int* out_len) {
 	return 0;
 }
 
-// Breadth-first resolve of the full dependency graph, deduping by import name.
+// Breadth-first resolve of the full dependency graph, deduping by package name.
 static int
 resolve_graph(VendorCtx* ctx, DepSpec* roots, int nroots, LockedPkg* out, int* out_len) {
 	DepSpec queue[MaxQueue];

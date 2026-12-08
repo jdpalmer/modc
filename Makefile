@@ -112,7 +112,7 @@ check: $(MODC)
 		>$(BUILD)/dead_init_fail_check.out 2>$(BUILD)/dead_init_fail_check.err; \
 		test $$? -eq 0
 	@! grep -q "initializer of" $(BUILD)/dead_init_fail_check.err
-	@./modc build -o $(BUILD)/extern_visibility test/extern_proto_visibility_fail.mc \
+	@./modc build -M test -o $(BUILD)/extern_visibility test/extern_proto_visibility_fail.mc \
 		>$(BUILD)/extern_visibility.out 2>&1; test $$? -ne 0
 	@grep -q "undeclared identifier c_add_one" $(BUILD)/extern_visibility.out
 	@./modc build -o $(BUILD)/extern_scope test/extern_scope \
@@ -207,9 +207,9 @@ check-special: $(MODC)
 	./modc vendor -C $(BUILD)/vendor_app
 	./modc build $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin
 	$(BUILD)/vendor_app-bin
-	# [package] root=: materialize .mc tree only; import works without consumer subdir.
+	# [package] root=: materialize .mc tree only; package include works without consumer subdir.
 	@printf '[deps.rooted]\ngit = file://$(BUILD)/vrepos/rooted\ntag = v1\n' > $(BUILD)/vendor_rooted/modc.ini
-	@printf '%s\n' 'import "rooted";' 'int main() { return rooted_val() == 3 ? 0 : 1; }' \
+	@printf '%s\n' '#include <rooted>' 'int main() { return rooted_val() == 3 ? 0 : 1; }' \
 		> $(BUILD)/vendor_rooted/main.mc
 	./modc vendor -C $(BUILD)/vendor_rooted
 	@test -f $(BUILD)/vendor_rooted/vendor/rooted/mod.mc
@@ -223,7 +223,7 @@ check-special: $(MODC)
 	@grep -q 'cache hit pkg engine' $(BUILD)/vendor_freeze.log
 	@grep -q 'cache hit graph' $(BUILD)/vendor_freeze.log
 	./modc vendor --check -C $(BUILD)/vendor_app
-	@printf '%s\n' 'import "log";' 'int engine_val() { log_ping(); return 7; } /* touch */' \
+	@printf '%s\n' '#include <log>' 'int engine_val() { log_ping(); return 7; } /* touch */' \
 		> $(BUILD)/vendor_app/vendor/engine/mod.mc
 	@./modc vendor --check -C $(BUILD)/vendor_app >$(BUILD)/vendor_check_edit.out 2>&1; test $$? -ne 0
 	@grep -Fq 'vendor/engine is stale' $(BUILD)/vendor_check_edit.out
@@ -243,7 +243,7 @@ check-special: $(MODC)
 	./modc vendor -C $(BUILD)/vendor_app
 	./modc build $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin
 	@rm -f $(BUILD)/vendor_app/vendor/engine/.modc-vendor-rev
-	@printf '%s\n' 'import "log";' 'int engine_val() { log_ping(); return 7; } /* rev */' \
+	@printf '%s\n' '#include <log>' 'int engine_val() { log_ping(); return 7; } /* rev */' \
 		> $(BUILD)/vendor_app/vendor/engine/mod.mc
 	./modc build -v $(BUILD)/vendor_app/main.mc -o $(BUILD)/vendor_app-bin \
 		2>&1 | tee $(BUILD)/vendor_freeze_rev.log
@@ -293,7 +293,7 @@ check-special: $(MODC)
 	@printf '%s\n' '#include "secret.h"' 'int a_val() { return SECRET; }' \
 		> $(BUILD)/cache_stale/roots/pkg_a/mod.mc
 	@printf '%s\n' 'int b_val() { return 1; }' > $(BUILD)/cache_stale/roots/pkg_b/mod.mc
-	@printf '%s\n' 'import "pkg_a";' 'import "pkg_b";' \
+	@printf '%s\n' '#include <pkg_a>' '#include <pkg_b>' \
 		'int main() { return a_val() + b_val() == 8 ? 0 : 1; }' \
 		> $(BUILD)/cache_stale/deps_app/main.mc
 	./modc build -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/deps_app/main.mc \
@@ -316,7 +316,7 @@ check-special: $(MODC)
 	@printf '%s\n' 'enum { EXT_SECRET = 11 };' > $(BUILD)/cache_stale/extinc/ext.h
 	@printf '%s\n' '#include "ext.h"' 'int ext_val() { return EXT_SECRET; }' \
 		> $(BUILD)/cache_stale/roots/pkg_ext/mod.mc
-	@printf '%s\n' 'import "pkg_ext";' 'int main() { return ext_val() == 11 ? 0 : 1; }' \
+	@printf '%s\n' '#include <pkg_ext>' 'int main() { return ext_val() == 11 ? 0 : 1; }' \
 		> $(BUILD)/cache_stale/ext_app/main.mc
 	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
 		$(BUILD)/cache_stale/ext_app/main.mc -o $(BUILD)/cache_stale/ext_out
@@ -327,7 +327,7 @@ check-special: $(MODC)
 		>$(BUILD)/cache_stale/ext_hdr.log 2>&1
 	@grep -q 'cache miss pkg pkg_ext' $(BUILD)/cache_stale/ext_hdr.log
 	$(BUILD)/cache_stale/ext_out; test $$? -ne 0
-	@printf '%s\n' 'import "pkg_ext";' 'int main() { return ext_val() == 12 ? 0 : 1; }' \
+	@printf '%s\n' '#include <pkg_ext>' 'int main() { return ext_val() == 12 ? 0 : 1; }' \
 		> $(BUILD)/cache_stale/ext_app/main.mc
 	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
 		$(BUILD)/cache_stale/ext_app/main.mc -o $(BUILD)/cache_stale/ext_out
@@ -340,7 +340,7 @@ check-special: $(MODC)
 	@printf '%s\n' 'int c_secret(void);' > $(BUILD)/cache_stale/roots/pkg_cext/shim.h
 	@printf '%s\n' '#pragma modc c_sources("shim.c")' '#include "shim.h"' \
 		'int cext_val() { return c_secret(); }' > $(BUILD)/cache_stale/roots/pkg_cext/mod.mc
-	@printf '%s\n' 'import "pkg_cext";' 'int main() { return cext_val() == 22 ? 0 : 1; }' \
+	@printf '%s\n' '#include <pkg_cext>' 'int main() { return cext_val() == 22 ? 0 : 1; }' \
 		> $(BUILD)/cache_stale/cext_app/main.mc
 	./modc build -M $(BUILD)/cache_stale/roots -I $(BUILD)/cache_stale/extinc \
 		$(BUILD)/cache_stale/cext_app/main.mc -o $(BUILD)/cache_stale/cext_out
@@ -353,7 +353,7 @@ check-special: $(MODC)
 		> $(BUILD)/cache_stale/roots/pkg_lib/mod.mc
 	@printf '%s\n' 'int other_val() { return 1; }' \
 		> $(BUILD)/cache_stale/roots/pkg_other/mod.mc
-	@printf '%s\n' 'import "pkg_lib";' 'import "pkg_other";' \
+	@printf '%s\n' '#include <pkg_lib>' '#include <pkg_other>' \
 		'int main() { return (lib_add(1.0) == 2.0 && other_val() == 1) ? 0 : 1; }' \
 		> $(BUILD)/cache_stale/link_app/main.mc
 	./modc build -M $(BUILD)/cache_stale/roots $(BUILD)/cache_stale/link_app/main.mc \
@@ -474,7 +474,7 @@ check-special: $(MODC)
 	@printf '%s\n' 'static int secret() { return 7; }' \
 		'int lib_val() { return secret(); }' \
 		> $(BUILD)/cache_iface/roots/lib/mod.mc
-	@printf '%s\n' 'import "lib";' \
+	@printf '%s\n' '#include <lib>' \
 		'int main() { return lib_val() == 7 ? 0 : 1; }' \
 		> $(BUILD)/cache_iface/app/main.mc
 	./modc build -M $(BUILD)/cache_iface/roots $(BUILD)/cache_iface/app/main.mc \
@@ -525,7 +525,7 @@ check-special: $(MODC)
 		> $(BUILD)/cache_pkgid/left/util/mod.mc
 	@printf '%s\n' 'int right_util() { return 2; }' \
 		> $(BUILD)/cache_pkgid/right/util/mod.mc
-	@printf '%s\n' 'import "left/util";' 'import "right/util";' \
+	@printf '%s\n' '#include <left/util>' '#include <right/util>' \
 		'int main() { return left_util() + right_util() == 3 ? 0 : 1; }' \
 		> $(BUILD)/cache_pkgid/app/main.mc
 	./modc build -M $(BUILD)/cache_pkgid $(BUILD)/cache_pkgid/app/main.mc \
@@ -546,7 +546,7 @@ check-special: $(MODC)
 	@mkdir -p $(BUILD)/cache_expstab/lib $(BUILD)/cache_expstab/app
 	@printf '%s\n' 'int add(int a, int b) { return a + b; }' \
 		> $(BUILD)/cache_expstab/lib/mod.mc
-	@printf '%s\n' 'import "lib";' 'int main() { return add(1, 2) == 3 ? 0 : 1; }' \
+	@printf '%s\n' '#include <lib>' 'int main() { return add(1, 2) == 3 ? 0 : 1; }' \
 		> $(BUILD)/cache_expstab/app/main.mc
 	./modc build -M $(BUILD)/cache_expstab $(BUILD)/cache_expstab/app/main.mc \
 		-o $(BUILD)/cache_expstab/out
@@ -566,7 +566,7 @@ check-special: $(MODC)
 		'void keep([[retains]] int *p) { slot = p; }' \
 		'int *id([[borrows]] int *p) { return p; }' \
 		> $(BUILD)/cache_retains/lib/mod.mc
-	@printf '%s\n' 'import "lib";' \
+	@printf '%s\n' '#include <lib>' \
 		'int g_x;' \
 		'int main() { keep(&g_x); return id(&g_x) == &g_x ? 0 : 1; }' \
 		> $(BUILD)/cache_retains/app/main.mc
@@ -574,7 +574,7 @@ check-special: $(MODC)
 		-o $(BUILD)/cache_retains/out
 	@grep -Fq '[[retains]]' $(BUILD)/cache_retains/lib/.pkg.mc
 	@grep -Fq '[[borrows]]' $(BUILD)/cache_retains/lib/.pkg.mc
-	@printf '%s\n' 'import "lib";' \
+	@printf '%s\n' '#include <lib>' \
 		'int bad() { int x = 0; keep(&x); return 0; }' \
 		> $(BUILD)/cache_retains/app/main.mc
 	@./modc build -M $(BUILD)/cache_retains $(BUILD)/cache_retains/app/main.mc \
@@ -595,7 +595,7 @@ check-special: $(MODC)
 		'}' \
 		> $(BUILD)/iface_fnptr/roots/fnpkg/mod.mc
 	@printf '%s\n' \
-		'import "fnpkg";' \
+		'#include <fnpkg>' \
 		'void cb(Widget* w) { (void)w; }' \
 		'int main() {' \
 		'	Button b = { .on_click_fn = cb };' \
@@ -670,7 +670,7 @@ check-special: $(MODC)
 	@printf '%s\n' 'enum { NEST = 3 };' > $(BUILD)/cache_nested/pkg/sub/nest.h
 	@printf '%s\n' '#include "sub/nest.h"' 'int nest_val() { return NEST; }' \
 		> $(BUILD)/cache_nested/pkg/mod.mc
-	@printf '%s\n' 'import "pkg";' 'int main() { return nest_val() == 3 ? 0 : 1; }' \
+	@printf '%s\n' '#include <pkg>' 'int main() { return nest_val() == 3 ? 0 : 1; }' \
 		> $(BUILD)/cache_nested/app/main.mc
 	./modc build -M $(BUILD)/cache_nested $(BUILD)/cache_nested/app/main.mc \
 		-o $(BUILD)/cache_nested/out
@@ -679,7 +679,7 @@ check-special: $(MODC)
 	./modc build -M $(BUILD)/cache_nested $(BUILD)/cache_nested/app/main.mc \
 		-o $(BUILD)/cache_nested/out -v 2>&1 | tee $(BUILD)/cache_nested/miss.log
 	@grep -q 'cache miss pkg pkg' $(BUILD)/cache_nested/miss.log
-	@printf '%s\n' 'import "pkg";' 'int main() { return nest_val() == 9 ? 0 : 1; }' \
+	@printf '%s\n' '#include <pkg>' 'int main() { return nest_val() == 9 ? 0 : 1; }' \
 		> $(BUILD)/cache_nested/app/main.mc
 	./modc build -M $(BUILD)/cache_nested $(BUILD)/cache_nested/app/main.mc \
 		-o $(BUILD)/cache_nested/out
@@ -734,7 +734,7 @@ check-special: $(MODC)
 	@./modc doc escape | grep -Fq 'modc doc guide memory'
 	@./modc doc pool | grep -Fq 'modc doc guide memory'
 	@./modc doc slice | grep -Fq 'modc doc guide arrays'
-	@./modc doc import | grep -Fq 'modc doc guide packages'
+	@./modc doc packages | grep -Fq 'modc doc guide packages'
 	@./modc doc switch | grep -Fq 'modc doc guide dialect'
 	@./modc doc struct | grep -Fq 'modc doc guide struct'
 	@./modc doc methods | grep -Fq 'live T*'
@@ -785,7 +785,7 @@ check-special: $(MODC)
 	@rm -rf $(BUILD)/cache_rofreeze
 	@mkdir -p $(BUILD)/cache_rofreeze/pkg/lib $(BUILD)/cache_rofreeze/app
 	@printf '%s\n' 'int lib_val() { return 3; }' >$(BUILD)/cache_rofreeze/pkg/lib/mod.mc
-	@printf '%s\n' 'import "lib";' \
+	@printf '%s\n' '#include <lib>' \
 		'int main() { return lib_val() == 3 ? 0 : 1; }' \
 		>$(BUILD)/cache_rofreeze/app/main.mc
 	MODC_PKG=$(BUILD)/cache_rofreeze/pkg ./modc build \
@@ -895,19 +895,19 @@ install: $(MODC)
 	# Readonly stdlib freeze still covers knob drift (cc/qbe) for non-root users.
 	@tmpdir=`mktemp -d` && \
 	  printf '%s\n' \
-	    'import "str";' \
-	    'import "path";' \
-	    'import "fs";' \
-	    'import "os";' \
-	    'import "tty";' \
-	    'import "crash";' \
-	    'import "utf8";' \
-	    'import "term";' \
-	    'import "net";' \
-	    'import "http";' \
-	    'import "json";' \
-	    'import "url";' \
-	    'import "rand";' \
+	    '#include <str>' \
+	    '#include <path>' \
+	    '#include <fs>' \
+	    '#include <os>' \
+	    '#include <tty>' \
+	    '#include <crash>' \
+	    '#include <utf8>' \
+	    '#include <term>' \
+	    '#include <net>' \
+	    '#include <http>' \
+	    '#include <json>' \
+	    '#include <url>' \
+	    '#include <rand>' \
 	    'int main() { return 0; }' >$$tmpdir/stamp.mc && \
 	  (cd $$tmpdir && \
 	    MODC_PKG=$(DESTDIR)$(MODCLIB)/pkg \

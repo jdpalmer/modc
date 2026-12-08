@@ -2,7 +2,7 @@
 
 `modc test` is the portable test runner for `%C`. It discovers `*_test.mc`
 files, builds each as an independent executable (same pipeline as `modc run` /
-`modc build`), and reports `ok` or `FAIL`. Normal build mechanics (`import`,
+`modc build`), and reports `ok` or `FAIL`. Normal build mechanics (package includes,
 `#pragma modc c_libs`, `-M` search paths, `--target`) all apply.
 
 Compiler-tree CI uses three layers:
@@ -41,7 +41,7 @@ code they test. Directory builds (`modc build dir`) and package imports exclude
 `*_test.mc` files so test entry points are never linked into production builds.
 
 ```c
-import "mypkg";
+#include <mypkg>
 
 #include <assert.h>
 

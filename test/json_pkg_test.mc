@@ -4,8 +4,8 @@
 #include <stdint.h>
 #include <string.h>
 
-import "json";
-import "str";
+#include <json>
+#include <str>
 
 int test_roundtrip_object() {
 	pool p {

@@ -28,8 +28,8 @@
 // Dir.next returns a view into the handle, valid until the next next or close.
 // A non-empty view and true is an entry. Empty and true is the end.
 // Empty and false is an error. "." and ".." are skipped.
-import "path";
-import "utf8";
+#include <path>
+#include <utf8>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>

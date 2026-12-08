@@ -2,8 +2,8 @@
 #include <assert.h>
 #include <string.h>
 
-import "term";
-import "str";
+#include <term>
+#include <str>
 
 int test_config_and_keys() {
 	TermConfig cfg = { 0 };

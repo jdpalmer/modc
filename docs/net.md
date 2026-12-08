@@ -5,8 +5,8 @@ owned [`fs.File`](os.md) handles (`read` / `write` / `close`, and `Poll.add_file
 on POSIX and on Win32 for TCP sockets / named pipes). For the full list of generated signatures, run `modc doc net`.
 
 ```c
-import "net";
-import "fs";
+#include <net>
+#include <fs>
 ```
 
 ## API

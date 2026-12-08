@@ -1,4 +1,4 @@
-import "pkg_order";
+#include "pkg_order"
 
 int main() {
 	Point pt = {

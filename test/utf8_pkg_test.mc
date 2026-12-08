@@ -1,7 +1,7 @@
 /* utf8 package smoke tests. */
 #include <assert.h>
 
-import "utf8";
+#include <utf8>
 
 #include <stddef.h>
 #include <stdint.h>

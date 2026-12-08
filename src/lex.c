@@ -31,7 +31,6 @@ static const char* kwname[] = {
     "for",
     "goto",
     "if",
-    "import",
     "inline",
     "int",
     "long",

@@ -11,7 +11,7 @@
 // set_raw/set_cooked.
 //
 // Bodies live in unix.mc / win32.mc (no prototypes in .mc files).
-import "fs";
+#include <fs>
 
 // Terminal size in character cells.
 struct WinSize {

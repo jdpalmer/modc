@@ -1,4 +1,4 @@
-import "log";
+#include <log>
 
 int ui_val() {
 	log_ping();

@@ -1,7 +1,7 @@
 /* Portable test (was str_pkg.mc + str_pkg_main.c). */
 #include <assert.h>
 
-import "str";
+#include <str>
 
 #include <stddef.h>
 #include <stdlib.h>

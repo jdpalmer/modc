@@ -4,7 +4,7 @@ Full-screen TTY helpers on top of [`tty`](os.md): alternate screen, Kitty/ANSI
 key decode, and cursor/SGR escapes. For the full list of generated signatures, run `modc doc term`.
 
 ```c
-import "term";
+#include <term>
 ```
 
 Open with a config (or `term_set_config` then `term_open()`):

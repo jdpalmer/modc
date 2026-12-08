@@ -1,6 +1,6 @@
 // fail: F:undeclared identifier Priv
 
-import "pkg_priv";
+#include "pkg_priv"
 
 int bad() {
 	Priv p = { 0 };

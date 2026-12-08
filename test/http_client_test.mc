@@ -3,11 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 
-import "http";
-import "net";
-import "fs";
-import "os";
-import "str";
+#include <http>
+#include <net>
+#include <fs>
+#include <os>
+#include <str>
 
 static File server_output;
 

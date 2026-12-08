@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <string.h>
-import "url";
-import "str";
+#include <url>
+#include <str>
 
 static void check_resolve(const char[..] base, const char[..] ref, const char[..] expected) {
 	pool p {

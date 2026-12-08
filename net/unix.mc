@@ -1,6 +1,6 @@
 // POSIX TCP + Unix-domain listen / accept / dial.
 #ifndef _WIN32
-import "fs";
+#include <fs>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>

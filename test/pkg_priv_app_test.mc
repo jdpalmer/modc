@@ -1,7 +1,7 @@
 /* Portable test (was pkg_priv_app.mc + pkg_priv_app_main.c). */
 #include <assert.h>
 
-import "pkg_priv";
+#include "pkg_priv"
 
 int pkg_priv_run() {
 	if (pkg_priv_cross(1) != 5) {

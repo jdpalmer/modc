@@ -17,7 +17,7 @@ Notes for contributors working on the `modc` compiler, standard library, and rel
 | Emit | `emit_qbe` / `emit_qbe_pkg` | QBE IL text |
 | Link | `modc build` in `cli_build.c` | `modc-qbe` → host `cc`; per-package `.pkg.o` |
 
-Package builds discover an import graph (`pkg_discover`), typecheck the stitched units once, and emit per-package objects when caching. See [docs/packages.md](docs/packages.md).
+Package builds discover a package dependency graph (`pkg_discover`), typecheck the stitched units once, and emit per-package objects when caching. See [docs/packages.md](docs/packages.md).
 
 ### Source map (`src/`)
 
@@ -33,7 +33,7 @@ Package builds discover an import graph (`pkg_discover`), typecheck the stitched
 | [symbol.c](src/symbol.c) | Symbol table, overloads, methods, mangling |
 | [check.c](src/check.c) | Post-parse checks (`type_check_unit`) |
 | [emit.c](src/emit.c) | AST → QBE |
-| [pkg.c](src/pkg.c) | `import` discovery, search paths, link pragmas |
+| [pkg.c](src/pkg.c) | Package include discovery, search paths, link pragmas |
 | [cache.c](src/cache.c) | Content-addressed cache helpers |
 | [vendor.c](src/vendor.c) | `modc vendor` (`modc.ini` → `vendor/`) |
 | [fmt.c](src/fmt.c) | `modc format` ([docs/modc-format.md](docs/modc-format.md)) |

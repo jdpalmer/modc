@@ -1,10 +1,10 @@
 # %C packages
 
-%C packages are `.mc` file directories (or single `.mc` files) brought into scope with `import`. They support the full %C dialect (including `const`, auto-inline, and methods) and mix with C headers and prebuilt binary libraries.
+%C packages are `.mc` file directories (or single `.mc` files) brought into scope with package-aware `#include` directives. They support the full %C dialect (including `const`, auto-inline, and methods) and mix with C headers and prebuilt binary libraries.
 
-Declare third-party dependencies in `modc.ini`, fetch them with `modc vendor`, and bring them into scope using `import`.
+Declare third-party dependencies in `modc.ini`, fetch them with `modc vendor`, and include them by package name.
 
-This guide covers package mechanics, import resolution, and the interaction between vendoring and linking. For a brief intro to `import`, see [Your first package](#your-first-package) below.
+This guide covers package mechanics, package resolution, and the interaction between vendoring and linking. For a brief introduction, see [Your first package](#your-first-package) below.
 
 **Distribution unit:** depend on `.mc` source packages (and `modc vendor`).
 `.pkg.o` / `.pkg.mc` are a local build cache, not a cross-version `%C`↔`%C`
@@ -36,11 +36,11 @@ int clamp(int x, int lo, int hi) {
 }
 ```
 
-Use `import` to bring a package into scope. Unlike C, no header file (`util.h`) is required: every non-`static` declaration in the package is part of its public API, while `static` declarations are **package-private** (visible to all `.mc` files in that package, hidden from importers).
+Use `#include` to bring a package into scope. Quotes search relative to the including file first; angle brackets search package roots. Unlike C, no header file (`util.h`) is required: every non-`static` declaration in the package is part of its public API, while `static` declarations are **package-private** (visible to all `.mc` files in that package, hidden from including files).
 
 ```c
 /* main.mc */
-import "util";
+#include "util"
 
 int main() {
     return clamp(50, 0, 10) == 10 ? 0 : 1;
@@ -77,13 +77,13 @@ no separate file-private spelling.
 (see below). Public functions, variables, typedefs, and types must not mention
 package-private types in their signatures or fields.
 
-Single-file packages (`import "foo"` → `foo.mc`) use the `.mc` path as their
+Single-file packages (`#include "foo"` → `foo.mc`) use the `.mc` path as their
 package identity when they sit beside other packages in a mixed directory, so
 `static` in `foo.mc` is not visible to sibling `bar.mc` files.
 
 ## Methods and linker names
 
-Methods attach to a struct or union pointer type, declared as `void (Window* w).show()` and called using dot-syntax (`w.show()`). They may be defined outside the type’s origin package; import the defining package to use them. Linker symbols are mangled as `{type_package}_{type}_{method}__{params}` (the type’s origin package, not the defining file; `__v` when there are no post-receiver params). The type tag is converted to lowercase, and any slashes (`/`) in the import path become underscores (`_`). For example, if `Window` originates in package `modui`, `(Window* w).show` resolves to `modui_window_show__v` even when another package defines the method. Standard free functions retain their source name unless explicitly marked with `overload`. See [methods.md](methods.md) for complete rules.
+Methods attach to a struct or union pointer type, declared as `void (Window* w).show()` and called using dot-syntax (`w.show()`). They may be defined outside the type’s origin package; include the defining package to use them. Linker symbols are mangled as `{type_package}_{type}_{method}__{params}` (the type’s origin package, not the defining file; `__v` when there are no post-receiver params). The type tag is converted to lowercase, and any slashes (`/`) in the package path become underscores (`_`). For example, if `Window` originates in package `modui`, `(Window* w).show` resolves to `modui_window_show__v` even when another package defines the method. Standard free functions retain their source name unless explicitly marked with `overload`. See [methods.md](methods.md) for complete rules.
 
 ## Package-private fields
 
@@ -109,8 +109,8 @@ window_get_id(Window* w)
 ```
 
 ```c
-/* main.mc: imports portable facade only */
-import "modui";
+/* main.mc: includes the portable facade only */
+#include <modui>
 
 int
 main()
@@ -123,7 +123,7 @@ main()
 }
 ```
 
-Importers can manipulate `Window` and `Window*` directly because the memory layout accounts for the pointer slot, without gaining access to `GtkWidget` types unless they explicitly `#include <gtk/gtk.h>`. Header symbols included in another package are never re-exported, except when the includer is a package `bridge.mc`, whose includes form the package C surface (package-visible, linked to host objects). See `test/pkg_encap*`.
+Including files can manipulate `Window` and `Window*` directly because the memory layout accounts for the pointer slot, without gaining access to `GtkWidget` types unless they explicitly `#include <gtk/gtk.h>`. Header symbols included in another package are never re-exported, except when the includer is a package `bridge.mc`, whose includes form the package C surface (package-visible, linked to host objects). See `test/pkg_encap*`.
 
 ## Pools and `char[..]`
 
@@ -195,32 +195,37 @@ NUL-terminated `char*`. Heap owners: `str_dup` / `str_append` / `str_free`
 `p.append`, `p.join`, `p.replace`). Export to C with `cstr_write(buf, s)`,
 `cstr(s)`, or `p.cstr(s)`. See [arrays.md](arrays.md) and [const.md](const.md).
 
-## How imports resolve
+## How package includes resolve
 
-When resolving `import "a/b";`, the compiler searches package roots in order until it finds a match:
+The include form determines search order; the resolved artifact determines
+whether the compiler treats it as a package or a textual header:
 
-1. **Relative to the importer:** looks for `dirname(importer)/a/b/` or
-   `dirname(importer)/a/b.mc`.
+- `#include "a/b"` searches relative to the including file first, then the
+  project root, vendored trees, explicit package roots, and the standard
+  library. Use this form for packages beside the including file.
+- `#include <a/b>` searches vendored trees, explicit package roots, and the
+  standard library; it does not search beside the including file. Use `-M dir`
+  or `MODC_PATH` for additional roots.
+- A hit that is a package directory or `.mc` file adds a package dependency
+  and exposes its public API; its source is never textually pasted into the
+  current translation unit.
+- A hit that is an ordinary file is textually included as a header. If both a
+  package and a header match, the compiler reports an ambiguity.
 
-2. **Project root:** looks under the nearest ancestor containing `modc.ini`,
-   or under the build entry's directory when there is no manifest. This makes
-   project packages available without passing `-M .`.
+When including vendored packages, write `#include <math>` rather than
+`#include <vendor/math>`. Explicit package roots are directories supplied via
+`-M dir` or the `MODC_PATH` environment variable (`;`-separated on Windows,
+`:`-separated elsewhere).
 
-3. **Vendored tree walk:** traverses parent directories searching for
-   `vendor/a/b/` or `vendor/a/b.mc`. When importing vendored packages, write
-   `import "math"` rather than `import "vendor/math"`.
+The standard library package root contains `str`, `path`, `fs`, `os`, `tty`,
+`crash`, `utf8`, `term`, `net`, `http`, `json`, `url`, and `rand`. It checks
+`MODC_PKG` first, then `$PREFIX/lib/modc/pkg` adjacent to the binary, and
+finally the compiler repository build root.
 
-4. **Explicit paths:** directories supplied via `-M dir` flags or the
-   `MODC_PATH` environment variable (`;`-separated on Windows, `:`-separated
-   elsewhere), checked as `dir/a/b` or
-   `dir/a/b.mc`.
-
-5. **Standard library:** the installation package root (containing `str`,
-   `path`, `fs`, `os`, `tty`, `crash`, `utf8`, `term`, `net`, `http`, `json`, `url`, `rand`), checking `MODC_PKG`
-   first, then `$PREFIX/lib/modc/pkg` adjacent to the binary, and finally the
-   compiler repository build root.
-
-Path targets can be single `.mc` files or directories (where `mod.mc` loads first if present). Cyclic imports are strictly prohibited. Local files next to the importer intentionally shadow `vendor/` directories to prioritize project code, and local code/`-M` paths shadow stdlib modules. `modc` uses no central package registry; packages are defined via Git URLs in `modc.ini` and downloaded locally into `vendor/`.
+Package targets can be single `.mc` files or directories (where `mod.mc` loads
+first if present). Cyclic package dependencies are prohibited. `modc` uses no
+central package registry; packages are defined via Git URLs in `modc.ini` and
+downloaded locally into `vendor/`.
 
 ## Vendoring dependencies
 
@@ -242,14 +247,14 @@ mygame/
 
 ```c
 /* main.mc */
-import "engine/window";   /* local package: path is the identity */
-import "math";            /* found under vendor/math */
-import "log";             /* found under vendor/log.mc */
+#include "engine/window"  /* local package: path is the identity */
+#include <math>            /* found under vendor/math */
+#include <log>             /* found under vendor/log.mc */
 ```
 
 ### Writing `modc.ini`
 
-Applications list direct dependencies only; section names match the string used in `import`.
+Applications list direct dependencies only; section names match the package name used in `#include`.
 
 ```ini
 # mygame/modc.ini
@@ -265,7 +270,7 @@ rev = abc123def4567890
 
 Each dependency entry must specify a `git` URL (`https://` or `file://`) and exactly one version pin (`tag`, `rev`, or `branch`). Dependency names are single portable path components. Set `subdir = path` if a package resides within a subfolder of a monorepo; it must be relative and cannot contain `.` or `..` path components. Prefer library-authored `[package] root` for ordinary layout nesting; reserve consumer `subdir` for monorepos.
 
-Library packages publish their own `modc.ini` at their repository root or subdirectory declaring their dependencies. Libraries define a `[package]` section matching their import name and do not commit a `vendor/` folder.
+Library packages publish their own `modc.ini` at their repository root or subdirectory declaring their dependencies. Libraries define a `[package]` section matching their package include name and do not commit a `vendor/` folder.
 
 ```ini
 # modc-log/modc.ini: library manifest
@@ -278,7 +283,7 @@ git = https://github.com/you/modc-other.git
 tag = v0.3
 ```
 
-The `[package] name` should match the import name consumers use in
+The `[package] name` should match the package name consumers use in
 `[deps.log]`.
 
 When the repository root holds README, examples, and other chrome, put `.mc`
@@ -309,7 +314,7 @@ modc vendor
 modc build
 ```
 
-`modc vendor` recursively evaluates `modc.ini` manifests across all dependencies, converts `tag` and `branch` references to concrete Git commit hashes, and deduplicates packages by import name. Conflicting pins for the same import name raise an error. Dependency trees containing symbolic links are rejected. The complete tree is staged before `vendor/` and `modc.lock` are replaced, so a clone or copy failure preserves the previous vendored state. The command requires `git` on `PATH`.
+`modc vendor` recursively evaluates `modc.ini` manifests across all dependencies, converts `tag` and `branch` references to concrete Git commit hashes, and deduplicates packages by package name. Conflicting pins for the same package name raise an error. Dependency trees containing symbolic links are rejected. The complete tree is staged before `vendor/` and `modc.lock` are replaced, so a clone or copy failure preserves the previous vendored state. The command requires `git` on `PATH`.
 
 Use `modc vendor --check` in CI to verify that each `vendor/<name>/` tree matches
 both its lockfile revision and the content digest recorded at materialize time
@@ -357,7 +362,7 @@ window_open(int w, int h, char* title)
 
 ```c
 /* main.mc */
-import "engine/window";
+#include "engine/window"
 #include <GLFW/glfw3.h>    /* needed if this file names GLFWwindow */
 
 int
@@ -380,7 +385,7 @@ Paths and linker options are not accepted as library names.
 On Apple hosts, `#pragma modc frameworks(…)` does the same for frameworks.
 `#pragma modc c_sources(path, …)` compiles C-family source files (`.c`, `.m`,
 `.cpp`, `.cxx`, `.mm`) located relative to the declaring `.mc` file and folds
-them into that package's `.pkg.o` (`ld -r`). Only packages in the import graph
+them into that package's `.pkg.o` (`ld -r`). Only packages in the dependency graph
 contribute sources. C++ shims must expose `extern "C"` entry points; override
 the host compilers with `MODC_CC` / `MODC_CXX` (defaults: `$CC`/`cc` and
 `$CXX`/`c++`).
@@ -389,7 +394,7 @@ Each package builds three products beside the package directory (or
 `stem.pkg.*` next to a single-file package):
 
 - **`.pkg.mc`**: generated interface `%C` (public structs, prototypes,
-  attributes; no bodies). Importers parse this file for the API.
+  attributes; no bodies). Package includers parse this file for the API.
 - **`.pkg.o`**: compiled package object (including that package's
   `c_sources`).
 - **`.pkg.meta`**: INI bookkeeping (`[build]` digests including folded
@@ -416,7 +421,7 @@ straight to the linker (for example `modc build main.mc -- -lGL`).
 
 Most day-to-day commands already understand packages. `modc vendor` resolves
 `modc.ini` into `modc.lock` and `vendor/`. `modc check file.mc` resolves
-imports and type-checks the graph's **API surface** (types, signatures, globals;
+package dependencies and type-checks the graph's **API surface** (types, signatures, globals;
 function bodies are skipped, like FPC's interface parse), reusing
 `.pkg.mc` when valid under the same knobs as `build` (including a stamp of
 the running `modc` binary, so a rebuilt driver cannot inherit a hit from an
@@ -433,11 +438,11 @@ it is not a package registry or end-user installer. `modc clean` removes
 `.pkg.*` artifacts (and leftover `.modc-cache`).
 `modc test`
 discovers `*_test.mc` files and builds them with the usual project-root and
-`import` rules; see [modc-test.md](modc-test.md).
+package-include rules; see [modc-test.md](modc-test.md).
 `modc doc` extracts package API docs from comments above non-`static`
 declarations ([modc-doc.md](modc-doc.md)), and `modc format` rewrites `.mc` files in
 place ([modc-format.md](modc-format.md)). `modc emit` still emits QBE for one translation
-unit; imports must resolve even then.
+unit; package includes must resolve even then.
 
 Extra package roots come from `-M dir` or `MODC_PATH`; override the stdlib root
 with `MODC_PKG`. The familiar `-I`, `-D`, and `--no-system-includes` flags

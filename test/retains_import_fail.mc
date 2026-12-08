@@ -1,6 +1,6 @@
 // fail: F:passing stack address to [[retains]] parameter 'p' of 'pkg_retain_keep'
 
-import "pkg_retain";
+#include "pkg_retain"
 
 int bad() {
 	int x = 0;

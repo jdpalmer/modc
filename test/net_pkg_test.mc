@@ -1,9 +1,9 @@
 /* net package smoke: TCP + unix/pipe listen, dial, write/read roundtrip. */
 #include <assert.h>
 
-import "net";
-import "fs";
-import "os";
+#include <net>
+#include <fs>
+#include <os>
 
 #include <stddef.h>
 #include <stdint.h>

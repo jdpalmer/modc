@@ -1,7 +1,7 @@
 /* Portable test (was pkg_math_app.mc + pkg_math_app_main.c). */
 #include <assert.h>
 
-import "pkg_math";
+#include "pkg_math"
 
 float pkg_math_sum() {
 	Vec2 v = vec2(3, 4);

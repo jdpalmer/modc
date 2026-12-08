@@ -73,10 +73,10 @@ Notice there are no forward declarations for `make_coords` or `dist2`, no `struc
 
 ## Slices, strings, and pools
 
-A `T[..]` is a length-aware view (`ptr` + `len` + `cap`). Indexing is bounds-checked by default; ownership is by convention (like `char*`). String literals bind to `const char[..]`. Prefer `import "str"` for comparisons and splits:
+A `T[..]` is a length-aware view (`ptr` + `len` + `cap`). Indexing is bounds-checked by default; ownership is by convention (like `char*`). String literals bind to `const char[..]`. Include `<str>` for comparisons and splits:
 
 ```c
-import "str";
+#include <str>
 #include <stdio.h>
 
 int main() {
@@ -91,7 +91,7 @@ int main() {
 For short-lived scratch, use a `pool` bump region. Views minted in the pool die with the block (or with `p.reset()` / `p.free()`):
 
 ```c
-import "str";
+#include <str>
 #include <stdio.h>
 
 int main() {
@@ -109,7 +109,7 @@ Heap slices use `alloc`, `reserve` / `push` / `append`, and `release` (or `str_d
 
 ## A local package
 
-Packages are directories (or single `.mc` files) brought in with `import`. No headers: every non-`static` declaration is part of the public API.
+Packages are directories (or single `.mc` files) brought in with package-aware `#include`. No headers: every non-`static` declaration is part of the public API.
 
 ```text
 myapp/
@@ -133,7 +133,7 @@ int clamp(int x, int lo, int hi) {
 
 ```c
 /* main.mc */
-import "util";
+#include "util"
 
 int main() {
     return clamp(50, 0, 10) == 10 ? 0 : 1;

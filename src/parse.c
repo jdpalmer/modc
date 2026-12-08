@@ -4792,13 +4792,6 @@ prescan_unit_type_bodies(Compiler* c) {
 		}
 		while (eat_pragma_op(c))
 			;
-		if (atkw(c, KwImport)) {
-			take(c);
-			if (peek(c)->kind == TkString)
-				take(c);
-			expect(c, PnSemi, "';'");
-			continue;
-		}
 		if (atkw(c, KwStaticAssert)) {
 			parse_static_assert(c);
 			continue;
@@ -4811,7 +4804,7 @@ prescan_unit_type_bodies(Compiler* c) {
 			if (c->diag.error_count > err0 && peek(c)->kind != TkEof &&
 			    !is_typename(c) && !is_storage(c) && !atkw(c, KwTypedef) &&
 			    !atkw(c, KwStruct) && !atkw(c, KwUnion) && !atkw(c, KwEnum) &&
-			    !atkw(c, KwImport) && !atkw(c, KwStaticAssert))
+			    !atkw(c, KwStaticAssert))
 				skip_to_balance(c);
 			continue;
 		}
@@ -4827,7 +4820,7 @@ prescan_unit_type_bodies(Compiler* c) {
 				if (c->diag.error_count > err0 && peek(c)->kind != TkEof &&
 				    !is_typename(c) && !is_storage(c) && !atkw(c, KwTypedef) &&
 				    !atkw(c, KwStruct) && !atkw(c, KwUnion) && !atkw(c, KwEnum) &&
-				    !atkw(c, KwImport) && !atkw(c, KwStaticAssert))
+				    !atkw(c, KwStaticAssert))
 					skip_to_balance(c);
 				continue;
 			}
@@ -4846,15 +4839,6 @@ prescan_unit_funcs(Compiler* c) {
 			take(c);
 			continue;
 		}
-		if (atkw(c, KwImport)) {
-			take(c);
-			if (peek(c)->kind != TkString)
-				error_tok(c, peek(c), "expected string literal after import");
-			else
-				take(c);
-			expect(c, PnSemi, "';'");
-			continue;
-		}
 		{
 			int err0 = c->diag.error_count;
 
@@ -4862,7 +4846,7 @@ prescan_unit_funcs(Compiler* c) {
 			if (c->diag.error_count > err0 && peek(c)->kind != TkEof &&
 			    !is_typename(c) && !is_storage(c) && !atkw(c, KwTypedef) &&
 			    !atkw(c, KwStruct) && !atkw(c, KwUnion) && !atkw(c, KwEnum) &&
-			    !atkw(c, KwImport) && !atkw(c, KwStaticAssert) &&
+			    !atkw(c, KwStaticAssert) &&
 			    !atkw(c, KwOverload))
 				skip_to_balance(c);
 		}
@@ -5090,7 +5074,7 @@ prescan_toplevel(Compiler* c) {
 	(void)s;
 }
 
-// Top-level: imports then decl/def until EOF (main parse entry).
+// Top-level: decl/def until EOF (package #includes are consumed in pp).
 void parse_unit(Compiler* c) {
 	c->lex.pos = 0;
 	while (peek(c)->kind != TkEof && !c->diag.fatal) {
@@ -5100,15 +5084,6 @@ void parse_unit(Compiler* c) {
 		}
 		while (eat_pragma_op(c))
 			;
-		if (atkw(c, KwImport)) {
-			take(c);
-			if (peek(c)->kind != TkString)
-				error_tok(c, peek(c), "expected string literal after import");
-			else
-				take(c);
-			expect(c, PnSemi, "';'");
-			continue;
-		}
 		if (skip_parsed_type_decl(c))
 			continue;
 		{

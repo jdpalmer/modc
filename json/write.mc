@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-import "utf8";
+#include <utf8>
 
 static char json_hex_digit(unsigned int value) {
 	return (char)(value < 10 ? ('0' + value) : ('a' + (value - 10)));

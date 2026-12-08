@@ -1,5 +1,5 @@
-import "pkg_ext_base";
-import "pkg_ext_on";
+#include "pkg_ext_base"
+#include "pkg_ext_on"
 
 int main() {
 	Box b = { 0 };

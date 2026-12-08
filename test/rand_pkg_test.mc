@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
-import "rand";
+#include <rand>
 
 int main() {
 	assert(rand_read(ranged((uint8_t*)0, 0)) == RandOk);

@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-import "str";
+#include <str>
 
 int test_copy_cat() {
 	char buf[32] = { 0 };

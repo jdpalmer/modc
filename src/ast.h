@@ -76,7 +76,6 @@ enum {
 	KwFor,
 	KwGoto,
 	KwIf,
-	KwImport,
 	KwInline,
 	KwInt,
 	KwLong,
@@ -980,8 +979,13 @@ int pkg_resolve_spec(Compiler* c, const char* spec, char* out, size_t out_len);
  * [package] root= in dir/modc.ini. 0 ok (out written); 1 config error.
  */
 int pkg_effective_dir(const char* dir, char* out, size_t out_len);
-/* Resolve top-level import "spec" strings in path to absolute package roots. */
+/* Resolve a package-shaped #include. 0 found, 1 miss, -1 path/config error. */
+int pkg_resolve_include(Compiler* c, const char* spec, const char* from_file,
+			int angled, char* out, size_t out_len);
+/* Resolve package #includes in path to absolute package roots. */
 int pkg_import_roots(Compiler* c, const char* path, char*** out_roots, int* out_n);
+/* Parse a literal #include/#embed operand; advances i past the name. */
+char* pp_header_name(Tok* src, int src_files_len, int* i, int* angled);
 int vendor_cmd(int argc, char** argv);
 /* 0 if vendor/NAME/.modc-vendor-rev matches that package's modc.lock rev. */
 int vendor_pkg_rev_matches(const char* projroot, const char* pkg_dir);

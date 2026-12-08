@@ -1,5 +1,5 @@
 /*
- * Packages: import discovery, search paths, host link hints.
+ * Packages: include discovery, search paths, host link hints.
  *
  * Compilation pipeline: lex → pp → parse → type check → emit → QBE
  * (feeds the driver before lex: which .mc files form the Compiler.)
@@ -37,7 +37,7 @@ path_snprintf(char* buf, size_t n, const char* fmt, ...) {
 	return 0;
 }
 
-// Register a directory searched when resolving import "spec".
+// Register a package search root.
 void pkg_add_search_path(Compiler* c, const char* dir) {
 	if (dir == NULL || dir[0] == 0)
 		return;
@@ -871,18 +871,25 @@ try_pkg_search(Compiler* c, const char* spec, char* out, size_t out_len) {
 	return 0;
 }
 
-// Resolve import "spec" relative to from_file, the project root, vendor/,
-// -M, MODC_PATH, then modc_pkg.
+/*
+ * Quiet package lookup (no diagnostic). 0 found, 1 miss, -1 config error.
+ * Quoted includes prefer nearby packages; angled includes use package roots.
+ */
 static int
-resolve_import(Compiler* c, const char* spec, const char* from_file, char* out, size_t out_len) {
+try_resolve_include(Compiler* c, const char* spec, const char* from_file, int angled,
+		    char* out, size_t out_len) {
 	char basedir[1024], cur[1024], vendor[1024];
 	int r;
 
+	if (spec == NULL || spec[0] == 0)
+		return 1;
 	dirname_copy(from_file, basedir, sizeof(basedir));
-	r = try_pkg_hit(basedir, spec, out, out_len);
-	if (r <= 0)
-		return r;
-	if (c->paths.project_root[0]) {
+	if (!angled) {
+		r = try_pkg_hit(basedir, spec, out, out_len);
+		if (r <= 0)
+			return r;
+	}
+	if (!angled && c->paths.project_root[0]) {
 		r = try_pkg_hit(c->paths.project_root, spec, out, out_len);
 		if (r <= 0)
 			return r;
@@ -906,13 +913,15 @@ resolve_import(Compiler* c, const char* spec, const char* from_file, char* out, 
 
 	r = try_pkg_search(c, spec, out, out_len);
 	if (r < 0)
-		return 1;
-	if (r)
-		return 0;
+		return -1;
+	return r ? 0 : 1;
+}
 
-	error_at(c, (Span){from_file, 1, 1, 1},
-		 "cannot find package \"%s\"", spec);
-	return 1;
+/* Resolve a package-shaped #include. 0 found, 1 miss, -1 path/config error. */
+int
+pkg_resolve_include(Compiler* c, const char* spec, const char* from_file, int angled,
+		    char* out, size_t out_len) {
+	return try_resolve_include(c, spec, from_file, angled, out, out_len);
 }
 
 // Sort package sources with mod.mc first, then alphabetically by basename.
@@ -1014,15 +1023,21 @@ scan_imports_restore(Compiler* c, Tok* save_toks, int save_ntok, int save_tokcap
 	c->paths.infile = save_infile;
 }
 
-// Lex one file (no PP) and collect top-level import strings (discovery only).
+typedef struct {
+	char* name;
+	int angled;
+} PkgInclude;
+
+// Lex one file (no PP) and collect package includes at any directive position.
 static int
-scan_imports(Compiler* c, const char* path, char*** imps, int* nimps) {
+scan_imports(Compiler* c, const char* path, PkgInclude** imps, int* nimps) {
 	char* text;
 	Tok* save_toks;
 	int save_ntok, save_tokcap, save_pos, save_nerror;
 	char* save_infile;
-	int i, depth, n, cap;
-	char** list;
+	int i, n, cap;
+	PkgInclude* list;
+	char root[HOST_PATH_MAX];
 
 	*imps = NULL;
 	*nimps = 0;
@@ -1031,8 +1046,8 @@ scan_imports(Compiler* c, const char* path, char*** imps, int* nimps) {
 		fprintf(stderr, "modc: cannot read %s\n", path);
 		return 1;
 	}
-	/* Fast path: no "import" spelling → no package imports (avoid full PP). */
-	if (strstr(text, "import") == NULL) {
+	/* Fast path: no #include → no package imports (avoid full lex). */
+	if (strstr(text, "#") == NULL) {
 		free(text);
 		return 0;
 	}
@@ -1047,8 +1062,7 @@ scan_imports(Compiler* c, const char* path, char*** imps, int* nimps) {
 	c->lex.tokens_cap = 0;
 	c->lex.pos = 0;
 	c->paths.infile = xstrdup(path);
-	/* Lex only — do not preprocess. `import` is a keyword; pulling #include
-	 * trees here previously doubled windows.h work for no benefit. */
+	/* Lex only — do not preprocess (avoids pulling header trees for discovery). */
 	lex_file(c, c->paths.infile, text, 1);
 	free(text);
 	if (c->diag.error_count) {
@@ -1059,24 +1073,43 @@ scan_imports(Compiler* c, const char* path, char*** imps, int* nimps) {
 	list = NULL;
 	n = 0;
 	cap = 0;
-	depth = 0;
 	for (i = 0; i < c->lex.tokens_len; i++) {
 		Tok* t = &c->lex.tokens[i];
-		if (t->kind == TkPunct && t->punct == PnLbrace)
-			depth++;
-		else if (t->kind == TkPunct && t->punct == PnRbrace)
-			depth--;
-		if (depth != 0)
+		char* name;
+		int j, angled, r;
+
+		if (!(t->kind == TkPunct && t->punct == PnHash))
 			continue;
-		if (t->kind == TkKw && t->kw == KwImport) {
-			if (i + 2 < c->lex.tokens_len && c->lex.tokens[i + 1].kind == TkString) {
-				if (n >= cap) {
-					cap = cap ? cap * 2 : 4;
-					list = xrealloc(list, cap * sizeof(char*));
-				}
-				list[n++] = xstrdup(c->lex.tokens[i + 1].s);
-			}
+		if (i + 1 >= c->lex.tokens_len)
+			continue;
+		if (!((c->lex.tokens[i + 1].kind == TkIdent || c->lex.tokens[i + 1].kind == TkKw) &&
+		      c->lex.tokens[i + 1].s && strcmp(c->lex.tokens[i + 1].s, "include") == 0))
+			continue;
+		j = i + 2;
+		name = pp_header_name(c->lex.tokens, c->lex.tokens_len, &j, &angled);
+		i = j - 1; /* for-loop will i++ */
+		if (name == NULL)
+			continue;
+		/* Only package-shaped includes become graph edges. */
+		r = try_resolve_include(c, name, path, angled, root, sizeof(root));
+		if (r < 0) {
+			free(name);
+			for (j = 0; j < n; j++)
+				free(list[j].name);
+			free(list);
+			scan_imports_restore(c, save_toks, save_ntok, save_tokcap, save_pos,
+					    save_nerror, save_infile);
+			return 1;
 		}
+		if (r == 0) {
+			if (n >= cap) {
+				cap = cap ? cap * 2 : 4;
+				list = xrealloc(list, (size_t)cap * sizeof(PkgInclude));
+			}
+			list[n].name = name;
+			list[n++].angled = angled;
+		} else
+			free(name);
 	}
 	scan_imports_restore(c, save_toks, save_ntok, save_tokcap, save_pos, save_nerror,
 			     save_infile);
@@ -1085,10 +1118,10 @@ scan_imports(Compiler* c, const char* path, char*** imps, int* nimps) {
 	return 0;
 }
 
-// Resolve top-level imports in path to unique absolute package directory roots.
+// Resolve top-level package includes in path to unique absolute package roots.
 int
 pkg_import_roots(Compiler* c, const char* path, char*** out_roots, int* out_n) {
-	char** imps;
+	PkgInclude* imps;
 	char** roots;
 	char root[HOST_PATH_MAX], abs[HOST_PATH_MAX];
 	int nimps, nroots, i, j;
@@ -1102,9 +1135,10 @@ pkg_import_roots(Compiler* c, const char* path, char*** out_roots, int* out_n) {
 	roots = NULL;
 	nroots = 0;
 	for (i = 0; i < nimps; i++) {
-		if (resolve_import(c, imps[i], path, root, sizeof(root))) {
+		if (pkg_resolve_include(c, imps[i].name, path, imps[i].angled,
+					root, sizeof(root)) != 0) {
 			for (j = 0; j < nimps; j++)
-				free(imps[j]);
+				free(imps[j].name);
 			free(imps);
 			for (j = 0; j < nroots; j++)
 				free(roots[j]);
@@ -1122,7 +1156,7 @@ pkg_import_roots(Compiler* c, const char* path, char*** out_roots, int* out_n) {
 		roots[nroots++] = xstrdup(root);
 	}
 	for (i = 0; i < nimps; i++)
-		free(imps[i]);
+		free(imps[i].name);
 	free(imps);
 	*out_roots = roots;
 	*out_n = nroots;
@@ -1147,7 +1181,7 @@ disc_has(Disc* d, const char* path) {
 	return 0;
 }
 
-// True when path is on the active import stack (cycle detection).
+// True when path is on the active package stack (cycle detection).
 static int
 disc_on_stack(Disc* d, const char* path) {
 	int i;
@@ -1159,11 +1193,12 @@ disc_on_stack(Disc* d, const char* path) {
 }
 
 // DFS a file and its imports, building the transitive source closure.
-// Paths are stored as absolute so the same .mc reached via different import
+// Paths are stored as absolute so the same .mc reached via different include
 // spellings (./base/mod.mc vs /abs/.../base/mod.mc) is not typechecked twice.
 static int
 visit_file(Compiler* c, Disc* d, const char* path) {
-	char **imps, **srcs;
+	PkgInclude *imps;
+	char **srcs;
 	int nimps, nsrcs, i, j;
 	char root[1024], canon[HOST_PATH_MAX];
 	char* p;
@@ -1179,12 +1214,12 @@ visit_file(Compiler* c, Disc* d, const char* path) {
 		return 0;
 	}
 	if (disc_on_stack(d, p)) {
-		error_at(c, (Span){p, 1, 1, 1}, "import cycle involving %s", p);
+		error_at(c, (Span){p, 1, 1, 1}, "package cycle involving %s", p);
 		free(p);
 		return 1;
 	}
 	if (d->stack_len >= MaxImportDepth) {
-		error_at(c, (Span){p, 1, 1, 1}, "import nesting too deep");
+		error_at(c, (Span){p, 1, 1, 1}, "package nesting too deep");
 		free(p);
 		return 1;
 	}
@@ -1197,9 +1232,10 @@ visit_file(Compiler* c, Disc* d, const char* path) {
 		return 1;
 	}
 	for (i = 0; i < nimps; i++) {
-		if (resolve_import(c, imps[i], p, root, sizeof(root))) {
+		if (pkg_resolve_include(c, imps[i].name, p, imps[i].angled,
+					root, sizeof(root)) != 0) {
 			for (j = 0; j < nimps; j++)
-				free(imps[j]);
+				free(imps[j].name);
 			free(imps);
 			d->stack_len--;
 			free(p);
@@ -1209,9 +1245,9 @@ visit_file(Compiler* c, Disc* d, const char* path) {
 		nsrcs = 0;
 		if (list_sources(root, &srcs, &nsrcs)) {
 			error_at(c, (Span){p, 1, 1, 1},
-				 "package \"%s\" has no .mc sources", imps[i]);
+				 "package \"%s\" has no .mc sources", imps[i].name);
 			for (j = 0; j < nimps; j++)
-				free(imps[j]);
+				free(imps[j].name);
 			free(imps);
 			d->stack_len--;
 			free(p);
@@ -1224,7 +1260,7 @@ visit_file(Compiler* c, Disc* d, const char* path) {
 					free(srcs[k]);
 				free(srcs);
 				for (k = 0; k < nimps; k++)
-					free(imps[k]);
+					free(imps[k].name);
 				free(imps);
 				d->stack_len--;
 				free(p);
@@ -1234,8 +1270,8 @@ visit_file(Compiler* c, Disc* d, const char* path) {
 		for (j = 0; j < nsrcs; j++)
 			free(srcs[j]);
 		free(srcs);
-		free(imps[i]);
-		imps[i] = NULL;
+		free(imps[i].name);
+		imps[i].name = NULL;
 	}
 	free(imps);
 	d->stack_len--;

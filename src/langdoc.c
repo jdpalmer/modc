@@ -113,15 +113,15 @@ static const LangTopic topics[] = {
 		"See also: defer\n"
 	},
 	{
-		"import",
-		"packages and import resolution",
-		"import — source packages without headers\n"
+		"packages",
+		"packages and package resolution",
+		"packages — source packages without headers\n"
 		"\n"
 		"Rules:\n"
-		"  • import \"path\"; brings a package's non-static API into scope\n"
+		"  • #include <path> or #include \"path\" brings a package's non-static API into scope\n"
 		"  • static at file scope is package-private, not C file-local\n"
-		"  • search order: relative → project root → vendor/ → -M/MODC_PATH → stdlib\n"
-		"  • write import \"math\"; for vendor/math (no vendor/ prefix)\n"
+		"  • quotes search locally first; angles search package roots\n"
+		"  • #include <math> resolves vendor/math (no vendor/ prefix)\n"
 		"  • declare deps in modc.ini; fetch with modc vendor\n"
 		"\n"
 		"See also: methods, auto\n"
@@ -137,12 +137,12 @@ static const LangTopic topics[] = {
 		"  • method names must not collide with fields (incl. T[..] ptr/len/cap)\n"
 		"  • in the method body: no null tests on pointer r, and no rebinding r\n"
 		"  • live T* / T[..]*: entry inserts a null trap (--release omits); T[..] by value has none\n"
-		"  • any package may extend a visible type; import the defining package to call\n"
+		"  • any package may extend a visible type; include the defining package to call\n"
 		"  • duplicate (recv, name, params) is an error; same name may overload on params\n"
 		"  • free functions: at most one unmarked (C ABI) + overload extras; &f needs a typed fnptr\n"
 		"  • methods resolve like free overloads + embeds\n"
 		"\n"
-		"See also: auto, import, const\n"
+		"See also: auto, packages, const\n"
 	},
 	{
 		"pool",
@@ -634,7 +634,6 @@ langdoc_topic_longer_name(Compiler* c, const char* topic) {
 		{ "pool", "memory" },
 		{ "provides", "memory" },
 		{ "slice", "arrays" },
-		{ "import", "packages" },
 		{ "goto", "defer" },
 		{ "switch", "dialect" },
 	};

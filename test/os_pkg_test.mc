@@ -1,6 +1,6 @@
-import "os";
-import "fs";
-import "str";
+#include <os>
+#include <fs>
+#include <str>
 #include <stdint.h>
 #include <stddef.h>
 

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
-import "url";
+#include <url>
 #pragma modc c_libs(winhttp)
 
 // The ABI check extracts this block to compare it with native headers.

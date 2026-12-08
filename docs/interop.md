@@ -10,7 +10,7 @@ Every declaration processed by `modc` belongs to exactly one context:
 
 | Context    | What                                                                            |
 | ---------- | ------------------------------------------------------------------------------- |
-| **Source** | .mc files passed directly to modc or pulled in via import "...".                |
+| **Source** | .mc files passed directly to modc or pulled in via package-aware `#include`.     |
 | **Header** | Code included via #include "..." or #include <...>, along with expanded macros. |
 
 Classification is mechanical: `.mc` translation units are user source; all other files are headers.
@@ -42,7 +42,7 @@ Dependencies are typically declared directly inside user source files:
 #pragma modc c_sources(shim.c)   // fold foreign C/ObjC/C++ into .pkg.o
 ```
 
-Use `import` for pure %C packages, and `#include` with link pragmas for native C libraries and platform SDKs. Free functions without `overload` keep their source symbol names for direct C calls; object methods mangle as `pkg_type_method__params`.
+Use package-aware `#include <package>` for pure %C packages, and ordinary header `#include` with link pragmas for native C libraries and platform SDKs. Free functions without `overload` keep their source symbol names for direct C calls; object methods mangle as `pkg_type_method__params`.
 
 ## Foreign function declarations
 

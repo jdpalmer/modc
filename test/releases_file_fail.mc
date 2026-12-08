@@ -1,6 +1,6 @@
 // fail: F:use of released value
 
-import "fs";
+#include <fs>
 
 int main() {
 	File f = { 0 };

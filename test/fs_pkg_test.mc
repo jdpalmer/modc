@@ -1,6 +1,6 @@
-import "fs";
-import "path";
-import "str";
+#include <fs>
+#include <path>
+#include <str>
 #include <stddef.h>
 #ifndef _WIN32
 #include <unistd.h>

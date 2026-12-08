@@ -1,5 +1,5 @@
-/* Multi-package: import pulls a package that indexes char*[..] into char*. */
-import "charstar_env";
+/* Multi-package: include pulls a package that indexes char*[..] into char*. */
+#include "charstar_env"
 
 #include <assert.h>
 

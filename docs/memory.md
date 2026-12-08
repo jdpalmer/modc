@@ -437,7 +437,7 @@ void bad_register(PointRegistry* r) {
 the heap when the result must survive:
 
 ```c
-import "str";
+#include <str>
 
 [[provides]] (char[..], bool) process_name(const char[..] raw_input) {
 	pool work_pool {

@@ -1,5 +1,5 @@
-import "tty";
-import "fs";
+#include <tty>
+#include <fs>
 #include <stddef.h>
 
 int test_stdio_borrow() {

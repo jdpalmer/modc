@@ -1,8 +1,8 @@
 /* Portable test (was path_pkg.mc + path_pkg_main.c). */
 #include <assert.h>
 
-import "path";
-import "str";
+#include <path>
+#include <str>
 #include <string.h>
 
 int expect_z(char[..] dst, const char* want) {

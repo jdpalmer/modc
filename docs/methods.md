@@ -53,7 +53,7 @@ Method declarations follow the form `ret (receiver).name(params)`. Receivers may
 
 ### Extension methods
 
-Any package that can see the receiver type may define methods on it (including outside a named `T`'s origin package). Callers must `import` the defining package to use those methods; methods are not ambient on `T` worldwide.
+Any package that can see the receiver type may define methods on it (including outside a named `T`'s origin package). Callers must include the defining package to use those methods; methods are not ambient on `T` worldwide.
 
 Duplicate `(receiver shape, name, parameter types)` is an error (redefinition at define time within a unit; linker name collision across objects). Do not rely on “best effort” or silent preference between two packages’ identical signatures.
 

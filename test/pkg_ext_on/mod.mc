@@ -1,4 +1,4 @@
-import "pkg_ext_base";
+#include "../pkg_ext_base"
 
 int (Box* b).get() {
 	return b.n;

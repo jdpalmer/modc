@@ -4,7 +4,7 @@ OS-backed cryptographically secure random bytes. This is not a seedable PRNG
 and not libc `rand()`.
 
 ```c
-import "rand";
+#include <rand>
 
 uint8_t buf[32] = { 0 };
 if (rand_read(ranged(buf, 32)) != RandOk) {

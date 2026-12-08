@@ -1,7 +1,7 @@
-/* [package] root= remaps identity dir → src/ for import and method mangling. */
+/* [package] root= remaps identity dir → src/ for package resolution and method mangling. */
 #include <assert.h>
 
-import "pkg_rooted";
+#include "pkg_rooted"
 
 int main() {
 	Box b = { 3 };

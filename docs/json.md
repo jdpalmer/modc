@@ -6,7 +6,7 @@ integers round-trip without floating-point loss. There is no `json_free`: reset
 or leave the pool.
 
 ```c
-import "json";
+#include <json>
 
 pool p {
     auto (value, error) = json_parse(&p, "{\"id\":9007199254740993}");

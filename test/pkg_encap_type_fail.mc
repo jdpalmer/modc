@@ -1,6 +1,6 @@
 // fail: F:undeclared identifier FakeWidget
 
-import "pkg_encap";
+#include "pkg_encap"
 
 int main() {
 	FakeWidget* p;

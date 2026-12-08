@@ -1,7 +1,7 @@
 // Win32 TCP + named-pipe listen / accept / dial.
 #ifdef _WIN32
 #pragma modc c_libs(ws2_32)
-import "fs";
+#include <fs>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>

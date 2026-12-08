@@ -37,10 +37,10 @@ typedef struct {
 	int need_emit;
 	/* Under projroot/vendor/ — may freeze hashing to modc.lock (FPC -Ur). */
 	int vendored;
-	/* Direct import edges into pkgs[] indices. */
+	/* Direct package dependency edges into pkgs[] indices. */
 	int imports[MaxCachePkgs];
 	int nimports;
-	/* Transitive import closure bitset (excluding self). */
+	/* Transitive dependency closure bitset (excluding self). */
 	unsigned char reach[MaxCachePkgs];
 } BuildPkg;
 
@@ -511,7 +511,7 @@ compile_graph(Compiler* c, char** files, int nfiles, char** exports, char** expo
 	return 0;
 }
 
-// Discover import graph, typecheck, optionally emit_qbe to outf.
+// Discover package dependency graph, typecheck, optionally emit_qbe to outf.
 int
 compile_file(Compiler* c, const char* path, FILE* outf) {
 	char** files;
@@ -1686,7 +1686,7 @@ pkg_impl_hash_cached(BuildPkg* pkg, char** files, int nfiles, const char* projro
 	return impl;
 }
 
-/* True if any transitive import still has an unknown API digest. */
+/* True if any transitive dependency still has an unknown API digest. */
 static int
 pkg_needs_incomplete(BuildPkg* pkgs, int npkgs, int i) {
 	int j;
@@ -1700,7 +1700,7 @@ pkg_needs_incomplete(BuildPkg* pkgs, int npkgs, int i) {
 	return 0;
 }
 
-// needs = mix of transitive import API (export) digests.
+// needs = mix of transitive dependency API (export) digests.
 static uint64_t
 pkg_needs_hash(BuildPkg* pkgs, int npkgs, int i) {
 	uint64_t needsh;
@@ -2960,7 +2960,7 @@ pkgs_log_each(CliOpts* o, BuildPkg* pkgs, int npkgs, const char* hitmiss) {
 }
 
 /*
- * Discover import graph, fingerprint packages, fill import reachability and
+ * Discover package dependency graph, fingerprint packages, fill dependency reachability and
  * cache keys/hits. require_obj=1 for build (pkg.o required); 0 for check.
  * On failure frees files and returns 1; on success caller owns st->files.
  */

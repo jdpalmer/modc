@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
-import "http";
+#include <http>
 
 int main() {
 	HttpOptions options = http_options();

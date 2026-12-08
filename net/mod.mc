@@ -3,7 +3,7 @@
 // Networks: "tcp", "tcp4", "tcp6", "unix" (POSIX path), "pipe" (Win32 named pipe).
 // TCP addresses: "127.0.0.1:0", ":8080", "[::1]:0", or "host:port" (DNS on dial).
 // Bodies in unix.mc / win32.mc.
-import "fs";
+#include <fs>
 
 #include <stddef.h>
 #include <stdint.h>

@@ -1,6 +1,6 @@
 // POSIX tty helpers (package-internal + public bodies).
 #ifndef _WIN32
-import "fs";
+#include <fs>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>

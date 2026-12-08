@@ -5,7 +5,7 @@ when you need Unicode-aware navigation, width, or validation. For the full list 
 generated signatures, run `modc doc utf8`. Import with:
 
 ```c
-import "utf8";
+#include <utf8>
 ```
 
 Offsets are byte indexes. There is no grapheme clustering; width is a terminal

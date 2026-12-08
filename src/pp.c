@@ -652,8 +652,8 @@ find_include(Compiler* c, const char* fromfile, const char* name, int angled) {
 // Parse the header operand of #include ("…", <…>, or tokens).
 // Angled names are capped at sizeof(buf)-1; overflow rejects (NULL) after
 // consuming through '>' — never advances n by snprintf's would-be length.
-static char*
-header_name(Tok* src, int src_files_len, int* i, int* angled) {
+char*
+pp_header_name(Tok* src, int src_files_len, int* i, int* angled) {
 	Tok* t;
 	char buf[512];
 	int n, w, avail, overflow;
@@ -736,11 +736,29 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 	char *path, *text;
 	Tok* itoks;
 	int tokens_len, cap, nsave, capsave;
+	int package;
+	char package_root[HOST_PATH_MAX];
 	Tok* saved;
 	double t0 = 0, t1;
 
 	if (skipping)
 		return;
+	package = pkg_resolve_include(c, name,
+				      at->span.file ? at->span.file : c->paths.infile,
+				      angled, package_root, sizeof(package_root));
+	if (package < 0)
+		return;
+	if (package == 0) {
+		/* Do not paste package .mc sources into this translation unit. */
+		path = find_include(c, at->span.file, name, angled);
+		if (path) {
+			error_tok(c, at,
+				  "ambiguous #include %s: resolves to both a package and a header",
+				  name);
+			free(path);
+		}
+		return;
+	}
 	if (pp_prof)
 		t0 = pp_now();
 	path = find_include(c, at->span.file, name, angled);
@@ -832,7 +850,7 @@ do_embed(Compiler* c, Tok* at, Tok* src, int src_files_len, int* i) {
 	int angled, limit, have_limit, off;
 	Tok emb;
 
-	name = header_name(src, src_files_len, i, &angled);
+	name = pp_header_name(src, src_files_len, i, &angled);
 	if (name == NULL) {
 		error_tok(c, at, "bad #embed");
 		skip_nl(src, src_files_len, i);
@@ -2291,7 +2309,7 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 				continue;
 			}
 			if (strcmp(dir, "include") == 0) {
-				name = header_name(src, src_files_len, &i, &angled);
+				name = pp_header_name(src, src_files_len, &i, &angled);
 				skip_nl(src, src_files_len, &i);
 				if (name) {
 					do_include(c, t, name, angled, 0);

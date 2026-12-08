@@ -13,7 +13,7 @@ within five seconds, the backend reports an error and retains the callback state
 and request-body copy to avoid freeing memory that WinHTTP may still access.
 
 ```c
-import "http";
+#include <http>
 
 pool p {
     auto (response, error) = http_get(&p, "https://example.com/");
@@ -28,7 +28,7 @@ For repeated requests or custom methods, open a client and call `request`:
 
 ```c
 #include <stdint.h>
-import "http";
+#include <http>
 
 auto (client, open_error) = http_client_open(http_options());
 if (open_error.code != HttpOk) {
@@ -104,5 +104,5 @@ stores depend on the platform backend.
 macOS and Linux use libcurl 7.84.0 or newer with thread-safe global
 initialization; Linux links the exact `libcurl.so.4` SONAME. Windows uses the
 system WinHTTP DLL. Installing `modc` or building applications that do not
-import `http` does not require libcurl. HTTP applications do require the
+Including the `http` package does not require libcurl. HTTP applications do require the
 appropriate backend library at link and run time.

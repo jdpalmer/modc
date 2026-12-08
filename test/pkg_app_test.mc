@@ -1,7 +1,7 @@
 /* Portable test (was pkg_app.mc + pkg_app_main.c). */
 #include <assert.h>
 
-import "pkg_log";
+# include "pkg_log"
 
 int pkg_use_log() {
 	log_info("hi");

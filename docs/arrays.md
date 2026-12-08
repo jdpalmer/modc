@@ -345,7 +345,7 @@ For string literals, prefer `const char[..]` rather than wrapping with `str_from
 
 ## Standard library packages
 
-Importing `str` (`import "str";`) attaches **reader methods** on `char[..]`
+Including `str` (`#include <str>`) attaches **reader methods** on `char[..]`
 (`s.eq`, `s.cmp`, `s.starts_with` / `s.ends_with`, `s.find` / `s.rfind` /
 `s.ifind` / `s.irfind`, `s.split_once`, `s.trim` / `s.ltrim` / `s.rtrim` /
 `s.chomp`, `s.to_long`, `s.is_empty`). Factories and null-tolerant mutators

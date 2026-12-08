@@ -2,8 +2,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-import "utf8";
-import "url";
+#include <utf8>
+#include <url>
 
 static bool http_request_valid(HttpRequest request) {
 	auto (parsed, url_err) = url_parse(request.url);

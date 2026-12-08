@@ -1,5 +1,5 @@
 /* #embed char[..] as method receiver (by-value T[..] arg) must not emit =@ copy. */
-import "str";
+#include <str>
 
 #include <assert.h>
 

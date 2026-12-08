@@ -1,11 +1,11 @@
 # `str` package
 
-`import "str";` provides length-aware `char[..]` string helpers and `cstr_*` utilities for NUL-terminated C boundaries. For the full list of generated signatures, run `modc doc str`.
+`#include <str>` provides length-aware `char[..]` string helpers and `cstr_*` utilities for NUL-terminated C boundaries. For the full list of generated signatures, run `modc doc str`.
 
 ## Example
 
 ```c
-import "str";
+#include <str>
 #include <stdio.h>
 
 int main() {

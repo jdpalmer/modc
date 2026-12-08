@@ -1,6 +1,6 @@
 // fail: F:field 'widget' is static (package-private)
 
-import "pkg_encap";
+#include "pkg_encap"
 
 int main() {
 	Window w = { 0 };

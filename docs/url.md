@@ -6,7 +6,7 @@ bytes. It is intentionally smaller than a full WHATWG URL implementation:
 no userinfo, no arbitrary schemes, and fragments are dropped on resolve.
 
 ```c
-import "url";
+#include <url>
 
 pool p {
     auto (parsed, err) = url_parse("https://Example.com:443/a/b?x=1#frag");

@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-import "utf8";
+#include <utf8>
 
 enum {
 	JsonNull = 0,

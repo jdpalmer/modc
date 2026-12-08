@@ -1,7 +1,7 @@
 #include <stdio.h>
-import "http";
-import "net";
-import "str";
+#include <http>
+#include <net>
+#include <str>
 
 int main(const char[..][..] args) {
 	if (len(args) == 2 && args[1].eq("address")) {

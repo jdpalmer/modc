@@ -6,8 +6,8 @@
 // logical slash-path view into a caller [[region]] Pool. Cmd spawns argv (no
 // shell). Poll waits on File and Cmd. POSIX uses curated host/include stubs
 // (unistd, time, …), not system headers.
-import "path";
-import "fs";
+#include <path>
+#include <fs>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>

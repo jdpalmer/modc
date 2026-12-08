@@ -1,4 +1,4 @@
-import "pkg_csrc";
+#include "../pkg_csrc"
 
 extern int pkg_add_one(int x);
 

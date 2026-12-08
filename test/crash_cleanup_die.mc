@@ -1,5 +1,5 @@
 /* Cleanup runs before abort on panic. */
-import "crash";
+#include <crash>
 #include <unistd.h>
 
 static int cleaned = 0;

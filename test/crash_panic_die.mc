@@ -1,5 +1,5 @@
 /* Intentional panic; must exit non-zero with a message. */
-import "crash";
+#include <crash>
 
 int main() {
 	panic("test-panic");

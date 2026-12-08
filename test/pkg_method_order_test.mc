@@ -1,4 +1,4 @@
-import "pkg_method_order";
+#include "pkg_method_order"
 
 int main() {
 	Wid w = { 7 };

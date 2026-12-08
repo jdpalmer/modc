@@ -1,7 +1,7 @@
 /* http uses the public url package; resolve coverage lives in url_pkg_test. */
 #include <assert.h>
-import "http";
-import "url";
+#include <http>
+#include <url>
 
 int main() {
 	pool p {

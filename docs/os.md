@@ -17,10 +17,10 @@ methods on a local `File` the compiler addresses for you. Zero-init
 Import them like any other shipped package:
 
 ```c
-import "path";
-import "fs";
-import "os";
-import "tty";
+#include <path>
+#include <fs>
+#include <os>
+#include <tty>
 ```
 
 ## `path`
@@ -264,7 +264,7 @@ On Win32, `tty_set_raw` also enables VT input/processing, mouse input, and
 UTF-8 code pages; that is host console setup, not a portable mouse/color API.
 
 ```c
-import "tty";
+#include <tty>
 
 struct WinSize { int rows; int cols; };
 
@@ -295,7 +295,7 @@ Import the package to
 call `panic` / `crash_init` from user code:
 
 ```c
-import "crash";
+#include <crash>
 
 typedef void (*CrashCleanup)();
 

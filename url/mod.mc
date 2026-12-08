@@ -1,7 +1,7 @@
 // HTTP(S) URL parse, normalize, resolve, and percent helpers.
 // Offsets refer into the caller's text; no userinfo; fragment discarded on resolve.
-import "str";
-import "utf8";
+#include <str>
+#include <utf8>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>

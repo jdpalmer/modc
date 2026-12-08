@@ -1,4 +1,4 @@
-import "pkg_xinline_lib";
+#include "pkg_xinline_lib"
 
 int main() {
 	char* s = xinline_empty();

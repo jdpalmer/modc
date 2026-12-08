@@ -31,7 +31,7 @@ expected. Keep prose brief: describe what the API does and any preconditions.
 ### What gets exported
 
 Exported means file scope, not `static`, local, or parameter, and not hidden or
-dead (the same surface importers see via `import`). `modc doc` lists:
+dead (the same package-visible surface available through `#include`). `modc doc` lists:
 
 - Functions and methods
 - Typedefs
@@ -78,7 +78,7 @@ modc doc const
 modc doc escape
 ```
 
-Topics today: `auto`, `const`, `defer`, `escape`, `goto`, `import`, `methods`,
+Topics today: `auto`, `const`, `defer`, `escape`, `goto`, `packages`, `methods`,
 `pool`, `provides`, `slice`, `struct`, `switch`. Each page prints a title line,
 a `Rules:` list, `OK` / `Not OK` snippets when useful, and `See also`
 cross-links.
@@ -103,7 +103,7 @@ match the markdown basename (`quickstart`, `modc-doc`, `README`, …). The hub a
 `modc doc guide` list whatever is installed (no hardcoded subset). Topic pages
 end with `Longer: modc doc guide <name>` when a matching guide exists, or a
 narrative alias (`pool`/`provides`/`escape` -> `memory`, `slice` -> `arrays`,
-`import` -> `packages`, `goto` -> `defer`, `switch` -> `dialect`). When stdout
+`goto` -> `defer`, `switch` -> `dialect`). When stdout
 is a TTY, guides are paged with `$PAGER` (defaulting to `less -FRX` on POSIX);
 pass `--no-pager` to print directly to stdout. Override the search root with
 `MODC_DOCS` if needed. Longer guides may expand the short topic pages; if they
@@ -191,6 +191,6 @@ plain text on stdout, not HTML or markdown.
 
 ## Related
 
-- Packages and `import`: [packages.md](packages.md)
+- Packages and package-aware `#include`: [packages.md](packages.md)
 - Quickstart (`modc doc` tour): [quickstart.md](quickstart.md)
 - Topic source: [`src/langdoc.c`](../src/langdoc.c)

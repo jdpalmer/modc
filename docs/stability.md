@@ -25,7 +25,7 @@ See [methods.md](methods.md), [memory.md](memory.md), [auto.md](auto.md),
 ## Extension methods (policy)
 
 Any package that can see a receiver type may define methods on it. Callers must
-`import` the defining package to use those methods. Duplicate
+include the defining package to use those methods. Duplicate
 `(receiver shape, name, parameter types)` is an error (define-time and/or
 linker), not “best effort.” Named-struct methods mangle under **T’s origin
 package**; `T[..]` methods mangle under the **defining** package. Details:

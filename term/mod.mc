@@ -3,11 +3,11 @@
 // Prefer term_open(TermConfig). term_set_config + term_open() still works for
 // split setup. Defaults: Kitty optional, no mouse/paste, require a TTY, no
 // reserved rows, no handlers (paste bytes are dropped if unhandled).
-import "fs";
-import "tty";
-import "os";
-import "str";
-import "utf8";
+#include <fs>
+#include <tty>
+#include <os>
+#include <str>
+#include <utf8>
 
 #include <stddef.h>
 #include <stdint.h>

@@ -1,4 +1,4 @@
-import "log";
+#include <log>
 
 int engine_val() {
 	log_ping();
