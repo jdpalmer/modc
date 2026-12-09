@@ -695,6 +695,9 @@ load_lock(VendorCtx* ctx, LockedPkg* pkgs, int* out_len) {
 		if (strncmp(ini.sect[i].name, "pkg.", 4) != 0)
 			continue;
 		if (n >= MaxLocked) {
+			fprintf(stderr, "modc vendor: modc.lock has too many packages (max %d)\n",
+				MaxLocked);
+			locked_free_all(pkgs, n);
 			ini_free(&ini);
 			return 1;
 		}
@@ -705,6 +708,7 @@ load_lock(VendorCtx* ctx, LockedPkg* pkgs, int* out_len) {
 		if (git == NULL || rev == NULL) {
 			fprintf(stderr, "modc vendor: [%s] requires git and rev\n",
 				ini.sect[i].name);
+			locked_free_all(pkgs, n);
 			ini_free(&ini);
 			return 1;
 		}
