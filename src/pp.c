@@ -1239,7 +1239,11 @@ ishift(Ifp* p) {
 			break;
 		ip_take(p);
 		b = iadd(p);
-		a = op == PnShl ? a << b : a >> b;
+		/* Host shift with out-of-range count is UB; treat as 0. */
+		if (b < 0 || b >= 64)
+			a = 0;
+		else
+			a = op == PnShl ? a << b : a >> b;
 	}
 	return a;
 }
@@ -1290,14 +1294,21 @@ imul(Ifp* p) {
 // Parse unary ! ~ + - in #if expressions.
 static int64_t
 iunary(Ifp* p) {
+	int64_t v;
+
 	if (ip_eatp(p, PnBang))
 		return !iunary(p);
 	if (ip_eatp(p, PnTilde))
 		return ~iunary(p);
 	if (ip_eatp(p, PnPlus))
 		return iunary(p);
-	if (ip_eatp(p, PnMinus))
-		return -iunary(p);
+	if (ip_eatp(p, PnMinus)) {
+		v = iunary(p);
+		/* Avoid UB on negating INT64_MIN; two's-complement wrap leaves it unchanged. */
+		if (v == INT64_MIN)
+			return v;
+		return -v;
+	}
 	return iprimary(p);
 }
 
