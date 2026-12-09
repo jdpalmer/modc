@@ -1535,12 +1535,12 @@ collect_args(Tok* src, int src_files_len, int* i, Tok*** args, int** argn, int* 
 		}
 		if (*i < src_files_len && src[*i].kind == TkPunct && src[*i].punct == PnRparen) {
 			(*i)++;
-			break;
+			*args_len = na;
+			return 1;
 		}
-		break;
+		*args_len = na;
+		return 0; /* unterminated argument list */
 	}
-	*args_len = na;
-	return 1;
 }
 
 enum {
@@ -2065,7 +2065,12 @@ expand_into_buf(Compiler* c, Tok* src, int src_files_len, int i, int* ni, Tok** 
 			pp_expand_depth--;
 			return;
 		}
-		collect_args(src, src_files_len, &i, &args, &argn, &args_len);
+		if (!collect_args(src, src_files_len, &i, &args, &argn, &args_len)) {
+			error_tok(c, &src[start], "unterminated function-like macro invocation");
+			*ni = i;
+			pp_expand_depth--;
+			return;
+		}
 		/* () with one named parameter is one empty argument (EMPTY_PASTE() etc.). */
 		if (m->varargs) {
 			if (args_len < m->params_len)
