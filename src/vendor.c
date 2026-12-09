@@ -512,7 +512,10 @@ read_transitive(const char* srcdir, DepSpec** out, int* out_len) {
 	char path[1024];
 	IniFile ini;
 
-	snprintf(path, sizeof(path), "%s/modc.ini", srcdir);
+	if (snprintf(path, sizeof(path), "%s/modc.ini", srcdir) >= (int)sizeof(path)) {
+		fprintf(stderr, "modc vendor: path is too long\n");
+		return 1;
+	}
 	if (host_access_read(path) != 0) {
 		*out = NULL;
 		*out_len = 0;
@@ -695,7 +698,10 @@ load_lock(VendorCtx* ctx, LockedPkg* pkgs, int* out_len) {
 	IniFile ini;
 	int i, n;
 
-	snprintf(path, sizeof(path), "%s/modc.lock", ctx->root);
+	if (snprintf(path, sizeof(path), "%s/modc.lock", ctx->root) >= (int)sizeof(path)) {
+		fprintf(stderr, "modc vendor: path is too long\n");
+		return 1;
+	}
 	if (ini_load(&ini, path)) {
 		fprintf(stderr, "modc vendor: cannot read %s\n", path);
 		return 1;
@@ -939,7 +945,8 @@ write_stamp(const char* pkgdir, const char* rev) {
 	if (vendor_tree_digest(pkgdir, &content))
 		return 1;
 	cache_hash_hex(content, hex, sizeof(hex));
-	snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir);
+	if (snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir) >= (int)sizeof(path))
+		return 1;
 	f = fopen(path, "w");
 	if (f == NULL)
 		return 1;
@@ -957,7 +964,8 @@ read_stamp(const char* pkgdir, char* rev, size_t nrev) {
 	char path[1024];
 	FILE* f;
 
-	snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir);
+	if (snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir) >= (int)sizeof(path))
+		return 1;
 	f = fopen(path, "r");
 	if (f == NULL)
 		return 1;
@@ -977,7 +985,8 @@ stamp_content_matches(const char* pkgdir) {
 	FILE* f;
 	uint64_t content;
 
-	snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir);
+	if (snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir) >= (int)sizeof(path))
+		return 1;
 	f = fopen(path, "r");
 	if (f == NULL)
 		return 1;
@@ -1007,7 +1016,11 @@ static int
 materialize_cloned(VendorCtx* ctx, LockedPkg* p, const char* srcdir) {
 	char dstdir[1024];
 
-	snprintf(dstdir, sizeof(dstdir), "%s/%s", ctx->vendor, p->name);
+	if (snprintf(dstdir, sizeof(dstdir), "%s/%s", ctx->vendor, p->name) >=
+	    (int)sizeof(dstdir)) {
+		fprintf(stderr, "modc vendor: path is too long\n");
+		return 1;
+	}
 	if (is_dir_path(dstdir))
 		rm_rf(dstdir);
 	if (copy_tree(srcdir, dstdir)) {
@@ -1087,7 +1100,12 @@ vendor_check(VendorCtx* ctx) {
 	if (load_lock(ctx, pkgs, &n))
 		return 1;
 	for (i = 0; i < n; i++) {
-		snprintf(path, sizeof(path), "%s/%s", ctx->vendor, pkgs[i].name);
+		if (snprintf(path, sizeof(path), "%s/%s", ctx->vendor, pkgs[i].name) >=
+		    (int)sizeof(path)) {
+			fprintf(stderr, "modc vendor: path is too long\n");
+			locked_free_all(pkgs, n);
+			return 1;
+		}
 		if (!is_dir_path(path)) {
 			fprintf(stderr, "modc vendor --check: missing vendor/%s\n",
 				pkgs[i].name);
@@ -1123,7 +1141,9 @@ vendor_pkg_rev_matches(const char* projroot, const char* pkg_dir) {
 
 	if (projroot == NULL || projroot[0] == 0 || pkg_dir == NULL || pkg_dir[0] == 0)
 		return 1;
-	snprintf(lockpath, sizeof(lockpath), "%s/modc.lock", projroot);
+	if (snprintf(lockpath, sizeof(lockpath), "%s/modc.lock", projroot) >=
+	    (int)sizeof(lockpath))
+		return 1;
 	if (!host_is_file(lockpath))
 		return 1;
 	if (read_stamp(pkg_dir, rev, sizeof(rev)) != 0)
@@ -1134,8 +1154,10 @@ vendor_pkg_rev_matches(const char* projroot, const char* pkg_dir) {
 	if (name == NULL || name[0] == 0)
 		return 1;
 	memset(&ctx, 0, sizeof(ctx));
-	snprintf(ctx.root, sizeof(ctx.root), "%s", projroot);
-	snprintf(ctx.vendor, sizeof(ctx.vendor), "%s/vendor", projroot);
+	if (snprintf(ctx.root, sizeof(ctx.root), "%s", projroot) >= (int)sizeof(ctx.root) ||
+	    snprintf(ctx.vendor, sizeof(ctx.vendor), "%s/vendor", projroot) >=
+		    (int)sizeof(ctx.vendor))
+		return 1;
 	memset(pkgs, 0, sizeof(pkgs));
 	if (load_lock(&ctx, pkgs, &n) != 0)
 		return 1;
@@ -1207,12 +1229,18 @@ int vendor_cmd(int argc, char** argv) {
 			return 1;
 		}
 	}
-	snprintf(ctx.root, sizeof(ctx.root), "%s", root);
-	snprintf(ctx.vendor, sizeof(ctx.vendor), "%s/vendor", ctx.root);
-	snprintf(ctx.final_vendor, sizeof(ctx.final_vendor), "%s", ctx.vendor);
+	if (snprintf(ctx.root, sizeof(ctx.root), "%s", root) >= (int)sizeof(ctx.root) ||
+	    snprintf(ctx.vendor, sizeof(ctx.vendor), "%s/vendor", ctx.root) >=
+		    (int)sizeof(ctx.vendor) ||
+	    snprintf(ctx.final_vendor, sizeof(ctx.final_vendor), "%s", ctx.vendor) >=
+		    (int)sizeof(ctx.final_vendor) ||
+	    snprintf(inipath, sizeof(inipath), "%s/modc.ini", ctx.root) >=
+		    (int)sizeof(inipath)) {
+		fprintf(stderr, "modc vendor: path is too long\n");
+		return 1;
+	}
 	if (ctx.check_only)
 		return vendor_check(&ctx);
-	snprintf(inipath, sizeof(inipath), "%s/modc.ini", ctx.root);
 	if (ini_load(&ini, inipath)) {
 		fprintf(stderr, "modc vendor: cannot read %s\n", inipath);
 		return 1;
