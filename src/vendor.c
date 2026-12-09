@@ -270,10 +270,11 @@ resolve_git_rev(DepSpec* d, char* revout, size_t nrev, VendorCtx* ctx) {
 			return 1;
 		argv[0] = "git";
 		argv[1] = "ls-remote";
-		argv[2] = "--";
-		argv[3] = d->git;
-		argv[4] = ref;
-		argv[5] = NULL;
+		argv[2] = "--refs";
+		argv[3] = "--";
+		argv[4] = d->git;
+		argv[5] = ref;
+		argv[6] = NULL;
 		if (run_capture(got, sizeof(got), argv) || !valid_git_ref(got)) {
 			fprintf(stderr, "modc vendor: cannot resolve branch \"%s\" for %s\n",
 				d->branch, d->git);
