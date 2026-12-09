@@ -482,6 +482,7 @@ clone_to_temp(DepSpec* d, const char* rev, char* tmpdir, size_t ntmp, VendorCtx*
 	argv[6] = NULL;
 	if (run_status(argv)) {
 		fprintf(stderr, "modc vendor: git clone failed for \"%s\"\n", d->git);
+		rm_rf(tmpdir);
 		return 1;
 	}
 	/* No "--" before rev: checkout treats post--" args as pathspecs.
@@ -496,6 +497,7 @@ clone_to_temp(DepSpec* d, const char* rev, char* tmpdir, size_t ntmp, VendorCtx*
 	argv[7] = NULL;
 	if (run_status(argv)) {
 		fprintf(stderr, "modc vendor: git checkout %s failed for \"%s\"\n", rev, d->git);
+		rm_rf(tmpdir);
 		return 1;
 	}
 	return 0;
