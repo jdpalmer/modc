@@ -174,17 +174,17 @@ void tty_reapply_editor_mode(File* f) {
 }
 
 // Borrowed File for standard input; close does not close the handle.
-[[provides]] (File, bool) tty_stdin() {
+([[provides]] File, bool) tty_stdin() {
 	return file_from_handle_borrow(GetStdHandle(STD_INPUT_HANDLE));
 }
 
 // Borrowed File for standard output; close does not close the handle.
-[[provides]] (File, bool) tty_stdout() {
+([[provides]] File, bool) tty_stdout() {
 	return file_from_handle_borrow(GetStdHandle(STD_OUTPUT_HANDLE));
 }
 
 // Borrowed File for standard error; close does not close the handle.
-[[provides]] (File, bool) tty_stderr() {
+([[provides]] File, bool) tty_stderr() {
 	return file_from_handle_borrow(GetStdHandle(STD_ERROR_HANDLE));
 }
 

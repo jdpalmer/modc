@@ -167,13 +167,13 @@ static const LangTopic topics[] = {
 	{
 		"provides",
 		"ownership attrs at call boundaries",
-		"provides — [[provides]] / [[releases]] / [[releases?]] / [[retains]]\n"
+		"provides — [[provides]] / [[releases]] / [[retains]]\n"
 		"\n"
 		"Rules:\n"
-		"  • [[provides]] gives ownership; direct single pointer/slice initializers acquire that contract\n"
+		"  • [[provides]] gives ownership on a pointer/T[..]/aggregate result, or a tuple element\n"
+		"  • mark tuple elements: ([[provides]] T, bool) — not [[provides]] (T, bool)\n"
+		"  • direct init / unpack of a [[provides]] pointer, slice, or aggregate acquires that contract\n"
 		"  • [[releases]] consumes an owned pointer / T[..] (caller must not use it after)\n"
-		"  • [[releases?]] may release a borrowed value; callers must not use it afterward\n"
-		"  • owned values cannot be passed to [[releases?]]; it may not release them\n"
 		"  • [[retains]] lets a callee keep a pointer and transfers ownership if owned\n"
 		"  • free/fclose and similar hermetic prototypes carry these attrs\n"
 		"  • unannotated handoffs, aliases, fields, and control flow are not generally checked\n"

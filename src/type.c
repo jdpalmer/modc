@@ -194,8 +194,10 @@ type_hash(Type* t) {
 		}
 		if (t->is_tuple) {
 			h ^= 0x5455504Cu; /* 'TUPL' */
-			for (f = t->fields; f; f = f->next)
+			for (f = t->fields; f; f = f->next) {
 				h = h * 0x1000193u ^ type_hash(f->type);
+				h ^= (unsigned)(f->provides ? 1 : 0);
+			}
 			return h;
 		}
 		return h ^ (unsigned)(uintptr_t)t;
@@ -215,13 +217,15 @@ ranged_key_hash(Type* elem, int readonly, int poly) {
 }
 
 static unsigned
-tuple_key_hash(Type** elts, int n) {
+tuple_key_hash(Type** elts, const char* provides, int n) {
 	unsigned h;
 	int i;
 
 	h = 0x5455504Cu;
-	for (i = 0; i < n; i++)
+	for (i = 0; i < n; i++) {
 		h = h * 0x1000193u ^ type_hash(elts[i]);
+		h ^= (unsigned)(provides && provides[i] ? 1 : 0);
+	}
 	return h;
 }
 
@@ -460,9 +464,9 @@ type_ranged(Compiler* c, Type* elem) {
 	return type_ranged_full(c, elem, 0, 0);
 }
 
-// True when t is a tuple with exactly these element types in order.
+// True when t is a tuple with these element types and [[provides]] flags.
 static int
-tuple_matches(Type* t, Type** elts, int n) {
+tuple_matches(Type* t, Type** elts, const char* provides, int n) {
 	Field* f;
 	int i;
 
@@ -471,12 +475,14 @@ tuple_matches(Type* t, Type** elts, int n) {
 	for (f = t->fields, i = 0; i < n; i++, f = f ? f->next : NULL) {
 		if (f == NULL || !type_eq(f->type, elts[i]))
 			return 0;
+		if (!!f->provides != !!(provides && provides[i]))
+			return 0;
 	}
 	return f == NULL;
 }
 
 // Interned multi-return struct so tuple types share one node for diagnostics.
-Type* type_tuple(Compiler* c, Type** elts, int n) {
+Type* type_tuple_full(Compiler* c, Type** elts, const char* provides, int n) {
 	Type* t;
 	Field *f, **tail;
 	char fname[16];
@@ -487,9 +493,9 @@ Type* type_tuple(Compiler* c, Type** elts, int n) {
 	if (n <= 0)
 		return type_struct(c, TyStruct, NULL, (Span){0}, StNone);
 	if (c->types.tuple_tab_cap) {
-		hi = tuple_key_hash(elts, n) & (unsigned)(c->types.tuple_tab_cap - 1);
+		hi = tuple_key_hash(elts, provides, n) & (unsigned)(c->types.tuple_tab_cap - 1);
 		for (t = c->types.tuple_tab[hi]; t; t = t->hash_next)
-			if (tuple_matches(t, elts, n))
+			if (tuple_matches(t, elts, provides, n))
 				return t;
 	}
 	t = type_new(c, TyStruct);
@@ -503,12 +509,17 @@ Type* type_tuple(Compiler* c, Type** elts, int n) {
 		snprintf(fname, sizeof(fname), "f%d", i);
 		f->name = xstrdup(fname);
 		f->type = elts[i];
+		f->provides = provides && provides[i] ? 1 : 0;
 		*tail = f;
 		tail = &f->next;
 	}
 	type_layout(c, t);
 	tuple_tab_add(c, t);
 	return t;
+}
+
+Type* type_tuple(Compiler* c, Type** elts, int n) {
+	return type_tuple_full(c, elts, NULL, n);
 }
 
 // Round n up to the next multiple of alignment a.
@@ -937,7 +948,8 @@ int type_eq(Type* a, Type* b) {
 				return 0;
 			for (fa = a->fields, fb = b->fields; fa && fb;
 			     fa = fa->next, fb = fb->next)
-				if (!type_eq(fa->type, fb->type))
+				if (!!fa->provides != !!fb->provides ||
+				    !type_eq(fa->type, fb->type))
 					return 0;
 			return fa == NULL && fb == NULL;
 		}
@@ -996,7 +1008,8 @@ int type_eq_qual(Type* a, Type* b) {
 				return 0;
 			for (fa = a->fields, fb = b->fields; fa && fb;
 			     fa = fa->next, fb = fb->next)
-				if (!type_eq_qual(fa->type, fb->type))
+				if (!!fa->provides != !!fb->provides ||
+				    !type_eq_qual(fa->type, fb->type))
 					return 0;
 			return fa == NULL && fb == NULL;
 		}
@@ -3162,11 +3175,13 @@ instantiate_poly_return(Compiler* c, Type* ft, Node** args, int nargs) {
 		return type_ranged_qual(c, ret->base, as_const);
 	if (is_tuple(ret)) {
 		Type* elts[16];
+		char provides[16];
 		Field* f;
 		int n;
 
 		n = 0;
 		for (f = ret->fields; f && n < 16; f = f->next) {
+			provides[n] = (char)!!f->provides;
 			if (f->type && f->type->is_poly) {
 				if (is_ptr(f->type)) {
 					elts[n] = type_ptr(c, f->type->base);
@@ -3179,7 +3194,7 @@ instantiate_poly_return(Compiler* c, Type* ft, Node** args, int nargs) {
 				elts[n] = f->type;
 			n++;
 		}
-		return type_tuple(c, elts, n);
+		return type_tuple_full(c, elts, provides, n);
 	}
 	return ret;
 }

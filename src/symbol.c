@@ -668,6 +668,9 @@ foreign_type_eq(Type* a, Type* b) {
 
 	if (!type_eq_qual(a, b))
 		return 0;
+	/* Function-level [[provides]] may appear only on the .mc side of a
+	 * foreign prototype; C headers stay unannotated. Tuple-element
+	 * [[provides]] is part of the return type shape (type_eq_qual). */
 	for (i = 0; i < a->params_len; i++) {
 		if ((a->param_retains ? a->param_retains[i] : 0) !=
 		    (b->param_retains ? b->param_retains[i] : 0) ||

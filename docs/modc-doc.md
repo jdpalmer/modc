@@ -173,7 +173,7 @@ add returns the sum of a and b.
 - Functions: `name(type pname, …) -> ret` (varargs as `...`).
 - Methods: `(T* recv).name(…) -> ret`.
 - Types and attributes: `const` / `const?`, `[[provides]]`, `[[nodiscard]]`,
-  and parameter attributes (`[[releases]]`, `[[releases?]]`, `[[retains]]`)
+  and parameter attributes (`[[releases]]`, `[[retains]]`)
   appear on signatures.
 - Multi-return types: `(T0, T1, …)` rather than `__TupleN`.
 - Named aggregates: `struct Name { … }` / `union` / `enum` / `enum Name : T`

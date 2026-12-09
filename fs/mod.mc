@@ -159,7 +159,7 @@ static int fs_oflags(unsigned flags) {
 #endif
 
 // Open path with OpenRead/OpenWrite/... flags; the caller closes the File.
-[[provides]] (File, bool) file_open(const char[..] path, unsigned flags) {
+([[provides]] File, bool) file_open(const char[..] path, unsigned flags) {
 	File f = { 0 };
 #ifdef _WIN32
 	char zbuf[FsPathMax] = { 0 };
@@ -196,7 +196,7 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Take ownership of an existing fd. On success, File.close closes the fd. fd < 0 fails.
-[[provides]] (File, bool) file_from_fd(int fd) {
+([[provides]] File, bool) file_from_fd(int fd) {
 	File f = { 0 };
 #ifdef _WIN32
 	(void)fd;
@@ -217,7 +217,7 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Wrap an existing fd without taking ownership. File.close frees the blob only.
-[[provides]] (File, bool) file_from_fd_borrow(int fd) {
+([[provides]] File, bool) file_from_fd_borrow(int fd) {
 	File f = { 0 };
 #ifdef _WIN32
 	(void)fd;
@@ -238,7 +238,7 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Take ownership of a Win32 HANDLE. On success, File.close closes it.
-[[provides]] (File, bool) file_from_handle(void* h) {
+([[provides]] File, bool) file_from_handle(void* h) {
 	File f = { 0 };
 #ifdef _WIN32
 	void* blob = NULL;
@@ -258,7 +258,7 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Wrap a Win32 HANDLE without taking ownership. File.close frees the blob only.
-[[provides]] (File, bool) file_from_handle_borrow(void* h) {
+([[provides]] File, bool) file_from_handle_borrow(void* h) {
 	File f = { 0 };
 #ifdef _WIN32
 	void* blob = NULL;
@@ -278,7 +278,7 @@ static int fs_oflags(unsigned flags) {
 }
 
 // Take ownership of a Winsock SOCKET (Win32). close uses closesocket; I/O uses recv/send.
-[[provides]] (File, bool) file_from_winsock(void* s) {
+([[provides]] File, bool) file_from_winsock(void* s) {
 	File f = { 0 };
 #ifdef _WIN32
 	void* blob = NULL;
@@ -634,7 +634,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, [[retains]] File* f, size_t cap) {
 }
 
 // Open path for buffered writing; the Writer owns the File. cap 0 uses DefaultBufCap.
-[[provides]] (Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap) {
+([[provides]] Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap) {
 	Writer w = { 0 };
 	auto (f, ok) = file_open(path, flags);
 	if (!ok) {
@@ -656,7 +656,7 @@ static int fs_bufr_setup_borrow(FsBufR* b, [[retains]] File* f, size_t cap) {
 }
 
 // Buffer writes to a borrowed File; close does not close it. cap 0 uses DefaultBufCap.
-[[provides]] (Writer, bool) writer_from_file([[retains]] File* f, size_t cap) {
+([[provides]] Writer, bool) writer_from_file([[retains]] File* f, size_t cap) {
 	Writer w = { 0 };
 	if (f == NULL || f.native == NULL) {
 		return (w, false);
@@ -782,7 +782,7 @@ void ([[releases]] Writer* w).close() {
 }
 
 // Open path for buffered reading; the Reader owns the File. cap 0 uses DefaultBufCap.
-[[provides]] (Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap) {
+([[provides]] Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap) {
 	Reader r = { 0 };
 	auto (f, ok) = file_open(path, flags);
 	if (!ok) {
@@ -804,7 +804,7 @@ void ([[releases]] Writer* w).close() {
 }
 
 // Buffer reads from a borrowed File; close does not close it. cap 0 uses DefaultBufCap.
-[[provides]] (Reader, bool) reader_from_file([[retains]] File* f, size_t cap) {
+([[provides]] Reader, bool) reader_from_file([[retains]] File* f, size_t cap) {
 	Reader r = { 0 };
 	if (f == NULL || f.native == NULL) {
 		return (r, false);
@@ -1204,7 +1204,7 @@ static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
  * Create and open a unique file under dir (empty dir → default temp root).
  * Path view is minted into p. Caller closes and fs_remove's.
  */
-[[provides]] (File, char[..], bool) fs_create_temp(Pool* p, const char[..] dir, const char[..] pattern) {
+([[provides]] File, [[provides]] char[..], bool) fs_create_temp(Pool* p, const char[..] dir, const char[..] pattern) {
 	File f = { 0 };
 	if (p == NULL) {
 		return (f, fs_empty(), false);
@@ -1447,7 +1447,7 @@ static int fs_dotname(char* name, size_t n) {
 }
 
 // Open a directory for iteration; fails if path is not a directory.
-[[provides]] (Dir, bool) dir_open(const char[..] path) {
+([[provides]] Dir, bool) dir_open(const char[..] path) {
 	Dir d = { 0 };
 #ifdef _WIN32
 	char zbuf[FsPathMax] = { 0 };

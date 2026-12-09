@@ -526,7 +526,7 @@ space_before_lparen(Tok* tokens, int n, int i) {
 		if (prev->punct == PnComma || is_assign_punct(prev->punct) ||
 		    prev->punct == PnQuestion || prev->punct == PnColon)
 			return 1; /* a ? (T)x : (U)y */
-		/* [[provides]] (T, bool) — space after attribute close. */
+		/* ([[provides]] T, bool) — space after attribute close. */
 		if (prev->punct == PnRbrack &&
 		    attr_open_lbrack(tokens, (int)(prev - tokens)) >= 0)
 			return 1;
@@ -987,10 +987,6 @@ space_between(Tok* tokens, int n, int i) {
 	/* const? stays glued; ternary `a ? b` takes spaces. */
 	if (cp == PnQuestion) {
 		if (prev->kind == TkKw && prev->kw == KwConst)
-			return 0;
-		if (prev->kind == TkIdent && prev->s && strcmp(prev->s, "releases") == 0 &&
-		    next && next->kind == TkPunct &&
-		    (next->punct == PnRbrack || next->punct == PnComma))
 			return 0;
 		return 1;
 	}

@@ -217,11 +217,11 @@ struct Field {
 	int offset;
 	// Static pointer field: package-private.
 	int pkg_private;
+	// Tuple element: [[provides]] — unpacking binds an owned contract.
+	int provides;
 	// Next field in the aggregate.
 	Field* next;
 };
-
-enum { ReleaseNone, ReleaseAlways, ReleaseMaybe };
 
 // A type node (primitives, pointers, arrays, funcs, aggregates).
 struct Type {
@@ -253,7 +253,7 @@ struct Type {
 	char* param_maybe_unused;
 	// Per-param: [[retains]] — callee may keep the pointer/view past the call.
 	char* param_retains;
-	// Per-param: ReleaseNone, ReleaseAlways ([[releases]]), or ReleaseMaybe.
+	// Per-param: [[releases]] — callee ends the lifetime of this pointer/view.
 	char* param_releases;
 	/* TyFunc: [[provides]] — callee hands the caller an owning pointer/T[..]. */
 	int provides;
@@ -892,6 +892,7 @@ Type* type_func(Compiler* c, Type* ret, Type** params, int n, int va);
 Type* type_struct(Compiler* c, int kind, char* tag, Span sp, int storage);
 Type* type_ranged_full(Compiler* c, Type* elem, int readonly, int poly);
 Type* type_tuple(Compiler* c, Type** elts, int n);
+Type* type_tuple_full(Compiler* c, Type** elts, const char* provides, int n);
 /* Register ranged/tuple built outside type_ranged_full / type_tuple (export load). */
 void type_intern_add(Compiler* c, Type* t);
 void type_layout(Compiler* c, Type* t);
@@ -989,7 +990,7 @@ int vendor_cmd(int argc, char** argv);
 /* 0 if vendor/NAME/.modc-vendor-rev matches that package's modc.lock rev. */
 int vendor_pkg_rev_matches(const char* projroot, const char* pkg_dir);
 /* Single on-disk cache/export schema; bump when layout or export format changes. */
-enum { ModcCacheSchema = 8 };
+enum { ModcCacheSchema = 10 };
 
 uint64_t cache_hash_str(const char* s);
 uint64_t cache_hash_file(const char* path);

@@ -9,11 +9,11 @@ void ordinary(char* p) {
 	(void)p;
 }
 
-void maybe_dispose([[releases?]] char* p) {
+void dispose([[releases]] char* p) {
 	free(p);
 }
 
-[[provides]] (char*, bool) pair() {
+([[provides]] char*, bool) pair() {
 	return (malloc(4), true);
 }
 
@@ -30,16 +30,18 @@ void unchecked_handoffs() {
 }
 
 void unchecked_parameter(char* p) {
-	maybe_dispose(p);
+	dispose(p);
 }
 
-void unchecked_tuple() {
+void tuple_owned() {
 	auto (p, ok) = pair();
-	(void)p;
-	(void)ok;
+	if (!ok) {
+		return;
+	}
+	free(p);
 }
 
-void independent_branches([[releases?]] char* p, bool condition) {
+void independent_branches(char* p, bool condition) {
 	if (condition) {
 		free(p);
 	} else {
@@ -47,7 +49,7 @@ void independent_branches([[releases?]] char* p, bool condition) {
 	}
 }
 
-void unevaluated([[releases?]] char* p) {
+void unevaluated([[releases]] char* p) {
 	free(p);
 	(void)sizeof(*p);
 }

@@ -81,26 +81,30 @@ must be freed. A string literal or `char[N]` passed to `cstr` does not allocate.
 
 | Attribute | Marks | Meaning |
 | :--- | :--- | :--- |
-| **`[[provides]]`** | Function result | The caller receives ownership and must release it or hand it off. |
+| **`[[provides]]`** | Function result or tuple element | The caller receives ownership of that value and must release it or hand it off. |
 | **`[[releases]]`** | Parameter or receiver | The callee takes responsibility and releases the value. |
-| **`[[releases?]]`** | Parameter or receiver | The callee may release the value; the caller must assume it may be invalid afterward. |
 | **`[[retains]]`** | Parameter or receiver | The callee keeps the value; ownership transfers if the caller owns it. |
 
-A local initialized directly from a single pointer or slice result of a
-`[[provides]]` function receives an owned contract. `alloc` and heap `cstr`
-are treated similarly. A multi-result or aggregate `[[provides]]` declaration
-documents the API but does not automatically make each unpacked result owned.
-Follow the API's documentation. These attributes are part of function types and
-package interfaces, including on function pointers when the call's type
-carries them. Hermetic libc declarations annotate APIs such as `malloc`,
-`free`, `fclose`, and `putenv`.
+A local initialized directly from a `[[provides]]` pointer, `T[..]`, or
+aggregate result receives an owned contract. `alloc` and heap `cstr` are
+treated similarly. On multi-return values, mark the owned element(s) — not the
+whole tuple:
 
-The compiler catches some direct conflicts: an owned value passed to
-`[[releases?]]`, a direct stack address passed to `[[retains]]` or
-`[[releases?]]`, use of an annotated value after an annotated release, and
-some straight-line leaks. A deferred release discharges a direct owned local;
-using it before the defer runs is allowed. Checks do not prove that a callee
-actually fulfills its contract.
+```c
+([[provides]] File, bool) file_open(const char[..] path, unsigned flags);
+auto (f, ok) = file_open(path, OpenRead); /* f is owned when bound */
+```
+
+Function-level `[[provides]] (File, bool)` is rejected as ambiguous. These
+attributes are part of function types and package interfaces, including on
+function pointers when the call's type carries them. Hermetic libc declarations
+annotate APIs such as `malloc`, `free`, `fclose`, and `putenv`.
+
+The compiler catches some direct conflicts: a direct stack address passed to
+`[[retains]]`, use of an annotated value after an annotated release, and some
+straight-line leaks. A deferred release discharges a direct owned local; using
+it before the defer runs is allowed. Checks do not prove that a callee actually
+fulfills its contract.
 
 **The boundary is explicit.** Passing or copying an annotated value to an
 unannotated parameter, variable, field, or other storage is permitted, without
@@ -132,11 +136,9 @@ void boundary() {
 }
 ```
 
-`[[releases?]]` cannot be combined with `[[releases]]` or `[[retains]]` on
-the same parameter. It does not guarantee disposal, so a directly owned value
-cannot be passed to it. `[[borrows]]` and `[[region]]` are not contracts;
-in `.mc` they are unknown attributes and rejected. Document view lifetimes
-in API comments instead.
+`[[borrows]]`, `[[region]]`, and `[[releases?]]` are not contracts; in `.mc`
+they are unknown attributes and rejected. Document view lifetimes and
+conditional release in API comments instead.
 
 ### Escapes and lifetimes
 

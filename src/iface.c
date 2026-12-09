@@ -554,6 +554,8 @@ print_type(Compiler* c, Out* o, Type* t) {
 			if (!first)
 				o_puts(o, ", ");
 			first = 0;
+			if (f->provides)
+				o_puts(o, "[[provides]] ");
 			print_type(c, o, f->type);
 		}
 		o_putc(o, ')');
@@ -616,7 +618,7 @@ print_param_attrs(Out* o, Type* ft, int i) {
 	if (ft->param_releases && ft->param_releases[i]) {
 		if (any)
 			o_puts(o, " ");
-		o_puts(o, ft->param_releases[i] == ReleaseMaybe ? "[[releases?]]" : "[[releases]]");
+		o_puts(o, "[[releases]]");
 		any = 1;
 	}
 	if (any)

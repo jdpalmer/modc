@@ -86,11 +86,11 @@ struct Reader {
     static void* native;
 };
 
-[[provides]] (File, bool) file_open(const char[..] path, unsigned flags);
-[[provides]] (File, bool) file_from_fd(int fd);        /* POSIX; takes ownership */
-[[provides]] (File, bool) file_from_fd_borrow(int fd); /* POSIX; close does not close fd */
-[[provides]] (File, bool) file_from_handle(void* h);   /* Win32; takes ownership */
-[[provides]] (File, bool) file_from_handle_borrow(void* h); /* Win32; close does not CloseHandle */
+([[provides]] File, bool) file_open(const char[..] path, unsigned flags);
+([[provides]] File, bool) file_from_fd(int fd);        /* POSIX; takes ownership */
+([[provides]] File, bool) file_from_fd_borrow(int fd); /* POSIX; close does not close fd */
+([[provides]] File, bool) file_from_handle(void* h);   /* Win32; takes ownership */
+([[provides]] File, bool) file_from_handle_borrow(void* h); /* Win32; close does not CloseHandle */
 int file_fd(File* f);                              /* -1 if closed / non-POSIX */
 void* file_handle(File* f);                        /* NULL if closed / non-Win32 */
 (int64_t, bool) (File* f).read(char[..] dst);
@@ -98,19 +98,19 @@ void* file_handle(File* f);                        /* NULL if closed / non-Win32
 (int64_t, bool) (File* f).seek(int64_t off, int whence);
 void ([[releases]] File* f).close();
 
-[[provides]] (Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap);
-[[provides]] (Writer, bool) writer_from_file([[retains]] File* f, size_t cap);
+([[provides]] Writer, bool) writer_open(const char[..] path, unsigned flags, size_t cap);
+([[provides]] Writer, bool) writer_from_file([[retains]] File* f, size_t cap);
 (int64_t, bool) (Writer* w).write(const char[..] src);
 bool (Writer* w).flush();
 void ([[releases]] Writer* w).close();
 
-[[provides]] (Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap);
-[[provides]] (Reader, bool) reader_from_file([[retains]] File* f, size_t cap);
+([[provides]] Reader, bool) reader_open(const char[..] path, unsigned flags, size_t cap);
+([[provides]] Reader, bool) reader_from_file([[retains]] File* f, size_t cap);
 (int64_t, bool) (Reader* r).read(char[..] dst);
 void ([[releases]] Reader* r).close();
 
 (FileInfo, bool) fs_stat(const char[..] path);
-[[provides]] (Dir, bool) dir_open(const char[..] path);
+([[provides]] Dir, bool) dir_open(const char[..] path);
 (char[..], bool) (Dir* d).next();
 void ([[releases]] Dir* d).close();
 
@@ -118,7 +118,7 @@ bool fs_remove(const char[..] path);          /* file or empty directory */
 bool fs_rename(const char[..] from, const char[..] to);
 bool fs_mkdir(const char[..] path);           /* one level; no mkdir -p */
 (char[..], bool) fs_mkdir_temp(Pool* p, const char[..] dir, const char[..] pattern);
-[[provides]] (File, char[..], bool) fs_create_temp(Pool* p, const char[..] dir, const char[..] pattern);
+([[provides]] File, [[provides]] char[..], bool) fs_create_temp(Pool* p, const char[..] dir, const char[..] pattern);
 (char[..], bool) fs_realpath(Pool* p, const char[..] path);
 (char[..], bool) fs_readlink(Pool* p, const char[..] path);
 ```

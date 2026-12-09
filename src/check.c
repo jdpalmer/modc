@@ -1832,24 +1832,15 @@ contract_walk_call(Compiler* c, ContractState* st, Node* n) {
 	for (i = 0; i < n->children_len; i++) {
 		arg = n->children[i];
 		e = contract_find(st, contract_name(arg));
-		if (!e && i == 0 && contract_call_named(n, "__modc_release") &&
-		    arg && arg->kind == NdAddr)
+		if (!e && arg && arg->kind == NdAddr)
 			e = contract_find(st, contract_name(arg->a));
-		release = ft && i < ft->params_len && ft->param_releases ?
-				  ft->param_releases[i] : ReleaseNone;
+		release = ft && i < ft->params_len && ft->param_releases &&
+			  ft->param_releases[i];
 		retains = ft && i < ft->params_len && ft->param_retains &&
 			  ft->param_retains[i];
 		if (i == 0 && contract_call_named(n, "__modc_release"))
-			release = ReleaseAlways;
-		if (release == ReleaseMaybe) {
-			if ((e && e->active && e->owned) || contract_provided(arg))
-				error_at(c, arg->span,
-					 "cannot pass an owned value to [[releases?]]; it may not be released");
-			if (contract_stack_address(arg))
-				error_at(c, arg->span,
-					 "cannot pass a stack address to [[releases?]]");
-		}
-		if (release != ReleaseNone && e && e->active && e->deferred_depth)
+			release = 1;
+		if (release && e && e->active && e->deferred_depth)
 			error_at(c, arg->span,
 				 "cannot release a value scheduled for release by defer");
 		if (retains && contract_stack_address(arg)) {
@@ -1866,7 +1857,7 @@ contract_walk_call(Compiler* c, ContractState* st, Node* n) {
 				error_at(c, arg->span,
 					 "passing stack address to [[retains]] parameter of '%s'", fname);
 		}
-		if (release != ReleaseNone) {
+		if (release) {
 			if (e && e->active)
 				e->released = 1;
 		} else {
@@ -1899,9 +1890,12 @@ contract_walk(Compiler* c, ContractState* st, Node* n) {
 	}
 	if (n->kind == NdDecl) {
 		contract_walk_init(c, st, n->init);
-		if (n->symbol && n->init && n->init->expr &&
-		    n->symbol->type && (is_ptr(n->symbol->type) || is_ranged(n->symbol->type)) &&
-		    contract_provided(n->init->expr))
+		if (n->symbol && n->symbol->type &&
+		    (is_ptr(n->symbol->type) || is_ranged(n->symbol->type) ||
+		     (is_aggr(n->symbol->type) && !is_tuple(n->symbol->type) &&
+		      !is_ranged(n->symbol->type))) &&
+		    ((n->symbol->provides && n->symbol->kind == SkVar) ||
+		     (n->init && n->init->expr && contract_provided(n->init->expr))))
 			contract_bind(st, n->symbol, 1, 1);
 		else
 			contract_forget_init(st, n->init);
@@ -2032,8 +2026,7 @@ check_contracts(Compiler* c) {
 					if ((ft->param_releases && ft->param_releases[j]) ||
 					    (ft->param_retains && ft->param_retains[j]))
 						contract_bind(&st, s,
-							(ft->param_releases &&
-							 ft->param_releases[j] == ReleaseAlways) ||
+							(ft->param_releases && ft->param_releases[j]) ||
 							(ft->param_retains && ft->param_retains[j]), 0);
 					break;
 				}

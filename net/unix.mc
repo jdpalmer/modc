@@ -193,7 +193,7 @@ static bool net_sun_fill(struct sockaddr_un* sun, const char* path) {
 	}
 }
 
-[[provides]] (Listener, bool) net_listen(const char[..] network, const char[..] address) {
+([[provides]] Listener, bool) net_listen(const char[..] network, const char[..] address) {
 	NetParsed a = { 0 };
 	if (!net_parse(network, address, &a)) {
 		return (net_listener0(), false);
@@ -326,7 +326,7 @@ static bool net_sun_fill(struct sockaddr_un* sun, const char* path) {
 	return (out, true);
 }
 
-[[provides]] (File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms) {
+([[provides]] File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms) {
 	if (ln.native == NULL) {
 		return (net_file0(), false);
 	}
@@ -359,7 +359,7 @@ static bool net_sun_fill(struct sockaddr_un* sun, const char* path) {
 	}
 }
 
-[[provides]] (File, bool) (Listener* ln).accept() {
+([[provides]] File, bool) (Listener* ln).accept() {
 	return ln.accept_timeout(-1);
 }
 
@@ -381,7 +381,7 @@ void ([[releases]] Listener* ln).close() {
 	}
 }
 
-[[provides]] (File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms) {
+([[provides]] File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms) {
 	NetParsed a = { 0 };
 	if (!net_parse(network, address, &a)) {
 		return (net_file0(), false);
@@ -489,7 +489,7 @@ void ([[releases]] Listener* ln).close() {
 	}
 }
 
-[[provides]] (File, bool) net_dial(const char[..] network, const char[..] address) {
+([[provides]] File, bool) net_dial(const char[..] network, const char[..] address) {
 	return net_dial_timeout(network, address, -1);
 }
 #endif

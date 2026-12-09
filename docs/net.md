@@ -14,14 +14,14 @@ on POSIX and on Win32 for TCP sockets / named pipes). For the full list of gener
 ```c
 struct Listener { static void* native; };  /* zero = closed */
 
-[[provides]] (Listener, bool) net_listen(const char[..] network, const char[..] address);
+([[provides]] Listener, bool) net_listen(const char[..] network, const char[..] address);
 (char[..], bool) (Listener* ln).addr(Pool* p);  /* bound address string */
-[[provides]] (File, bool) (Listener* ln).accept();
-[[provides]] (File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms);
+([[provides]] File, bool) (Listener* ln).accept();
+([[provides]] File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms);
 void ([[releases]] Listener* ln).close();
 
-[[provides]] (File, bool) net_dial(const char[..] network, const char[..] address);
-[[provides]] (File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms);
+([[provides]] File, bool) net_dial(const char[..] network, const char[..] address);
+([[provides]] File, bool) net_dial_timeout(const char[..] network, const char[..] address, int64_t timeout_ms);
 ```
 
 `accept` / `net_dial` block. `accept_timeout` / `net_dial_timeout` take

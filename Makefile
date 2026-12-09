@@ -103,27 +103,6 @@ check: $(MODC)
 	./modc test test/special/cli_args_test.mc -- a b
 	./modc test -M test test/testdriver
 	./modc selftest
-	# Conditional release contracts survive package interface serialization.
-	@mkdir -p $(BUILD)/cache_maybe/lib $(BUILD)/cache_maybe/app
-	@printf '%s\n' '#include <stdlib.h>' \
-		'void maybe([[releases?]] char* p) { if (p != NULL) { free(p); } }' \
-		'struct Item { int value; };' \
-		'void ([[releases?]] Item* p).maybe_destroy() { free(p); }' \
-		> $(BUILD)/cache_maybe/lib/mod.mc
-	@printf '%s\n' '#include <lib>' 'int main() { return 0; }' \
-		> $(BUILD)/cache_maybe/app/main.mc
-	./modc build -M $(BUILD)/cache_maybe $(BUILD)/cache_maybe/app/main.mc \
-		-o $(BUILD)/cache_maybe/out
-	@grep -Fq '[[releases?]]' $(BUILD)/cache_maybe/lib/.pkg.mc
-	@./modc doc -M $(BUILD)/cache_maybe lib | grep -Fq '[[releases?]]'
-	@printf '%s\n' '#include <lib>' \
-		'void bad([[releases?]] char* p) { maybe(p); *p = 1; }' \
-		'void bad_method([[releases?]] Item* p) { p.maybe_destroy(); p.value = 1; }' \
-		'int main() { return 0; }' > $(BUILD)/cache_maybe/app/main.mc
-	@./modc build -M $(BUILD)/cache_maybe $(BUILD)/cache_maybe/app/main.mc \
-		-o $(BUILD)/cache_maybe/bad 2>$(BUILD)/cache_maybe/bad.err; \
-		test $$? -ne 0; \
-		test "$$(grep -Fc "use of released value 'p'" $(BUILD)/cache_maybe/bad.err)" -eq 2
 	# Earlier malformed declarations must not be hidden by later type errors.
 	@./modc check test/decl_syntax_fail.mc >$(BUILD)/decl_syntax.out 2>&1; test $$? -ne 0
 	@grep -q 'unexpected string literal in declaration' $(BUILD)/decl_syntax.out

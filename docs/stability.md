@@ -16,7 +16,7 @@ linked guides.
 | Errors | Multi-return `(T, bool)` / similar + `[[nodiscard]]` + `defer`. **No** `?` operator, error interfaces, or exceptions. |
 | Concurrency | **No** language threads, channels, or async. Use host C (`#include`, pthreads, `<stdatomic.h>`, …) when needed; no dialect sugar for `_Atomic` / `_Thread_local`. |
 | Object model | Named aggregates use **pointer** receivers `(T* r)` (live, non-null). **No** by-value `(T r)` methods on named structs/unions. `T[..]` / `T[..]*` receivers are the exception (headers are values). |
-| Ownership attrs | Closed set: `[[provides]]`, `[[releases]]`, `[[releases?]]`, `[[retains]]` (plus `[[nodiscard]]` for discard). **No** lifetime parameters or other ownership attributes. Unannotated handoffs are the programmer's responsibility. |
+| Ownership attrs | Closed set: `[[provides]]`, `[[releases]]`, `[[retains]]` (plus `[[nodiscard]]` for discard). **No** lifetime parameters or other ownership attributes. Unannotated handoffs are the programmer's responsibility. |
 | Distribution / ABI | Ship and depend on **`.mc` source packages**. `.pkg.o` / `.pkg.mc` are a local build cache. **Stable binary ABI** is unmangled C entry points (`extern` / unmarked free functions). Method and `overload` mangling may change only under documented one-time rules (always-suffixed params); do not treat `%C`↔`%C` object link as a cross-version contract. |
 
 See [methods.md](methods.md), [memory.md](memory.md), [auto.md](auto.md),

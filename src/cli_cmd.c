@@ -420,9 +420,10 @@ fmt_type(Type* t, char* buf, size_t n) {
 		first = 1;
 		for (f = t->fields; f; f = f->next) {
 			size_t plen;
+			const char* pref = f->provides ? "[[provides]] " : "";
 
 			fmt_type(f->type, inner, sizeof(inner));
-			plen = strlen(inner);
+			plen = strlen(pref) + strlen(inner);
 			if (!first) {
 				if (pos + 2 >= n)
 					break;
@@ -432,8 +433,10 @@ fmt_type(Type* t, char* buf, size_t n) {
 			first = 0;
 			if (pos + plen >= n)
 				break;
-			memcpy(buf + pos, inner, plen);
-			pos += plen;
+			memcpy(buf + pos, pref, strlen(pref));
+			pos += strlen(pref);
+			memcpy(buf + pos, inner, strlen(inner));
+			pos += strlen(inner);
 		}
 		if (pos + 1 < n) {
 			buf[pos++] = ')';
@@ -509,7 +512,7 @@ doc_print_param_attrs(Type* ft, int i) {
 	if (ft->param_releases && ft->param_releases[i]) {
 		if (any)
 			printf(" ");
-		doc_print_attr(ft->param_releases[i] == ReleaseMaybe ? "[[releases?]]" : "[[releases]]");
+		doc_print_attr("[[releases]]");
 		any = 1;
 	}
 	if (any)

@@ -81,7 +81,7 @@ char[..] str_from_cstr(const char* p) {
 // Caller owns the result: str_free when done. Do not str_free views into
 // literals, stack, pool, or subslices.
 // Result+ok order matches path_join / file_open: (value, bool).
-[[provides]] (char[..], bool) str_dup(const char[..] src) {
+([[provides]] char[..], bool) str_dup(const char[..] src) {
 	size_t n = len(src);
 	if (n == 0) {
 		return (str_empty(), true);

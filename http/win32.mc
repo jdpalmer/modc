@@ -101,7 +101,7 @@ static(WCHAR*, int) http_wide(Pool* p, const char[..] text) {
 }
 
 // Create a reusable direct-connection WinHTTP session.
-[[provides]] (HttpClient, HttpError) http_client_open(HttpOptions options) {
+([[provides]] HttpClient, HttpError) http_client_open(HttpOptions options) {
 	HttpClient client = { 0 };
 	if (options.connect_timeout_ms <= 0 || options.io_timeout_ms <= 0 || options.max_headers == 0 || options.max_redirects < 0) {
 		return (client, http_error(HttpInvalid, 0, "invalid HTTP client options"));

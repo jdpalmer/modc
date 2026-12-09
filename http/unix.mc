@@ -315,7 +315,7 @@ static void http_curl_init_once() {
 }
 
 // Create a reusable client. Call close on a successful result.
-[[provides]] (HttpClient, HttpError) http_client_open(HttpOptions options) {
+([[provides]] HttpClient, HttpError) http_client_open(HttpOptions options) {
 	HttpClient client = { 0 };
 	if (options.connect_timeout_ms <= 0 || options.io_timeout_ms <= 0 || options.max_headers == 0 || options.max_redirects < 0) {
 		return (client, http_error(HttpInvalid, 0, "invalid HTTP client options"));

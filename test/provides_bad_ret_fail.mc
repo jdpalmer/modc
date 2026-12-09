@@ -1,4 +1,4 @@
-// fail: F:[[provides]] requires a pointer, T[..], aggregate, or tuple return
+// fail: F:[[provides]] requires a pointer, T[..], or aggregate return
 
 [[provides]] int bad() {
 	return 0;

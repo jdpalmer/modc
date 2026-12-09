@@ -60,7 +60,7 @@ Fs* blob = NULL;
 static Fs* p = NULL;
 Fs** q = NULL;
 char[..]* s = NULL;
-[[provides]] (Reader, bool) reader_open(const char[..] path, unsigned flags);
+([[provides]] Reader, bool) reader_open(const char[..] path, unsigned flags);
 void take([[retains]] File* f, size_t cap);
 void ([[releases]] File* f).close();
 [[nodiscard]] int foo(void);

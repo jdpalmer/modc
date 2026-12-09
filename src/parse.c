@@ -328,8 +328,7 @@ enum {
 	AtReleases = 1u << 4,
 	AtProvides = 1u << 6,
 	AtDeprecated = 1u << 7,
-	AtFormat = 1u << 8,
-	AtReleasesMaybe = 1u << 10
+	AtFormat = 1u << 8
 };
 
 /* Optional message from [[deprecated("…")]]; consumed by apply_decl_attrs. */
@@ -861,8 +860,8 @@ eat_attr_specifier(Compiler* c, unsigned* flags) {
 						*flags |= AtRetains;
 				} else if (strcmp(a, "releases") == 0) {
 					if (eat(c, PnQuestion)) {
-						if (flags != NULL)
-							*flags |= AtReleasesMaybe;
+						if (user_source(c, asp))
+							error_at(c, asp, "unknown attribute 'releases?'");
 					} else if (flags != NULL)
 						*flags |= AtReleases;
 				} else if (strcmp(a, "provides") == 0) {
@@ -969,8 +968,6 @@ apply_decl_attrs(Compiler* c, Symbol* s, unsigned flags) {
 		pending_format_idx = 0;
 		return;
 	}
-	if ((flags & AtReleasesMaybe) && user_source(c, s->span))
-		error_at(c, s->span, "[[releases?]] applies only to parameters and receivers");
 	if ((flags & AtMaybeUnused) && s->kind == SkVar)
 		s->maybe_unused = 1;
 	if ((flags & AtNodiscard) && s->kind == SkFunc)
@@ -988,28 +985,18 @@ apply_decl_attrs(Compiler* c, Symbol* s, unsigned flags) {
 	}
 	if ((flags & AtProvides) && s->kind == SkFunc) {
 		Type* ret;
-		Field* f;
-		int ok;
 
 		s->provides = 1;
 		if (s->type && is_func(s->type)) {
 			s->type->provides = 1;
 			ret = s->type->base;
-			ok = 0;
-			if (ret && (is_ptr(ret) || is_ranged(ret) || is_aggr(ret)))
-				ok = 1;
-			else if (ret && is_tuple(ret)) {
-				for (f = ret->fields; f; f = f->next) {
-					if (f->type && (is_ptr(f->type) || is_ranged(f->type) ||
-							is_aggr(f->type))) {
-						ok = 1;
-						break;
-					}
-				}
-			}
-			if (ret && !ok)
+			if (ret && is_tuple(ret))
 				error_at(c, s->span,
-					 "[[provides]] requires a pointer, T[..], aggregate, or tuple return");
+					 "[[provides]] on a tuple return is ambiguous; mark elements "
+					 "(e.g. ([[provides]] T, bool))");
+			else if (ret && !(is_ptr(ret) || is_ranged(ret) || is_aggr(ret)))
+				error_at(c, s->span,
+					 "[[provides]] requires a pointer, T[..], or aggregate return");
 		}
 	}
 	if ((flags & AtFormat) && s->kind == SkFunc) {
@@ -1252,15 +1239,6 @@ static Type* parse_suffix(Compiler* c, Type* base);
 static Type* parse_pointers(Compiler* c, Type* base);
 
 // Parse a function parameter list and build a function type.
-static int
-release_attr(unsigned flags) {
-	if (flags & AtReleasesMaybe)
-		return ReleaseMaybe;
-	if (flags & AtReleases)
-		return ReleaseAlways;
-	return ReleaseNone;
-}
-
 static Type*
 parse_param_list(Compiler* c, Type* ret) {
 	Type *params[MaxParams], *ty, *base;
@@ -1299,8 +1277,6 @@ parse_param_list(Compiler* c, Type* ret) {
 		storage = StNone;
 		saw = 0;
 		psp = peek(c)->span;
-		if ((pattrs & AtReleasesMaybe) && (pattrs & (AtReleases | AtRetains)))
-			error_at(c, psp, "[[releases?]] cannot be combined with [[releases]] or [[retains]]");
 		base = parse_declspec(c, &storage, &saw);
 		if (!saw) {
 			if (user_source(c, psp))
@@ -1310,15 +1286,12 @@ parse_param_list(Compiler* c, Type* ret) {
 		}
 		nm = NULL;
 		ty = parse_declarator(c, base, &nm, 1);
-		if ((pattrs & AtReleasesMaybe) && !is_ptr(ty) && !is_ranged(ty) &&
-		    !is_array(ty))
-			error_at(c, psp, "[[releases?]] requires a pointer or slice parameter");
 		if (n < MaxParams) {
 			was_arr[n] = 0;
 			fixed_len[n] = -1;
 			maybe_unused[n] = (char)!!(pattrs & AtMaybeUnused);
 			retains[n] = (char)!!(pattrs & AtRetains);
-			consumes[n] = (char)release_attr(pattrs);
+			consumes[n] = (char)!!(pattrs & AtReleases);
 			if (is_ranged(ty)) {
 				/* ranged array parameter: pass by value */
 			} else if (is_array(ty)) {
@@ -1526,6 +1499,7 @@ peek_tuple_type(Compiler* c) {
 	while (!at(c, PnRparen) && peek(c)->kind != TkEof) {
 		storage = StNone;
 		saw = 0;
+		(void)parse_attr_seq(c);
 		if (!is_typename(c) && !atkw(c, KwVoid)) {
 			c->lex.pos = save;
 			pending_pointee_const = save_pc;
@@ -1781,9 +1755,6 @@ parse_method_declarator(Compiler* c, Type* ret, char** name, char** recv_name, T
 		unsigned recv_attrs;
 
 		recv_attrs = parse_attr_seq(c);
-		if ((recv_attrs & AtReleasesMaybe) && (recv_attrs & (AtReleases | AtRetains)))
-			error_at(c, peek(c)->span,
-				 "[[releases?]] cannot be combined with [[releases]] or [[retains]]");
 		ft = parse_receiver_type(c);
 		if (!method_receiver_type_ok(ft)) {
 			error_tok(c, peek(c),
@@ -1839,7 +1810,7 @@ parse_method_declarator(Compiler* c, Type* ret, char** name, char** recv_name, T
 		if (fn->param_retains)
 			fn->param_retains[0] = (char)!!(recv_attrs & AtRetains);
 		if (fn->param_releases)
-			fn->param_releases[0] = (char)release_attr(recv_attrs);
+			fn->param_releases[0] = (char)!!(recv_attrs & AtReleases);
 		for (i = 0; i < ft->params_len; i++) {
 			if (ft->param_array)
 				fn->param_array[i + 1] = ft->param_array[i];
@@ -1858,12 +1829,15 @@ parse_method_declarator(Compiler* c, Type* ret, char** name, char** recv_name, T
 	}
 }
 
-// Parse a tuple type from (T1, T2, …).
+// Parse a tuple type from (T1, T2, …); elements may carry [[provides]].
 static Type*
 parse_tuple_type(Compiler* c) {
 	Type *elts[16], *base, *ty;
+	char provides[16];
 	int n, storage, saw;
+	unsigned attrs;
 	char* dummy;
+	Span esp;
 
 	expect(c, PnLparen, "'('");
 	n = 0;
@@ -1872,6 +1846,10 @@ parse_tuple_type(Compiler* c) {
 			error_tok(c, peek(c), "too many tuple elements");
 			break;
 		}
+		esp = peek(c)->span;
+		attrs = parse_attr_seq(c);
+		if (attrs & ~(AtProvides))
+			error_at(c, esp, "tuple elements only accept [[provides]]");
 		storage = StNone;
 		saw = 0;
 		base = parse_declspec(c, &storage, &saw);
@@ -1879,13 +1857,18 @@ parse_tuple_type(Compiler* c) {
 			base = c->types.type_int;
 		dummy = NULL;
 		ty = parse_declarator(c, base, &dummy, 1);
+		if ((attrs & AtProvides) &&
+		    !(is_ptr(ty) || is_ranged(ty) || is_aggr(ty)))
+			error_at(c, esp,
+				 "[[provides]] requires a pointer, T[..], or aggregate element");
+		provides[n] = (char)!!(attrs & AtProvides);
 		elts[n++] = ty;
 		if (eat(c, PnComma))
 			continue;
 		break;
 	}
 	expect(c, PnRparen, "')'");
-	return type_tuple(c, elts, n);
+	return type_tuple_full(c, elts, provides, n);
 }
 
 // Parse a tuple literal (a, b, …) matching a known tuple type.
@@ -2113,6 +2096,8 @@ parse_destruct_decl(Compiler* c, Span sp, int allauto) {
 		if (!allauto && vt && f->type && !conv_implicit_ok(c, vt, f->type, NULL))
 			error_at(c, sp, "destructuring type mismatch for %s", binds[i].name);
 		vsym = symbol_define(c, binds[i].name, SkVar, vt ? vt : f->type, StLocal, sp);
+		if (f->provides)
+			vsym->provides = 1;
 		dot = node1(NdDot, sp, mknames(tmp, sp));
 		dot->s = xstrdup(f->name);
 		dot = type_expr(c, dot);

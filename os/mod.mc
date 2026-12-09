@@ -588,7 +588,7 @@ bool (Cmd* c).stdio(int which, int mode) {
 }
 
 // Connect which to a pipe and return the parent's end; the caller closes it.
-[[provides]] (File, bool) (Cmd* c).pipe(int which) {
+([[provides]] File, bool) (Cmd* c).pipe(int which) {
 	File f = { 0 };
 	if (c.native == NULL) {
 		return (f, false);
