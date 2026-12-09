@@ -838,19 +838,26 @@ cmp_cstr(const void* a, const void* b) {
 	return strcmp(*(const char* const*)a, *(const char* const*)b);
 }
 
-static uint64_t
-hash_vendor_tree(const char* dir, const char* rel, uint64_t h, int depth) {
+/* 0 ok; 1 on path overflow / depth cap (fail closed — do not omit entries). */
+static int
+hash_vendor_tree(const char* dir, const char* rel, uint64_t* hout, int depth) {
 	HostDir* d;
 	const char* name;
 	char path[HOST_PATH_MAX], child_rel[HOST_PATH_MAX];
 	char** names;
 	int i, n, cap;
+	uint64_t h;
 
-	if (dir == NULL || depth > 32)
-		return h;
+	h = *hout;
+	if (dir == NULL)
+		return 0;
+	if (depth > 32)
+		return 1;
 	d = host_opendir(dir);
-	if (d == NULL)
-		return cache_hash_mix(h, cache_hash_str("!opendir"));
+	if (d == NULL) {
+		*hout = cache_hash_mix(h, cache_hash_str("!opendir"));
+		return 0;
+	}
 	names = NULL;
 	n = 0;
 	cap = 0;
@@ -870,26 +877,28 @@ hash_vendor_tree(const char* dir, const char* rel, uint64_t h, int depth) {
 	if (n > 1)
 		qsort(names, (size_t)n, sizeof(names[0]), cmp_cstr);
 	for (i = 0; i < n; i++) {
-		if (snprintf(path, sizeof(path), "%s/%s", dir, names[i]) >= (int)sizeof(path)) {
-			free(names[i]);
-			continue;
-		}
-		if (rel && rel[0]) {
-			if (snprintf(child_rel, sizeof(child_rel), "%s/%s", rel, names[i]) >=
-			    (int)sizeof(child_rel)) {
+		if (snprintf(path, sizeof(path), "%s/%s", dir, names[i]) >= (int)sizeof(path) ||
+		    (rel && rel[0]
+			     ? snprintf(child_rel, sizeof(child_rel), "%s/%s", rel, names[i])
+			     : snprintf(child_rel, sizeof(child_rel), "%s", names[i])) >=
+			(int)sizeof(child_rel)) {
+			for (; i < n; i++)
 				free(names[i]);
-				continue;
-			}
-		} else if (snprintf(child_rel, sizeof(child_rel), "%s", names[i]) >=
-			   (int)sizeof(child_rel)) {
-			free(names[i]);
-			continue;
+			free(names);
+			return 1;
 		}
 		if (host_is_symlink(path)) {
 			h = cache_hash_mix(h, cache_hash_str(child_rel));
 			h = cache_hash_mix(h, cache_hash_str("!symlink"));
 		} else if (host_is_dir(path)) {
-			h = hash_vendor_tree(path, child_rel, h, depth + 1);
+			*hout = h;
+			if (hash_vendor_tree(path, child_rel, hout, depth + 1)) {
+				for (; i < n; i++)
+					free(names[i]);
+				free(names);
+				return 1;
+			}
+			h = *hout;
 		} else if (host_is_file(path)) {
 			h = cache_hash_mix(h, cache_hash_str(child_rel));
 			h = cache_mix_file(h, path);
@@ -897,12 +906,14 @@ hash_vendor_tree(const char* dir, const char* rel, uint64_t h, int depth) {
 		free(names[i]);
 	}
 	free(names);
-	return h;
+	*hout = h;
+	return 0;
 }
 
-static uint64_t
-vendor_tree_digest(const char* pkgdir) {
-	return hash_vendor_tree(pkgdir, "", cache_hash_str("vendor-content"), 0);
+static int
+vendor_tree_digest(const char* pkgdir, uint64_t* hout) {
+	*hout = cache_hash_str("vendor-content");
+	return hash_vendor_tree(pkgdir, "", hout, 0);
 }
 
 // Record pinned revision + tree digest in vendor/NAME/.modc-vendor-rev.
@@ -913,7 +924,8 @@ write_stamp(const char* pkgdir, const char* rev) {
 	int err;
 	uint64_t content;
 
-	content = vendor_tree_digest(pkgdir);
+	if (vendor_tree_digest(pkgdir, &content))
+		return 1;
 	cache_hash_hex(content, hex, sizeof(hex));
 	snprintf(path, sizeof(path), "%s/.modc-vendor-rev", pkgdir);
 	f = fopen(path, "w");
@@ -972,7 +984,8 @@ stamp_content_matches(const char* pkgdir) {
 	snprintf(want, sizeof(want), "%s", line + 8);
 	if (strlen(want) != 16)
 		return 1;
-	content = vendor_tree_digest(pkgdir);
+	if (vendor_tree_digest(pkgdir, &content))
+		return 1;
 	cache_hash_hex(content, hex, sizeof(hex));
 	return strcmp(want, hex) == 0 ? 0 : 1;
 }
