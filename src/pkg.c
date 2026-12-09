@@ -1093,12 +1093,15 @@ scan_imports(Compiler* c, const char* path, PkgInclude** imps, int* nimps) {
 		/* Only package-shaped includes become graph edges. */
 		r = try_resolve_include(c, name, path, angled, root, sizeof(root));
 		if (r < 0) {
+			int eline = t->span.line, ecol = t->span.col;
 			free(name);
 			for (j = 0; j < n; j++)
 				free(list[j].name);
 			free(list);
 			scan_imports_restore(c, save_toks, save_ntok, save_tokcap, save_pos,
 					    save_nerror, save_infile);
+			error_at(c, (Span){path, eline, ecol, ecol + 1},
+				 "cannot resolve #include (path too long or package config error)");
 			return 1;
 		}
 		if (r == 0) {

@@ -752,8 +752,10 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 	package = pkg_resolve_include(c, name,
 				      at->span.file ? at->span.file : c->paths.infile,
 				      angled, package_root, sizeof(package_root));
-	if (package < 0)
+	if (package < 0) {
+		error_tok(c, at, "cannot resolve #include (path too long or package config error)");
 		return;
+	}
 	if (package == 0) {
 		/* Do not paste package .mc sources into this translation unit. */
 		path = find_include(c, at->span.file, name, angled);
