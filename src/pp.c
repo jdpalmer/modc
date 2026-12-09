@@ -40,6 +40,8 @@ static int if_eval(Compiler* c, Tok* src, int src_files_len, int* i);
 /* Invocation-site span for __FILE__/__LINE__ inside nested macro expansion. */
 static Span pp_dyn_span;
 static int pp_expand_depth;
+static int pp_inc_depth;
+enum { MaxIncludeDepth = 64 };
 static int pp_prof;
 static int pp_ninc_open, pp_ninc_once, pp_ninc_miss;
 static double pp_t_find, pp_t_read, pp_t_lex, pp_t_proc;
@@ -743,6 +745,10 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 
 	if (skipping)
 		return;
+	if (pp_inc_depth >= MaxIncludeDepth) {
+		error_tok(c, at, "too many nested #includes");
+		return;
+	}
 	package = pkg_resolve_include(c, name,
 				      at->span.file ? at->span.file : c->paths.infile,
 				      angled, package_root, sizeof(package_root));
@@ -776,6 +782,7 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 		free(path);
 		return;
 	}
+	pp_inc_depth++;
 	if (pp_prof)
 		t0 = pp_now();
 	text = read_file(path, NULL);
@@ -786,6 +793,7 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 	if (text == NULL) {
 		error_tok(c, at, "cannot read include file %s", path);
 		free(path);
+		pp_inc_depth--;
 		return;
 	}
 	saved = c->lex.tokens;
@@ -823,6 +831,7 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 			error_tok(c, at, "unterminated #if in include");
 		(void)cap;
 	}
+	pp_inc_depth--;
 	pp_ninc_open++;
 	free(text);
 	free(path);
@@ -2685,6 +2694,7 @@ void pp_run(Compiler* c) {
 	pp_t_emit = pp_t_expand = pp_t_dir = 0;
 	pp_n_emit = pp_n_expand = pp_n_dir = 0;
 	pp_arena_clear();
+	pp_inc_depth = 0;
 	src = c->lex.tokens;
 	src_files_len = c->lex.tokens_len;
 	c->lex.tokens = NULL;
