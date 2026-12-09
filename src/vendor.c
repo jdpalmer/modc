@@ -341,8 +341,10 @@ locked_add(LockedPkg* pkgs, int* np, DepSpec* d, const char* rev, int* added) {
 		}
 		return 0;
 	}
-	if (*np >= MaxLocked)
+	if (*np >= MaxLocked) {
+		fprintf(stderr, "modc vendor: too many packages (max %d)\n", MaxLocked);
 		return 1;
+	}
 	p = &pkgs[*np];
 	p->name = xstrdup(d->name);
 	p->git = xstrdup(d->git);
@@ -543,8 +545,14 @@ resolve_graph(VendorCtx* ctx, DepSpec* roots, int nroots, LockedPkg* out, int* o
 	npkgs = 0;
 	nq = 0;
 	for (i = 0; i < nroots; i++) {
-		if (nq >= MaxQueue)
+		if (nq >= MaxQueue) {
+			fprintf(stderr, "modc vendor: dependency queue overflow (max %d)\n",
+				MaxQueue);
+			while (nq > 0)
+				dep_free(&queue[--nq]);
+			*out_len = 0;
 			return 1;
+		}
 		dep_dup(&queue[nq], &roots[i]);
 		nq++;
 	}
@@ -621,6 +629,9 @@ resolve_graph(VendorCtx* ctx, DepSpec* roots, int nroots, LockedPkg* out, int* o
 		}
 		for (ti = 0; ti < ntrans; ti++) {
 			if (qtail >= MaxQueue) {
+				fprintf(stderr,
+					"modc vendor: dependency queue overflow (max %d)\n",
+					MaxQueue);
 				deps_free(trans, ntrans);
 				rm_rf(tmpdir);
 				dep_free(&cur);
