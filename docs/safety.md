@@ -19,7 +19,7 @@ the linked guides.
 | ----- | ------------ | ------ |
 | Ownership attrs | Direct contracts for `[[provides]]`, `[[releases]]`, and `[[retains]]`; not general lifetime checking | [memory.md](memory.md#ownership-attributes) |
 | No raw `T*` indexing | `p[i]` and `*(p + i)` rejected in `.mc`; use `T[N]`, `T[..]`, or `ranged` | [arrays.md](arrays.md) |
-| Dead / placeholder init | Locals must be initialized; overwritten-before-read placeholder inits are errors | [dialect.md](dialect.md) |
+| Dead / placeholder init | Locals bind at first assignment; bare `T x;` and overwritten-before-read placeholders are errors | [dialect.md](dialect.md) |
 | Const / literals | String literals are `const char[..]`; no mutable sink without a copy | [const.md](const.md) |
 | Live receivers | Methods must not null-check `(T* r)` at entry; callers keep them live | [methods.md](methods.md) |
 | Constant arithmetic faults | Constant `/0`, `%0`, `MIN/-1`, signed overflow, and bad signed `<<` are compile errors | [arrays.md](arrays.md#runtime-checks-on-by-default) |

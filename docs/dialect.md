@@ -14,7 +14,7 @@
 - **`char` is unsigned** in `.mc` code.
 - **Unified type namespace:** `struct`, `union`, and `enum` names do not need a tag prefix (`Point p;` instead of `struct Point p;`).
 - **Signed overflow:** traps at runtime by default; wraps with two's-complement semantics under `--release` (see [safety.md](safety.md)).
-- **Explicit initialization:** local variables must be initialized at declaration (`T x = ...;` or `auto x = ...;`), and uninitialized `T x;` is rejected.
+- **Definite assignment:** a local’s declaration is its first bind. Write `T x = expr;` (or `auto x = expr;`) at the point where `expr` is the real value—after early `continue`/`return` is fine. Bare `T x;` is rejected. A placeholder init that every path overwrites before reading (`int w = 0;` … `w = …;`) is also rejected; move the declaration to that first assignment.
 
 ## Rejected C constructs
 

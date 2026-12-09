@@ -6,7 +6,7 @@ The `modc` driver runs the %C frontend, `modc-qbe`, and your host C compiler/lin
 
 | Command | Purpose |
 | ------- | ------- |
-| `modc check [options] file...` | Type-check the API surface of files or packages (skips function bodies) |
+| `modc check [options] file...` | Type-check package API surface only (types/signatures/globals; skips bodies — use `build`/`test` for dead-init and contracts) |
 | `modc emit [options] file.mc [-o file.qbe]` | Emit QBE IL text without assembling or linking |
 | `modc build [options] [file.mc\|dir] [-o prog] [-- cc-args...]` | Compile and link an executable (defaults to current dir, output `build/<dir>`) |
 | `modc run [options] [file.mc\|dir] [-- program-args...]` | Build to a temporary binary, run it, and delete it |
