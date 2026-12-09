@@ -304,6 +304,22 @@ macro_tab_del(Compiler* c, const char* name) {
 	}
 }
 
+// Free one Macro (params + body array; Tok.s are interned / not owned).
+static void
+macro_free(Macro* m) {
+	int i;
+
+	if (m == NULL)
+		return;
+	if (m->params) {
+		for (i = 0; i < m->params_len; i++)
+			free(m->params[i]);
+		free(m->params);
+	}
+	free(m->body);
+	free(m);
+}
+
 // Remove a macro definition from the list and hash.
 static void
 undef_macro(Compiler* c, const char* name) {
@@ -317,6 +333,7 @@ undef_macro(Compiler* c, const char* name) {
 	while ((m = *pp) != NULL) {
 		if (m->name == name) {
 			*pp = m->next;
+			macro_free(m);
 			return;
 		}
 		pp = &m->next;
@@ -347,14 +364,20 @@ find_macro(Compiler* c, const char* name) {
 	return NULL;
 }
 
-// Drop the macro list pointer and hash table (does not free Macro bodies).
+// Free all macros and drop the hash table.
 void
 pp_clear_macros(Compiler* c) {
+	Macro *m, *n;
+
+	for (m = c->pp.macros; m; m = n) {
+		n = m->next;
+		macro_free(m);
+	}
+	c->pp.macros = NULL;
 	free(c->pp.macro_tab);
 	c->pp.macro_tab = NULL;
 	c->pp.macro_tab_cap = 0;
 	c->pp.macros_len = 0;
-	c->pp.macros = NULL;
 	if (c->pp.macro_bits)
 		memset(c->pp.macro_bits, 0, (size_t)c->pp.macro_bits_cap * sizeof(uint32_t));
 	memset(c->pp.macro_start, 0, sizeof(c->pp.macro_start));
@@ -835,6 +858,7 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 	}
 	pp_inc_depth--;
 	pp_ninc_open++;
+	free(itoks);
 	free(text);
 	free(path);
 }
@@ -2707,6 +2731,7 @@ void pp_run(Compiler* c) {
 	process(c, src, src_files_len, skipstack, &nsp);
 	if (nsp != 0)
 		error_tok(c, src_files_len > 0 ? &src[src_files_len - 1] : NULL, "unterminated #if");
+	free(src);
 	memset(&eof, 0, sizeof(eof));
 	eof.kind = TkEof;
 	eof.span.file = c->paths.infile;
