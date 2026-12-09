@@ -164,7 +164,7 @@ static(int, size_t, int, const char[..]) http_inspect_headers([[retains]] const 
 	return (HttpOk, count, locations, location);
 }
 
-static(HttpResponse, HttpError) http_mint_response([[region]] Pool* p, int status, [[retains]] const char[..] raw, const char[..] data, size_t count) {
+static(HttpResponse, HttpError) http_mint_response(Pool* p, int status, [[retains]] const char[..] raw, const char[..] data, size_t count) {
 	HttpResponse response = { 0 };
 	if (count > ~(size_t)0 / sizeof(HttpHeader)) {
 		return (response, http_error(HttpMemory, 0, "response is too large"));
@@ -207,7 +207,7 @@ static bool http_redirect_status(int status) {
 	return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
 
-static HttpError http_mint_error([[region]] Pool* p, [[borrows]] HttpError error) {
+static HttpError http_mint_error(Pool* p, HttpError error) {
 	char[..] message = { 0 };
 	if (len(error.message) != 0 && !p.copy(&message, error.message)) {
 		return http_error(HttpMemory, error.native_code, "out of memory reporting HTTP error");
@@ -217,7 +217,7 @@ static HttpError http_mint_error([[region]] Pool* p, [[borrows]] HttpError error
 }
 
 // Perform a buffered request. Data and diagnostics live in p until p is reset.
-(HttpResponse, HttpError) (HttpClient* client).request([[region]] Pool* p, HttpRequest request) {
+(HttpResponse, HttpError) (HttpClient* client).request(Pool* p, HttpRequest request) {
 	HttpResponse empty = { 0 };
 	if (p == NULL) {
 		return (empty, http_error(HttpInvalid, 0, "null response pool"));
@@ -288,7 +288,7 @@ static HttpError http_mint_error([[region]] Pool* p, [[borrows]] HttpError error
 }
 
 // Convenience GET using default options.
-(HttpResponse, HttpError) http_get([[region]] Pool* p, const char[..] url) {
+(HttpResponse, HttpError) http_get(Pool* p, const char[..] url) {
 	HttpResponse empty = { 0 };
 	if (p == NULL) {
 		return (empty, http_error(HttpInvalid, 0, "null response pool"));

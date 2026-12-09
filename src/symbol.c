@@ -672,11 +672,7 @@ foreign_type_eq(Type* a, Type* b) {
 		if ((a->param_retains ? a->param_retains[i] : 0) !=
 		    (b->param_retains ? b->param_retains[i] : 0) ||
 		    (a->param_releases ? a->param_releases[i] : 0) !=
-		    (b->param_releases ? b->param_releases[i] : 0) ||
-		    (a->param_borrows ? a->param_borrows[i] : 0) !=
-		    (b->param_borrows ? b->param_borrows[i] : 0) ||
-		    (a->param_region ? a->param_region[i] : 0) !=
-		    (b->param_region ? b->param_region[i] : 0))
+		    (b->param_releases ? b->param_releases[i] : 0))
 			return 0;
 	}
 	return 1;

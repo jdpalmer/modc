@@ -3,7 +3,7 @@
 
 #include <stdlib.h>
 
-void for_return(char* p, int n) {
+void for_return([[retains]] char* p, int n) {
 	for (int i = 0; i < n; i++) {
 		if (*p != 'x') {
 			continue;
@@ -13,7 +13,7 @@ void for_return(char* p, int n) {
 	}
 }
 
-void while_return(char* p) {
+void while_return([[retains]] char* p) {
 	while (*p) {
 		if (*p != 'x') {
 			continue;
@@ -23,7 +23,7 @@ void while_return(char* p) {
 	}
 }
 
-void do_return(char* p, int n) {
+void do_return([[retains]] char* p, int n) {
 	do {
 		if (n > 0) {
 			n--;
@@ -34,7 +34,7 @@ void do_return(char* p, int n) {
 	} while (*p);
 }
 
-void for_step_return(char* p, int n) {
+void for_step_return([[retains]] char* p, int n) {
 	for (int i = 0; i < n; *p = 'x') {
 		if (i == 0) {
 			i++;
@@ -45,14 +45,14 @@ void for_step_return(char* p, int n) {
 	}
 }
 
-void for_step_break(char* p, int n) {
+void for_step_break([[retains]] char* p, int n) {
 	for (int i = 0; i < n; *p = 'x') {
 		free(p);
 		break;
 	}
 }
 
-void do_break(char* p) {
+void do_break([[retains]] char* p) {
 	do {
 		free(p);
 		break;

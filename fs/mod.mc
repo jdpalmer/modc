@@ -477,14 +477,14 @@ static size_t fs_buf_cap(size_t cap) {
 	return cap;
 }
 
-static File* fs_bufw_file([[borrows]] FsBufW* b) {
+static File* fs_bufw_file(FsBufW* b) {
 	if (b.owns) {
 		return &b.owned;
 	}
 	return b.borrow;
 }
 
-static File* fs_bufr_file([[borrows]] FsBufR* b) {
+static File* fs_bufr_file(FsBufR* b) {
 	if (b.owns) {
 		return &b.owned;
 	}
@@ -946,7 +946,7 @@ static char[..] fs_empty() {
 }
 
 /* Keep in sync with os_temp_dir (fs cannot import os). */
-static(char[..], bool) fs_default_temp_dir([[borrows]] char[..] dst) {
+static(char[..], bool) fs_default_temp_dir(char[..] dst) {
 #ifdef _WIN32
 	char host[FsPathMax] = { 0 };
 	unsigned n = 0;
@@ -1115,7 +1115,7 @@ static size_t fs_temp_leaf(const char[..] pattern, char[..] leaf) {
 }
 
 /* Copy dir into rootbuf, or resolve the default temp root. */
-static(char[..], bool) fs_temp_base([[borrows]] char[..] rootbuf, const char[..] dir) {
+static(char[..], bool) fs_temp_base(char[..] rootbuf, const char[..] dir) {
 	if (len(dir) == 0) {
 		return fs_default_temp_dir(rootbuf);
 	}
@@ -1144,7 +1144,7 @@ static(char[..], bool) fs_temp_base([[borrows]] char[..] rootbuf, const char[..]
  * pattern is a name prefix; a final '*' is replaced by random hex (Go-like).
  * Path view is minted into p. Caller removes with fs_remove when empty.
  */
-(char[..], bool) fs_mkdir_temp([[region]] Pool* p, const char[..] dir, const char[..] pattern) {
+(char[..], bool) fs_mkdir_temp(Pool* p, const char[..] dir, const char[..] pattern) {
 	char rootbuf[FsPathMax] = { 0 };
 	char leaf[256] = { 0 };
 	if (p == NULL) {
@@ -1204,7 +1204,7 @@ static(char[..], bool) fs_temp_base([[borrows]] char[..] rootbuf, const char[..]
  * Create and open a unique file under dir (empty dir → default temp root).
  * Path view is minted into p. Caller closes and fs_remove's.
  */
-[[provides]] (File, char[..], bool) fs_create_temp([[region]] Pool* p, const char[..] dir, const char[..] pattern) {
+[[provides]] (File, char[..], bool) fs_create_temp(Pool* p, const char[..] dir, const char[..] pattern) {
 	File f = { 0 };
 	if (p == NULL) {
 		return (f, fs_empty(), false);
@@ -1304,7 +1304,7 @@ static(char[..], bool) fs_temp_base([[borrows]] char[..] rootbuf, const char[..]
 }
 
 /* Absolute logical path for path (follows symlinks). Minted into p. */
-(char[..], bool) fs_realpath([[region]] Pool* p, const char[..] path) {
+(char[..], bool) fs_realpath(Pool* p, const char[..] path) {
 	char zbuf[FsPathMax] = { 0 };
 	char host[FsPathMax] = { 0 };
 	char logical[FsPathMax] = { 0 };
@@ -1348,7 +1348,7 @@ static(char[..], bool) fs_temp_base([[borrows]] char[..] rootbuf, const char[..]
 }
 
 /* Symlink target as a logical path. Minted into p. */
-(char[..], bool) fs_readlink([[region]] Pool* p, const char[..] path) {
+(char[..], bool) fs_readlink(Pool* p, const char[..] path) {
 	char zbuf[FsPathMax] = { 0 };
 	char host[FsPathMax] = { 0 };
 	char logical[FsPathMax] = { 0 };
@@ -1484,7 +1484,7 @@ static int fs_dotname(char* name, size_t n) {
 }
 
 // Next entry name, skipping . and ..; empty with true is the end, with false an error.
-(char[..], bool) ([[borrows]] Dir* d).next() {
+(char[..], bool) (Dir* d).next() {
 #ifdef _WIN32
 	char* name = NULL;
 	size_t n = 0;

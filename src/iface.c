@@ -616,19 +616,7 @@ print_param_attrs(Out* o, Type* ft, int i) {
 	if (ft->param_releases && ft->param_releases[i]) {
 		if (any)
 			o_puts(o, " ");
-		o_puts(o, "[[releases]]");
-		any = 1;
-	}
-	if (ft->param_region && ft->param_region[i]) {
-		if (any)
-			o_puts(o, " ");
-		o_puts(o, "[[region]]");
-		any = 1;
-	}
-	if (ft->param_borrows && ft->param_borrows[i]) {
-		if (any)
-			o_puts(o, " ");
-		o_puts(o, "[[borrows]]");
+		o_puts(o, ft->param_releases[i] == ReleaseMaybe ? "[[releases?]]" : "[[releases]]");
 		any = 1;
 	}
 	if (any)

@@ -9,7 +9,7 @@ struct Amb {
 	Transform;
 };
 
-int take([[borrows]] Transform t) {
+int take(Transform t) {
 	return t.x;
 }
 

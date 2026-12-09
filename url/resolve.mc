@@ -4,7 +4,7 @@
 #include <stdbool.h>
 
 // Remove RFC 3986 dot segments without collapsing ordinary repeated slashes.
-(char[..], int) url_normalize([[region]] Pool* p, const char[..] url) {
+(char[..], int) url_normalize(Pool* p, const char[..] url) {
 	if (p == NULL) {
 		return (url_empty(), UrlInvalid);
 	}
@@ -71,7 +71,7 @@
 }
 
 // Resolve a reference against an absolute http(s) base, discarding the fragment.
-(char[..], int) url_resolve([[region]] Pool* p, const char[..] base, const char[..] location) {
+(char[..], int) url_resolve(Pool* p, const char[..] base, const char[..] location) {
 	if (p == NULL) {
 		return (url_empty(), UrlInvalid);
 	}

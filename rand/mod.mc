@@ -60,7 +60,7 @@ int rand_read(uint8_t[..] dest) {
 }
 
 // Allocate n random bytes in p. On failure returns an empty slice and an error.
-(uint8_t[..], int) rand_bytes([[region]] Pool* p, size_t n) {
+(uint8_t[..], int) rand_bytes(Pool* p, size_t n) {
 	uint8_t[..] empty = {
 		0
 	};

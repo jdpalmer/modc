@@ -1,6 +1,6 @@
 // path — slash-separated logical paths. No I/O.
 //
-// Paths use '/' only. path_join / path_clean mint into a caller [[region]] Pool.
+// Paths use '/' only. path_join / path_clean mint into a caller Pool.
 // path_to_sys / path_from_sys convert separators (and a leading drive letter) on
 // Win32 (identity elsewhere) into a caller buffer — host-bridge writers.
 // Readers: p.is_abs() / p.dir() / p.base() (views into the input).
@@ -27,7 +27,7 @@ static char[..] path_empty() {
 	return ranged((char*)0, 0);
 }
 
-static(char[..], bool) path_put([[borrows]] char[..] dst, const char* src, size_t n) {
+static(char[..], bool) path_put(char[..] dst, const char* src, size_t n) {
 	if (cap(dst) < n) {
 		if (cap(dst) > 0) {
 			char[..] room = ranged(dst, cap(dst));
@@ -51,7 +51,7 @@ bool (const char[..] p).is_abs() {
 }
 
 // Directory of p as a view. "" if none; "/" if p is root.
-const? char[..] ([[borrows]] const? char[..] p).dir() {
+const? char[..] (const? char[..] p).dir() {
 	size_t n = len(p);
 	if (n == 0) {
 		return path_empty();
@@ -77,7 +77,7 @@ const? char[..] ([[borrows]] const? char[..] p).dir() {
 }
 
 // Final component as a view. Trailing slashes ignored. "/" for root.
-const? char[..] ([[borrows]] const? char[..] p).base() {
+const? char[..] (const? char[..] p).base() {
 	size_t n = len(p);
 	if (n == 0) {
 		return path_empty();
@@ -110,7 +110,7 @@ static size_t path_trim_tail(const char[..] p, size_t n, int* root) {
 	return end;
 }
 
-static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) {
+static(char[..], bool) path_mint(Pool* p, const char* src, size_t n) {
 	char[..] out = { 0 };
 	if (p == NULL) {
 		return (path_empty(), false);
@@ -128,7 +128,7 @@ static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) 
 }
 
 // Join a/b into a path minted in p.
-(char[..], bool) path_join([[region]] Pool* p, const char[..] a, const char[..] b) {
+(char[..], bool) path_join(Pool* p, const char[..] a, const char[..] b) {
 	char tmp[PathMax] = { 0 };
 	size_t n = 0;
 	int aroot = 0;
@@ -171,7 +171,7 @@ static(char[..], bool) path_mint([[region]] Pool* p, const char* src, size_t n) 
 }
 
 // Collapse //, '.', and '..'. Path view is minted into p.
-(char[..], bool) path_clean([[region]] Pool* p, const char[..] path) {
+(char[..], bool) path_clean(Pool* p, const char[..] path) {
 	char tmp[PathMax] = { 0 };
 	size_t n = 0;
 	size_t i = 0;

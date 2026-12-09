@@ -16,7 +16,7 @@ usage(const char* sub) {
 			"usage: modc check [options] file...\n"
 			"\n"
 			"Type-check the package dependency graph API surface (types, signatures, globals).\n"
-			"Function bodies are skipped — not a safety gate for escapes/releases/\n"
+			"Function bodies are skipped — not a safety gate for contract checks/\n"
 			"dead-init. Use modc build or modc test for full body checking.\n"
 			"\n"
 			"Options:\n"

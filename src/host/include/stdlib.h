@@ -48,7 +48,8 @@ void srand(unsigned seed);
 [[nodiscard, provides]] void *calloc(size_t nmemb, size_t size);
 void free([[releases]] void *ptr);
 [[nodiscard, provides]] void *malloc(size_t size);
-[[nodiscard, provides]] void *realloc([[releases]] void *ptr, size_t size);
+/* realloc may leave ptr owned by the caller on failure. */
+[[nodiscard, provides]] void *realloc(void *ptr, size_t size);
 
 void abort(void);
 int atexit(void (*func)(void));

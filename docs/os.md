@@ -26,7 +26,7 @@ Import them like any other shipped package:
 ## `path`
 
 Logical paths always use `/`. `path_join` / `path_clean` mint into a caller
-`[[region]] Pool`. Host-bridge writers (`path_to_sys` / `path_from_sys`) fill a
+`Pool`. Host-bridge writers (`path_to_sys` / `path_from_sys`) fill a
 caller buffer (`cap(dst)` is room) and return a view into that buffer. Path
 readers are methods on `char[..]` (`p.is_abs()`, `p.dir()`, `p.base()`) and
 return views into the input without allocating. `T[..]` is opaque: use
@@ -40,8 +40,8 @@ Pass `char[N]` or `ranged(p, 0, n)` for writable space.
 - `bool (const char[..] p).is_abs()`: true if `p` starts with `/`. Drive letters are not absolute until `path_from_sys`.
 - `const? char[..] (const? char[..] p).dir()`: view; `""` if none; `"/"` if root.
 - `const? char[..] (const? char[..] p).base()`: view; trailing slashes ignored; `"/"` for root.
-- `(char[..], bool) path_join([[region]] Pool* p, const char[..] a, const char[..] b)`: mint `a/b` into `p`, collapsing slashes at the boundary. An absolute `b` does not replace `a`; leading slashes on `b` are dropped. If `a` is empty and `b` started with `/`, the result stays absolute.
-- `(char[..], bool) path_clean([[region]] Pool* p, const char[..] path)`: mint a cleaned path into `p` (`//`, `.`, and `..` collapsed). `..` does not climb above root or the start of a relative path.
+- `(char[..], bool) path_join(Pool* p, const char[..] a, const char[..] b)`: mint `a/b` into `p`, collapsing slashes at the boundary. An absolute `b` does not replace `a`; leading slashes on `b` are dropped. If `a` is empty and `b` started with `/`, the result stays absolute.
+- `(char[..], bool) path_clean(Pool* p, const char[..] path)`: mint a cleaned path into `p` (`//`, `.`, and `..` collapsed). `..` does not climb above root or the start of a relative path.
 - `(char[..], bool) path_to_sys(char[..] dst, const char[..] p)`: host form. Identity except on Win32, where `/` becomes `\` and a logical drive `/C:/…` becomes `C:\…`.
 - `(char[..], bool) path_from_sys(char[..] dst, const char[..] sys)`: logical form. Identity except on Win32, where `\` becomes `/` and a host drive `C:\…` becomes `/C:/…` (so `p.is_abs()` is true).
 
@@ -111,21 +111,22 @@ void ([[releases]] Reader* r).close();
 
 (FileInfo, bool) fs_stat(const char[..] path);
 [[provides]] (Dir, bool) dir_open(const char[..] path);
-(char[..], bool) ([[borrows]] Dir* d).next();
+(char[..], bool) (Dir* d).next();
 void ([[releases]] Dir* d).close();
 
 bool fs_remove(const char[..] path);          /* file or empty directory */
 bool fs_rename(const char[..] from, const char[..] to);
 bool fs_mkdir(const char[..] path);           /* one level; no mkdir -p */
-(char[..], bool) fs_mkdir_temp([[region]] Pool* p, const char[..] dir, const char[..] pattern);
-[[provides]] (File, char[..], bool) fs_create_temp([[region]] Pool* p, const char[..] dir, const char[..] pattern);
-(char[..], bool) fs_realpath([[region]] Pool* p, const char[..] path);
-(char[..], bool) fs_readlink([[region]] Pool* p, const char[..] path);
+(char[..], bool) fs_mkdir_temp(Pool* p, const char[..] dir, const char[..] pattern);
+[[provides]] (File, char[..], bool) fs_create_temp(Pool* p, const char[..] dir, const char[..] pattern);
+(char[..], bool) fs_realpath(Pool* p, const char[..] path);
+(char[..], bool) fs_readlink(Pool* p, const char[..] path);
 ```
 
 Ownership attrs match the package iface: factories are `[[provides]]`,
 teardown is `[[releases]]`, `writer_from_file` / `reader_from_file` are
-`[[retains]]` on the borrowed `File*`, and `Dir.next` is `[[borrows]]`.
+`[[retains]]` on the borrowed `File*`. `Dir.next` returns a view into the
+directory, with the lifetime described below.
 
 An open file descriptor of 0 is stored in a heap blob, never as `native`
 itself, so a closed handle stays NULL. `close` is idempotent on an
@@ -170,7 +171,7 @@ and the buffer is empty. There is no seek on `Writer` / `Reader` yet.
 `fs_mkdir_temp` / `fs_create_temp` create a unique name under `dir` (empty `dir`
 uses the same default root as `os_temp_dir`). A final `*` in `pattern` is
 replaced by random hex; otherwise the random hex is appended. The path view is
-minted into the caller `Pool` (`[[region]]`) and dies with that pool; copy out
+minted into the caller `Pool` and dies with that pool; copy out
 with `str_dup` or heap alloc if it must escape. The caller removes the path with
 `fs_remove` (empty directories only today). `fs_create_temp` also returns an
 open `File` (`[[provides]]`; close it).
@@ -185,20 +186,20 @@ Not yet: permissions, owner, atime, `lstat`, symlink kind, `fstat`, recursive wa
 
 - `(bool, char[..]) os_env(const char[..] key)`: present? + view into the process environment (bool-first lookup), valid until the next `os_set_env` of that key (on Win32, until the next `os_env` or `os_set_env`). A missing key is `(false, empty)`.
 - `bool os_set_env(const char[..] key, const char[..] val)`: empty `val` unsets. False on failure, or if a NUL-terminated copy cannot be made (internal stack buffer, 4 KiB).
-- `(char[..], bool) os_temp_dir([[region]] Pool* p)`: default temporary directory as a logical slash path minted into `p` (`$TMPDIR` or `/tmp` on POSIX; `GetTempPath` on Win32). Does not create the directory. Trailing slashes are trimmed except for a root path.
-- `(char[..], bool) os_cwd([[region]] Pool* p)`: current directory as a logical slash path minted into `p`. False if the call fails or `p` is null.
-- `(char[..], bool) os_home([[region]] Pool* p)`: user home (`$HOME` / `USERPROFILE`).
-- `(char[..], bool) os_user_config_dir([[region]] Pool* p)`: `$XDG_CONFIG_HOME` or `~/.config`; `APPDATA` on Win32.
-- `(char[..], bool) os_cache_dir([[region]] Pool* p)`: `$XDG_CACHE_HOME` or `~/.cache`; `LOCALAPPDATA` on Win32.
-- `(char[..], bool) os_runtime_dir([[region]] Pool* p)`: `$XDG_RUNTIME_DIR` when absolute; else macOS `~/Library/Caches`, Win32 `LOCALAPPDATA`, or `/tmp`.
-- `(char[..], bool) os_hostname([[region]] Pool* p)`: host name (`gethostname` / `GetComputerName`).
+- `(char[..], bool) os_temp_dir(Pool* p)`: default temporary directory as a logical slash path minted into `p` (`$TMPDIR` or `/tmp` on POSIX; `GetTempPath` on Win32). Does not create the directory. Trailing slashes are trimmed except for a root path.
+- `(char[..], bool) os_cwd(Pool* p)`: current directory as a logical slash path minted into `p`. False if the call fails or `p` is null.
+- `(char[..], bool) os_home(Pool* p)`: user home (`$HOME` / `USERPROFILE`).
+- `(char[..], bool) os_user_config_dir(Pool* p)`: `$XDG_CONFIG_HOME` or `~/.config`; `APPDATA` on Win32.
+- `(char[..], bool) os_cache_dir(Pool* p)`: `$XDG_CACHE_HOME` or `~/.cache`; `LOCALAPPDATA` on Win32.
+- `(char[..], bool) os_runtime_dir(Pool* p)`: `$XDG_RUNTIME_DIR` when absolute; else macOS `~/Library/Caches`, Win32 `LOCALAPPDATA`, or `/tmp`.
+- `(char[..], bool) os_hostname(Pool* p)`: host name (`gethostname` / `GetComputerName`).
 - `bool os_chdir(const char[..] path)`: `path` is logical; Win32 converts with `path_to_sys`.
 - `void os_sleep_ms(int64_t ms)`: `ms < 0` is treated as 0. On Win32, values
   above one billion milliseconds are clamped; on POSIX there is no upper clamp.
 - `int64_t os_mono_ns()`: monotonic nanoseconds since an arbitrary epoch; 0 if unavailable.
   For cryptographically secure bytes, see [rand](rand.md) (not a wall clock or PRNG).
 - `void os_exit(int code)`: does not return.
-- `(char[..], bool) os_look_path([[region]] Pool* p, const char[..] name)`: resolve a bare name via `PATH` (or return `name` when it contains `/`). Path view is minted into `p`.
+- `(char[..], bool) os_look_path(Pool* p, const char[..] name)`: resolve a bare name via `PATH` (or return `name` when it contains `/`). Path view is minted into `p`.
 
 ### `Cmd`
 

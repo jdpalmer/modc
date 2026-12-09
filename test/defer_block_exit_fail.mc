@@ -5,9 +5,6 @@
 
 int main() {
 	char* p = malloc(4);
-	if (p == NULL) {
-		return 1;
-	}
 	{
 		defer free(p);
 		*p = 'x';

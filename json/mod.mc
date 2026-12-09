@@ -51,7 +51,7 @@ struct JsonValue {
 	JsonEntry[..] entries;
 };
 
-static JsonError json_error(int code, size_t line, size_t column, [[borrows]] const char[..] message) {
+static JsonError json_error(int code, size_t line, size_t column, const char[..] message) {
 	JsonError e = {
 		code,
 		line,
@@ -65,7 +65,7 @@ static JsonError json_ok() {
 	return json_error(JsonOk, 1, 1, "");
 }
 
-static JsonValue* json_mint([[region]] Pool* p, int type) {
+static JsonValue* json_mint(Pool* p, int type) {
 	JsonValue* v = p.alloc(JsonValue);
 	if (v == NULL) {
 		return NULL;
@@ -77,14 +77,14 @@ static JsonValue* json_mint([[region]] Pool* p, int type) {
 	return v;
 }
 
-JsonValue* json_null([[region]] Pool* p) {
+JsonValue* json_null(Pool* p) {
 	if (p == NULL) {
 		return NULL;
 	}
 	return json_mint(p, JsonNull);
 }
 
-JsonValue* json_bool([[region]] Pool* p, bool value) {
+JsonValue* json_bool(Pool* p, bool value) {
 	if (p == NULL) {
 		return NULL;
 	}
@@ -96,7 +96,7 @@ JsonValue* json_bool([[region]] Pool* p, bool value) {
 	return v;
 }
 
-JsonValue* json_number([[region]] Pool* p, const char[..] lexical) {
+JsonValue* json_number(Pool* p, const char[..] lexical) {
 	if (p == NULL) {
 		return NULL;
 	}
@@ -110,7 +110,7 @@ JsonValue* json_number([[region]] Pool* p, const char[..] lexical) {
 	return v;
 }
 
-JsonValue* json_string([[region]] Pool* p, const char[..] s) {
+JsonValue* json_string(Pool* p, const char[..] s) {
 	if (p == NULL) {
 		return NULL;
 	}
@@ -124,28 +124,28 @@ JsonValue* json_string([[region]] Pool* p, const char[..] s) {
 	return v;
 }
 
-JsonValue* json_array([[region]] Pool* p) {
+JsonValue* json_array(Pool* p) {
 	if (p == NULL) {
 		return NULL;
 	}
 	return json_mint(p, JsonArray);
 }
 
-JsonValue* json_object([[region]] Pool* p) {
+JsonValue* json_object(Pool* p) {
 	if (p == NULL) {
 		return NULL;
 	}
 	return json_mint(p, JsonObject);
 }
 
-bool (JsonValue* array).push([[region]] Pool* p, JsonValue* item) {
+bool (JsonValue* array).push(Pool* p, JsonValue* item) {
 	if (p == NULL || item == NULL || array.type != JsonArray) {
 		return false;
 	}
 	return p.push(&array.items, item);
 }
 
-static JsonEntry* json_object_find([[borrows]] JsonValue* object, const char[..] key) {
+static JsonEntry* json_object_find(JsonValue* object, const char[..] key) {
 	if (object == NULL || object.type != JsonObject) {
 		return NULL;
 	}
@@ -157,7 +157,7 @@ static JsonEntry* json_object_find([[borrows]] JsonValue* object, const char[..]
 	return NULL;
 }
 
-bool (JsonValue* object).set([[region]] Pool* p, const char[..] key, [[retains]] JsonValue* value) {
+bool (JsonValue* object).set(Pool* p, const char[..] key, [[retains]] JsonValue* value) {
 	if (p == NULL || value == NULL || object.type != JsonObject) {
 		return false;
 	}
@@ -187,7 +187,7 @@ int (const JsonValue* v).kind() {
 	return (v.boolean, true);
 }
 
-(const char[..], bool) ([[borrows]] const JsonValue* v).as_string() {
+(const char[..], bool) (const JsonValue* v).as_string() {
 	const char[..] empty = {
 		0
 	};
@@ -198,7 +198,7 @@ int (const JsonValue* v).kind() {
 }
 
 // Lexical number text as stored at parse/construction time.
-(const char[..], bool) ([[borrows]] const JsonValue* v).as_number() {
+(const char[..], bool) (const JsonValue* v).as_number() {
 	const char[..] empty = {
 		0
 	};
@@ -274,14 +274,14 @@ size_t (const JsonValue* v).len() {
 	return 0;
 }
 
-JsonValue* ([[borrows]] const JsonValue* array).at(size_t index) {
+JsonValue* (const JsonValue* array).at(size_t index) {
 	if (array.type != JsonArray || index >= len(array.items)) {
 		return NULL;
 	}
 	return array.items[index];
 }
 
-(JsonValue*, bool) ([[borrows]] const JsonValue* object).get(const char[..] key) {
+(JsonValue*, bool) (const JsonValue* object).get(const char[..] key) {
 	if (object.type != JsonObject) {
 		return (NULL, false);
 	}
@@ -293,7 +293,7 @@ JsonValue* ([[borrows]] const JsonValue* array).at(size_t index) {
 	return (NULL, false);
 }
 
-(const char[..], JsonValue*, bool) ([[borrows]] const JsonValue* object).entry_at(size_t index) {
+(const char[..], JsonValue*, bool) (const JsonValue* object).entry_at(size_t index) {
 	const char[..] empty = {
 		0
 	};

@@ -10,7 +10,7 @@ int narrow_ok(int64_t y) {
 	return z;
 }
 
-void* void_ptr_ok([[borrows]] void* p) {
+void* void_ptr_ok(void* p) {
 	int* q = p;
 	return q;
 }

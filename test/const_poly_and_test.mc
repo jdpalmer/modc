@@ -1,7 +1,7 @@
 /* Multi-param const? return uses AND across poly args. */
 #include <assert.h>
 
-const? char[..] pick([[borrows]] const? char[..] a, const? char[..] b) {
+const? char[..] pick(const? char[..] a, const? char[..] b) {
 	(void)b;
 	return a;
 }

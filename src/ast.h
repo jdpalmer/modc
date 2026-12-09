@@ -221,6 +221,8 @@ struct Field {
 	Field* next;
 };
 
+enum { ReleaseNone, ReleaseAlways, ReleaseMaybe };
+
 // A type node (primitives, pointers, arrays, funcs, aggregates).
 struct Type {
 	// Type kind (Ty*).
@@ -251,12 +253,8 @@ struct Type {
 	char* param_maybe_unused;
 	// Per-param: [[retains]] — callee may keep the pointer/view past the call.
 	char* param_retains;
-	/* Per-param: [[borrows]] — result may be a view of / derived from this arg. */
-	char* param_borrows;
-	// Per-param: [[releases]] — callee ends the lifetime of this pointer/view.
+	// Per-param: ReleaseNone, ReleaseAlways ([[releases]]), or ReleaseMaybe.
 	char* param_releases;
-	// Per-param: [[region]] — pointer/view results are allocated from this arg.
-	char* param_region;
 	/* TyFunc: [[provides]] — callee hands the caller an owning pointer/T[..]. */
 	int provides;
 	/* TyFunc: [[format(printf|scanf, N)]] — N is 1-based; format_arg is 0-based. */
@@ -991,7 +989,7 @@ int vendor_cmd(int argc, char** argv);
 /* 0 if vendor/NAME/.modc-vendor-rev matches that package's modc.lock rev. */
 int vendor_pkg_rev_matches(const char* projroot, const char* pkg_dir);
 /* Single on-disk cache/export schema; bump when layout or export format changes. */
-enum { ModcCacheSchema = 7 };
+enum { ModcCacheSchema = 8 };
 
 uint64_t cache_hash_str(const char* s);
 uint64_t cache_hash_file(const char* path);

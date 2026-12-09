@@ -7,7 +7,7 @@ typedef struct Line {
 	int n;
 } Line;
 
-char[..] ([[borrows]] Line* l).view() {
+char[..] (Line* l).view() {
 	return ranged(l.buf, l.n);
 }
 

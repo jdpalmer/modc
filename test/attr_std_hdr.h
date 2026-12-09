@@ -6,3 +6,4 @@
 [[unsequenced]] int attr_std_unsequenced(int x);
 [[reproducible]] int attr_std_reproducible(int x);
 [[gnu::unused]] int attr_std_gnu_unused(void);
+[[totally_unknown_hdr_attr]] void attr_std_unknown_ignored(void);

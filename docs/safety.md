@@ -3,7 +3,7 @@
 %C is still C at the ABI: no GC, no borrow checker, no hidden runtime that
 rewrites your program. Safety is two layers on top of that model:
 
-1. **Compile-time contracts** in `.mc`: escapes, ownership attributes,
+1. **Compile-time contracts** in `.mc`: limited ownership attribute checks,
    initialization, and rejecting unchecked indexing of raw pointers.
 2. **Runtime traps** (on by default): bounds, null method receivers, size
    wrap, integer division faults, signed overflow, and signed `<<`. They abort
@@ -17,8 +17,7 @@ the linked guides.
 
 | Check | What it does | Detail |
 | ----- | ------------ | ------ |
-| Escapes | Stack / pool / `defer`-released / `[[region]]` views must not outlive their scope | [memory.md](memory.md#escapes) |
-| Ownership attrs | `[[provides]]` / `[[releases]]` / `[[retains]]` / `[[borrows]]` / `[[region]]` | [memory.md](memory.md#ownership-attributes-provides--releases--retains--borrows--region) |
+| Ownership attrs | Direct contracts for `[[provides]]`, `[[releases]]`, `[[releases?]]`, and `[[retains]]`; not general lifetime checking | [memory.md](memory.md#ownership-attributes) |
 | No raw `T*` indexing | `p[i]` and `*(p + i)` rejected in `.mc`; use `T[N]`, `T[..]`, or `ranged` | [arrays.md](arrays.md) |
 | Dead / placeholder init | Locals must be initialized; overwritten-before-read placeholder inits are errors | [dialect.md](dialect.md) |
 | Const / literals | String literals are `const char[..]`; no mutable sink without a copy | [const.md](const.md) |
@@ -26,7 +25,7 @@ the linked guides.
 | Constant arithmetic faults | Constant `/0`, `%0`, `MIN/-1`, signed overflow, and bad signed `<<` are compile errors | [arrays.md](arrays.md#runtime-checks-on-by-default) |
 
 `modc check` type-checks the package dependency graph’s **API surface** only (same idea as
-an interface parse). Body-level diagnostics (escapes, releases, dead-init, …)
+an interface parse). Body-level diagnostics (ownership contracts, dead-init, …)
 run on `modc build` / `test`. `check` can exit **0** when `build` would fail on
 those body issues. For CI and “build until clean,” use `build` or `test`, not
 `check` alone; see [packages.md](packages.md) and [cli.md](cli.md).
@@ -76,14 +75,12 @@ rule, not target luck, unlike C’s implementation-defined signed right shift.
   `*(p + i)` are rejected in `.mc`, but `p - q`, relational compares (`p < q`),
   and one-past-the-end arithmetic remain ordinary C undefined behavior when
   the pointers are unrelated or out of range. Headers still allow `p[i]`.
-- **Ownership is not full alias analysis:** escapes/`[[releases]]`/`defer`
-  track locals, params, and some straight-line aliases; they do not prove
-  arbitrary heap aliasing (`T* q = p; free(p); *q`) or every pointer stashed
-  in a struct field. See [memory.md](memory.md).
-- **Function pointers:** calls through function pointers do not track
-  `[[provides]]` / `[[releases]]` / `[[retains]]` / escapes. Ownership attrs on
-  the pointee type are informational only at an indirect call; prefer a direct
-  call when the checker must see the contract.
+- **Ownership is not memory safety:** annotations document contracts and
+  support limited direct checks. Unannotated handoffs, aliases, fields,
+  stack and pool escapes, and arbitrary control flow are not generally
+  checked. See [memory.md](memory.md).
+- **Function pointers:** calls use only the annotations present in the
+  function-pointer type; contracts are not inferred from its target.
 - **Float → integer casts:** `(int)x` / `(uint64_t)x` when `x` is NaN, ±Inf,
   or outside the destination range is **not trapped**. Behavior is
   target/QBE-defined (architectures disagree); do not assume a portable

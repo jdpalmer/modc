@@ -31,7 +31,7 @@ int* ret_static_local() {
 	return static_slot();
 }
 
-int* ret_param_ptr([[borrows]] int* p) {
+int* ret_param_ptr(int* p) {
 	return p;
 }
 
@@ -40,7 +40,7 @@ int* ret_param_ptr([[borrows]] int* p) {
 	return p;
 }
 
-int* ret_through_ptr([[borrows]] Screen* s) {
+int* ret_through_ptr(Screen* s) {
 	return s.cells;
 }
 
@@ -56,7 +56,7 @@ void borrow_ok(int* p) {
 	*p = *p + 1;
 }
 
-void ([[borrows]] Box* b).bump() {
+void (Box* b).bump() {
 	b.n = b.n + 1;
 }
 

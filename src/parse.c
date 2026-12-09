@@ -326,11 +326,10 @@ enum {
 	AtNodiscard = 1u << 2,
 	AtRetains = 1u << 3,
 	AtReleases = 1u << 4,
-	AtRegion = 1u << 5,
 	AtProvides = 1u << 6,
 	AtDeprecated = 1u << 7,
 	AtFormat = 1u << 8,
-	AtBorrows = 1u << 9
+	AtReleasesMaybe = 1u << 10
 };
 
 /* Optional message from [[deprecated("…")]]; consumed by apply_decl_attrs. */
@@ -806,9 +805,10 @@ at_attr_specifier(Compiler* c) {
 }
 
 /*
- * Consume one [[ attribute-list ]] specifier. Known standard attributes OR into
- * *flags (when non-NULL); unknown names and [[unsequenced]] / [[reproducible]]
- * are ignored. Returns 1 if a specifier was consumed.
+ * Consume one [[ attribute-list ]] specifier. Known attributes OR into *flags
+ * (when non-NULL). [[unsequenced]] / [[reproducible]] and scoped names (gnu::…)
+ * are ignored. Unknown unscoped names are an error in .mc; headers keep C23
+ * ignore. Returns 1 if a specifier was consumed.
  */
 static int
 eat_attr_specifier(Compiler* c, unsigned* flags) {
@@ -828,8 +828,10 @@ eat_attr_specifier(Compiler* c, unsigned* flags) {
 		if (t->kind == TkIdent) {
 			const char* a;
 			const char* ns;
+			Span asp;
 
 			ns = NULL;
+			asp = t->span;
 			a = take(c)->s;
 			if (at(c, PnColon) && peekn(c, 1)->kind == TkPunct &&
 			    peekn(c, 1)->punct == PnColon) {
@@ -838,29 +840,37 @@ eat_attr_specifier(Compiler* c, unsigned* flags) {
 				ns = a;
 				if (peek(c)->kind != TkIdent)
 					error_tok(c, peek(c), "expected attribute name after '::'");
-				else
+				else {
+					asp = peek(c)->span;
 					a = take(c)->s;
+				}
 			}
-			/* Scoped attributes (gnu::…) are ignored; only unscoped standards apply. */
-			if (ns == NULL && a != NULL && flags != NULL) {
-				if (strcmp(a, "fallthrough") == 0)
-					*flags |= AtFallthrough;
-				else if (strcmp(a, "maybe_unused") == 0)
-					*flags |= AtMaybeUnused;
-				else if (strcmp(a, "nodiscard") == 0)
-					*flags |= AtNodiscard;
-				else if (strcmp(a, "retains") == 0)
-					*flags |= AtRetains;
-				else if (strcmp(a, "releases") == 0)
-					*flags |= AtReleases;
-				else if (strcmp(a, "region") == 0)
-					*flags |= AtRegion;
-				else if (strcmp(a, "borrows") == 0)
-					*flags |= AtBorrows;
-				else if (strcmp(a, "provides") == 0)
-					*flags |= AtProvides;
-				else if (strcmp(a, "deprecated") == 0) {
-					*flags |= AtDeprecated;
+			/* Scoped attributes (gnu::…) are ignored; only unscoped apply. */
+			if (ns == NULL && a != NULL) {
+				if (strcmp(a, "fallthrough") == 0) {
+					if (flags != NULL)
+						*flags |= AtFallthrough;
+				} else if (strcmp(a, "maybe_unused") == 0) {
+					if (flags != NULL)
+						*flags |= AtMaybeUnused;
+				} else if (strcmp(a, "nodiscard") == 0) {
+					if (flags != NULL)
+						*flags |= AtNodiscard;
+				} else if (strcmp(a, "retains") == 0) {
+					if (flags != NULL)
+						*flags |= AtRetains;
+				} else if (strcmp(a, "releases") == 0) {
+					if (eat(c, PnQuestion)) {
+						if (flags != NULL)
+							*flags |= AtReleasesMaybe;
+					} else if (flags != NULL)
+						*flags |= AtReleases;
+				} else if (strcmp(a, "provides") == 0) {
+					if (flags != NULL)
+						*flags |= AtProvides;
+				} else if (strcmp(a, "deprecated") == 0) {
+					if (flags != NULL)
+						*flags |= AtDeprecated;
 					if (at(c, PnLparen)) {
 						Tok* msg;
 
@@ -877,7 +887,8 @@ eat_attr_specifier(Compiler* c, unsigned* flags) {
 					}
 					continue;
 				} else if (strcmp(a, "format") == 0) {
-					*flags |= AtFormat;
+					if (flags != NULL)
+						*flags |= AtFormat;
 					if (at(c, PnLparen)) {
 						Tok* style;
 						Tok* idx;
@@ -919,8 +930,11 @@ eat_attr_specifier(Compiler* c, unsigned* flags) {
 						error_tok(c, peek(c),
 							  "[[format]] requires (printf|scanf, N)");
 					continue;
-				}
-				/* unsequenced / reproducible / unknown: ignore */
+				} else if (strcmp(a, "unsequenced") == 0 ||
+					   strcmp(a, "reproducible") == 0) {
+					/* Recognized C23 attrs; no effect in modc. */
+				} else if (user_source(c, asp))
+					error_at(c, asp, "unknown attribute '%s'", a);
 			}
 			if (at(c, PnLparen))
 				skip_paren_group(c);
@@ -955,6 +969,8 @@ apply_decl_attrs(Compiler* c, Symbol* s, unsigned flags) {
 		pending_format_idx = 0;
 		return;
 	}
+	if ((flags & AtReleasesMaybe) && user_source(c, s->span))
+		error_at(c, s->span, "[[releases?]] applies only to parameters and receivers");
 	if ((flags & AtMaybeUnused) && s->kind == SkVar)
 		s->maybe_unused = 1;
 	if ((flags & AtNodiscard) && s->kind == SkFunc)
@@ -1236,6 +1252,15 @@ static Type* parse_suffix(Compiler* c, Type* base);
 static Type* parse_pointers(Compiler* c, Type* base);
 
 // Parse a function parameter list and build a function type.
+static int
+release_attr(unsigned flags) {
+	if (flags & AtReleasesMaybe)
+		return ReleaseMaybe;
+	if (flags & AtReleases)
+		return ReleaseAlways;
+	return ReleaseNone;
+}
+
 static Type*
 parse_param_list(Compiler* c, Type* ret) {
 	Type *params[MaxParams], *ty, *base;
@@ -1244,8 +1269,6 @@ parse_param_list(Compiler* c, Type* ret) {
 	char maybe_unused[MaxParams];
 	char retains[MaxParams];
 	char consumes[MaxParams];
-	char region[MaxParams];
-	char borrows[MaxParams];
 	int64_t fixed_len[MaxParams];
 	int n, va, storage, saw, i, too_many;
 	unsigned pattrs;
@@ -1276,6 +1299,8 @@ parse_param_list(Compiler* c, Type* ret) {
 		storage = StNone;
 		saw = 0;
 		psp = peek(c)->span;
+		if ((pattrs & AtReleasesMaybe) && (pattrs & (AtReleases | AtRetains)))
+			error_at(c, psp, "[[releases?]] cannot be combined with [[releases]] or [[retains]]");
 		base = parse_declspec(c, &storage, &saw);
 		if (!saw) {
 			if (user_source(c, psp))
@@ -1285,14 +1310,15 @@ parse_param_list(Compiler* c, Type* ret) {
 		}
 		nm = NULL;
 		ty = parse_declarator(c, base, &nm, 1);
+		if ((pattrs & AtReleasesMaybe) && !is_ptr(ty) && !is_ranged(ty) &&
+		    !is_array(ty))
+			error_at(c, psp, "[[releases?]] requires a pointer or slice parameter");
 		if (n < MaxParams) {
 			was_arr[n] = 0;
 			fixed_len[n] = -1;
 			maybe_unused[n] = (char)!!(pattrs & AtMaybeUnused);
 			retains[n] = (char)!!(pattrs & AtRetains);
-			consumes[n] = (char)!!(pattrs & AtReleases);
-			region[n] = (char)!!(pattrs & AtRegion);
-			borrows[n] = (char)!!(pattrs & AtBorrows);
+			consumes[n] = (char)release_attr(pattrs);
 			if (is_ranged(ty)) {
 				/* ranged array parameter: pass by value */
 			} else if (is_array(ty)) {
@@ -1338,10 +1364,6 @@ parse_param_list(Compiler* c, Type* ret) {
 			ty->param_retains[i] = retains[i];
 		if (ty->param_releases)
 			ty->param_releases[i] = consumes[i];
-		if (ty->param_region)
-			ty->param_region[i] = region[i];
-		if (ty->param_borrows)
-			ty->param_borrows[i] = borrows[i];
 	}
 	return ty;
 }
@@ -1759,6 +1781,9 @@ parse_method_declarator(Compiler* c, Type* ret, char** name, char** recv_name, T
 		unsigned recv_attrs;
 
 		recv_attrs = parse_attr_seq(c);
+		if ((recv_attrs & AtReleasesMaybe) && (recv_attrs & (AtReleases | AtRetains)))
+			error_at(c, peek(c)->span,
+				 "[[releases?]] cannot be combined with [[releases]] or [[retains]]");
 		ft = parse_receiver_type(c);
 		if (!method_receiver_type_ok(ft)) {
 			error_tok(c, peek(c),
@@ -1814,11 +1839,7 @@ parse_method_declarator(Compiler* c, Type* ret, char** name, char** recv_name, T
 		if (fn->param_retains)
 			fn->param_retains[0] = (char)!!(recv_attrs & AtRetains);
 		if (fn->param_releases)
-			fn->param_releases[0] = (char)!!(recv_attrs & AtReleases);
-		if (fn->param_region)
-			fn->param_region[0] = (char)!!(recv_attrs & AtRegion);
-		if (fn->param_borrows)
-			fn->param_borrows[0] = (char)!!(recv_attrs & AtBorrows);
+			fn->param_releases[0] = (char)release_attr(recv_attrs);
 		for (i = 0; i < ft->params_len; i++) {
 			if (ft->param_array)
 				fn->param_array[i + 1] = ft->param_array[i];
@@ -1828,12 +1849,8 @@ parse_method_declarator(Compiler* c, Type* ret, char** name, char** recv_name, T
 				fn->param_maybe_unused[i + 1] = ft->param_maybe_unused[i];
 			if (ft->param_retains && fn->param_retains)
 				fn->param_retains[i + 1] = ft->param_retains[i];
-			if (ft->param_borrows && fn->param_borrows)
-				fn->param_borrows[i + 1] = ft->param_borrows[i];
 			if (ft->param_releases && fn->param_releases)
 				fn->param_releases[i + 1] = ft->param_releases[i];
-			if (ft->param_region && fn->param_region)
-				fn->param_region[i + 1] = ft->param_region[i];
 		}
 		free(params);
 		free(param_names);

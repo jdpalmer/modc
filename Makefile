@@ -103,6 +103,27 @@ check: $(MODC)
 	./modc test test/special/cli_args_test.mc -- a b
 	./modc test -M test test/testdriver
 	./modc selftest
+	# Conditional release contracts survive package interface serialization.
+	@mkdir -p $(BUILD)/cache_maybe/lib $(BUILD)/cache_maybe/app
+	@printf '%s\n' '#include <stdlib.h>' \
+		'void maybe([[releases?]] char* p) { if (p != NULL) { free(p); } }' \
+		'struct Item { int value; };' \
+		'void ([[releases?]] Item* p).maybe_destroy() { free(p); }' \
+		> $(BUILD)/cache_maybe/lib/mod.mc
+	@printf '%s\n' '#include <lib>' 'int main() { return 0; }' \
+		> $(BUILD)/cache_maybe/app/main.mc
+	./modc build -M $(BUILD)/cache_maybe $(BUILD)/cache_maybe/app/main.mc \
+		-o $(BUILD)/cache_maybe/out
+	@grep -Fq '[[releases?]]' $(BUILD)/cache_maybe/lib/.pkg.mc
+	@./modc doc -M $(BUILD)/cache_maybe lib | grep -Fq '[[releases?]]'
+	@printf '%s\n' '#include <lib>' \
+		'void bad([[releases?]] char* p) { maybe(p); *p = 1; }' \
+		'void bad_method([[releases?]] Item* p) { p.maybe_destroy(); p.value = 1; }' \
+		'int main() { return 0; }' > $(BUILD)/cache_maybe/app/main.mc
+	@./modc build -M $(BUILD)/cache_maybe $(BUILD)/cache_maybe/app/main.mc \
+		-o $(BUILD)/cache_maybe/bad 2>$(BUILD)/cache_maybe/bad.err; \
+		test $$? -ne 0; \
+		test "$$(grep -Fc "use of released value 'p'" $(BUILD)/cache_maybe/bad.err)" -eq 2
 	# Earlier malformed declarations must not be hidden by later type errors.
 	@./modc check test/decl_syntax_fail.mc >$(BUILD)/decl_syntax.out 2>&1; test $$? -ne 0
 	@grep -q 'unexpected string literal in declaration' $(BUILD)/decl_syntax.out
@@ -573,12 +594,12 @@ check-special: $(MODC)
 	@grep -F 'iface =' $(BUILD)/cache_expstab/lib/.pkg.meta >$(BUILD)/cache_expstab/iface1.txt
 	@grep -F 'iface =' $(BUILD)/cache_expstab2/lib/.pkg.meta >$(BUILD)/cache_expstab/iface2.txt
 	@cmp -s $(BUILD)/cache_expstab/iface1.txt $(BUILD)/cache_expstab/iface2.txt
-	# --- cache: [[retains]] / [[borrows]] survive .pkg.mc round-trip ---
+	# --- cache: [[retains]] survives .pkg.mc round-trip ---
 	@rm -rf $(BUILD)/cache_retains
 	@mkdir -p $(BUILD)/cache_retains/lib $(BUILD)/cache_retains/app
 	@printf '%s\n' 'int *slot;' \
 		'void keep([[retains]] int *p) { slot = p; }' \
-		'int *id([[borrows]] int *p) { return p; }' \
+		'int *id(int *p) { return p; }' \
 		> $(BUILD)/cache_retains/lib/mod.mc
 	@printf '%s\n' '#include <lib>' \
 		'int g_x;' \
@@ -587,7 +608,6 @@ check-special: $(MODC)
 	./modc build -M $(BUILD)/cache_retains $(BUILD)/cache_retains/app/main.mc \
 		-o $(BUILD)/cache_retains/out
 	@grep -Fq '[[retains]]' $(BUILD)/cache_retains/lib/.pkg.mc
-	@grep -Fq '[[borrows]]' $(BUILD)/cache_retains/lib/.pkg.mc
 	@printf '%s\n' '#include <lib>' \
 		'int bad() { int x = 0; keep(&x); return 0; }' \
 		> $(BUILD)/cache_retains/app/main.mc
@@ -864,8 +884,7 @@ check-special: $(MODC)
 	@grep -Fq 'note: modc doc defer' $(BUILD)/goto_defer_fail.err
 	@./modc build test/const_lit_ranged_fail.mc -o $(BUILD)/const_lit_fail >/dev/null 2>$(BUILD)/const_lit_fail.err; test $$? -ne 0
 	@grep -Fq 'note: modc doc const' $(BUILD)/const_lit_fail.err
-	@./modc build test/pool_region_fail.mc -o $(BUILD)/pool_region_fail >/dev/null 2>$(BUILD)/pool_region_fail.err; test $$? -ne 0
-	@grep -Fq 'note: modc doc pool' $(BUILD)/pool_region_fail.err
+	@./modc doc pool | grep -Fq 'p.reset()'
 	@./modc build test/method_recv_null_fail.mc -o $(BUILD)/method_recv_null_fail >/dev/null 2>$(BUILD)/method_recv_null_fail.err; test $$? -ne 0
 	@grep -Fq 'note: modc doc methods' $(BUILD)/method_recv_null_fail.err
 

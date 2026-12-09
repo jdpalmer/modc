@@ -495,7 +495,7 @@ doc_print_type(Type* t) {
 		fputs(buf, stdout);
 }
 
-/* Print [[retains]] / [[releases]] / [[region]] / [[borrows]] for param i. */
+/* Print ownership attributes for param i. */
 static void
 doc_print_param_attrs(Type* ft, int i) {
 	int any = 0;
@@ -509,19 +509,7 @@ doc_print_param_attrs(Type* ft, int i) {
 	if (ft->param_releases && ft->param_releases[i]) {
 		if (any)
 			printf(" ");
-		doc_print_attr("[[releases]]");
-		any = 1;
-	}
-	if (ft->param_region && ft->param_region[i]) {
-		if (any)
-			printf(" ");
-		doc_print_attr("[[region]]");
-		any = 1;
-	}
-	if (ft->param_borrows && ft->param_borrows[i]) {
-		if (any)
-			printf(" ");
-		doc_print_attr("[[borrows]]");
+		doc_print_attr(ft->param_releases[i] == ReleaseMaybe ? "[[releases?]]" : "[[releases]]");
 		any = 1;
 	}
 	if (any)

@@ -3,7 +3,7 @@
 // os_env views the process environment until the next os_set_env of that key
 // (on Win32, until the next os_env or os_set_env). Empty val unsets. NUL
 // copies use a 4 KiB stack buffer. os_cwd / os_temp_dir / os_look_path mint a
-// logical slash-path view into a caller [[region]] Pool. Cmd spawns argv (no
+// logical slash-path view into a caller Pool. Cmd spawns argv (no
 // shell). Poll waits on File and Cmd. POSIX uses curated host/include stubs
 // (unistd, time, …), not system headers.
 #include <path>
@@ -150,7 +150,7 @@ bool os_set_env(const char[..] key, const char[..] val) {
 }
 
 /* Default directory for temporary files (TMPDIR / GetTempPath). Does not create. */
-(char[..], bool) os_temp_dir([[region]] Pool* p) {
+(char[..], bool) os_temp_dir(Pool* p) {
 	if (p == NULL) {
 		return (os_empty(), false);
 	}
@@ -199,7 +199,7 @@ bool os_set_env(const char[..] key, const char[..] val) {
 }
 
 // Current directory as a logical path minted into p.
-(char[..], bool) os_cwd([[region]] Pool* p) {
+(char[..], bool) os_cwd(Pool* p) {
 	if (p == NULL) {
 		return (os_empty(), false);
 	}
@@ -231,7 +231,7 @@ bool os_set_env(const char[..] key, const char[..] val) {
 }
 
 /* Mint a host env path (logical form) into p. */
-static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
+static(char[..], bool) os_env_dir(Pool* p, const char* key) {
 	char host[OsCap] = { 0 };
 	char logical[OsCap] = { 0 };
 	char[..] out = { 0 };
@@ -296,7 +296,7 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 }
 
 /* User home directory as a logical path. */
-(char[..], bool) os_home([[region]] Pool* p) {
+(char[..], bool) os_home(Pool* p) {
 #ifdef _WIN32
 	return os_env_dir(p, "USERPROFILE");
 #else
@@ -305,7 +305,7 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 }
 
 /* User config directory (XDG_CONFIG_HOME or ~/.config; APPDATA on Win32). */
-(char[..], bool) os_user_config_dir([[region]] Pool* p) {
+(char[..], bool) os_user_config_dir(Pool* p) {
 	if (p == NULL) {
 		return (os_empty(), false);
 	}
@@ -329,7 +329,7 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 }
 
 /* User cache directory (XDG_CACHE_HOME or ~/.cache; LOCALAPPDATA on Win32). */
-(char[..], bool) os_cache_dir([[region]] Pool* p) {
+(char[..], bool) os_cache_dir(Pool* p) {
 	if (p == NULL) {
 		return (os_empty(), false);
 	}
@@ -357,7 +357,7 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
  * Prefer $XDG_RUNTIME_DIR when set and absolute; else platform fallback
  * (macOS: ~/Library/Caches; Win32: LOCALAPPDATA; else /tmp).
  */
-(char[..], bool) os_runtime_dir([[region]] Pool* p) {
+(char[..], bool) os_runtime_dir(Pool* p) {
 	if (p == NULL) {
 		return (os_empty(), false);
 	}
@@ -391,7 +391,7 @@ static(char[..], bool) os_env_dir([[region]] Pool* p, const char* key) {
 }
 
 /* Host name minted into p. */
-(char[..], bool) os_hostname([[region]] Pool* p) {
+(char[..], bool) os_hostname(Pool* p) {
 	char host[OsCap] = { 0 };
 	char[..] out = { 0 };
 	if (p == NULL) {
@@ -501,7 +501,7 @@ void os_exit(int code) {
 }
 
 // Resolve name via PATH (or return it if it contains '/'), minted into p.
-(char[..], bool) os_look_path([[region]] Pool* p, const char[..] name) {
+(char[..], bool) os_look_path(Pool* p, const char[..] name) {
 	char host[OsPathMax] = { 0 };
 	char[..] out = { 0 };
 	if (p == NULL || len(name) == 0 || (void*)name == NULL) {
@@ -757,7 +757,7 @@ int (Poll* p).ready_count() {
 }
 
 // Ready entry i as (File, revents); (NULL, 0) if that entry is not a file.
-(File*, unsigned) ([[borrows]] Poll* p).ready_file(int i) {
+(File*, unsigned) (Poll* p).ready_file(int i) {
 	if (p.native == NULL || i < 0) {
 		return ((File*)0, 0);
 	}
@@ -773,7 +773,7 @@ int (Poll* p).ready_count() {
 }
 
 // Ready entry i as a Cmd, or NULL if that entry is not a command.
-Cmd* ([[borrows]] Poll* p).ready_cmd(int i) {
+Cmd* (Poll* p).ready_cmd(int i) {
 	if (p.native == NULL || i < 0) {
 		return NULL;
 	}

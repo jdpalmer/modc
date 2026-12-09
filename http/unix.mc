@@ -186,7 +186,7 @@ static HttpError http_curl_error(int code) {
 	return http_error(category, code, ranged(text, strlen(text)));
 }
 
-static int http_curl_header_list([[region]] Pool* p, const HttpHeader[..] headers, bool forward_headers, bool drop_entity, struct ModcCurlList** out) {
+static int http_curl_header_list(Pool* p, const HttpHeader[..] headers, bool forward_headers, bool drop_entity, struct ModcCurlList** out) {
 	bool content_type = false;
 	for (size_t i = 0; i < len(headers); i++) {
 		const HttpHeader* h = &headers[i];

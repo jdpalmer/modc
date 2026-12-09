@@ -274,7 +274,7 @@ static HANDLE net_pipe_create(const char* path) {
 	}
 }
 
-(char[..], bool) (Listener* ln).addr([[region]] Pool* p) {
+(char[..], bool) (Listener* ln).addr(Pool* p) {
 	char buf[NetAddrCap] = { 0 };
 	char host[NetHostCap] = { 0 };
 	struct sockaddr_storage ss = { 0 };

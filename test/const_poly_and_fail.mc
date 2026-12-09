@@ -1,6 +1,6 @@
 // fail: F:implicit conversion from
 
-const? char[..] pick([[borrows]] const? char[..] a, const? char[..] b) {
+const? char[..] pick(const? char[..] a, const? char[..] b) {
 	(void)b;
 	return a;
 }

@@ -426,7 +426,7 @@ function bodies are skipped, like FPC's interface parse), reusing
 `.pkg.mc` when valid under the same knobs as `build` (including a stamp of
 the running `modc` binary, so a rebuilt driver cannot inherit a hit from an
 older one). **`check` is not a safety gate:** body-level diagnostics
-(dead-init, releases, escapes, …) run only on `modc build` / `test`, and
+(dead-init, ownership contracts, …) run only on `modc build` / `test`, and
 `check` may exit 0 when only those body issues exist. Prefer `build` or
 `test` in CI.
 `modc build` (with a file, a directory, or `.` by default) compiles the root

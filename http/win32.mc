@@ -78,7 +78,7 @@ static HttpError http_win_error(unsigned code) {
 	return http_error(category, (int)code, "WinHTTP operation failed");
 }
 
-static(WCHAR*, int) http_wide([[region]] Pool* p, const char[..] text) {
+static(WCHAR*, int) http_wide(Pool* p, const char[..] text) {
 	if (len(text) > 2147483647u) {
 		return (NULL, HttpInvalid);
 	}

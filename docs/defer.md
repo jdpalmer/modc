@@ -47,23 +47,12 @@ void write_log(char* path) {
 }
 ```
 
-Returning a pointer freed by a deferred cleanup is a compile-time error when the
-cleanup is recognized as consuming: `free` / `fclose`, or a `%C` parameter marked
-`[[releases]]` (including method receivers). Pool blocks schedule `p.free()`
-like a defer; views minted via pool ops (`p.copy` / `p.append` / `p.cstr`, …) are
-tied to that pool and cannot escape past block end / `p.free()` / `p.reset()`.
-The `defer` keyword still only schedules cleanup order; `[[releases]]` / `[[region]]`
-are what make the lifetime contract checkable. Owned values from `alloc` /
-`[[provides]]` are discharged by a deferred release. The same release markers also
-reject straight-line use-after-free and double-free of that local after an immediate
-`free(p)` / `fclose(f)` / `[[releases]]` call (uses before a deferred cleanup still run
-are allowed; the kill is at block exit).
-
-If a `defer` uses an owned pointer as a call argument, the same `defer` must also
-release it (`free` / `fclose` / `release` / `[[releases]]`); otherwise the kill
-set is missed and a later `return` of that pointer can slip through. Teardown
-helpers before the release are allowed (`defer { flush(f); fclose(f); }`). Pure
-side-effect defers that do not touch owned values are fine.
+Returning a pointer freed by deferred cleanup is unsafe. The compiler catches
+some direct cases for annotated locals, but aliases, unannotated handoffs,
+pool views, and control flow are not generally checked. A recognized deferred
+release discharges a direct owned local; uses before cleanup runs are allowed.
+Pool views expire when their pool ends, resets, or is freed. See
+[memory.md](memory.md#ownership-attributes) for the contract boundary.
 
 ## Patterns and limits
 

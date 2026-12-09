@@ -15,7 +15,7 @@ on POSIX and on Win32 for TCP sockets / named pipes). For the full list of gener
 struct Listener { static void* native; };  /* zero = closed */
 
 [[provides]] (Listener, bool) net_listen(const char[..] network, const char[..] address);
-(char[..], bool) (Listener* ln).addr([[region]] Pool* p);  /* bound address string */
+(char[..], bool) (Listener* ln).addr(Pool* p);  /* bound address string */
 [[provides]] (File, bool) (Listener* ln).accept();
 [[provides]] (File, bool) (Listener* ln).accept_timeout(int64_t timeout_ms);
 void ([[releases]] Listener* ln).close();

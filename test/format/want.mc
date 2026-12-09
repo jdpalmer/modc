@@ -84,7 +84,7 @@ void assign_cast(void) {
 	x ^= (uint64_t)getpid() << 16;
 	x += (int)y;
 }
-(char[..], bool) path_join([[region]] Pool* p, const char[..] a, const char[..] b);
+(char[..], bool) path_join(Pool* p, const char[..] a, const char[..] b);
 size_t align_up(size_t off, size_t align) {
 	return (off + align - 1) & ~(align - 1);
 }

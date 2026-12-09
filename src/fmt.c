@@ -988,6 +988,10 @@ space_between(Tok* tokens, int n, int i) {
 	if (cp == PnQuestion) {
 		if (prev->kind == TkKw && prev->kw == KwConst)
 			return 0;
+		if (prev->kind == TkIdent && prev->s && strcmp(prev->s, "releases") == 0 &&
+		    next && next->kind == TkPunct &&
+		    (next->punct == PnRbrack || next->punct == PnComma))
+			return 0;
 		return 1;
 	}
 	if (cp == PnDot || cp == PnArrow) {

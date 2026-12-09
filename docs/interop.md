@@ -28,7 +28,7 @@ Classification is mechanical: `.mc` translation units are user source; all other
 | Switch Statements         | Requires `break` or `[[fallthrough]];`               | Implicit fallthrough allowed          |
 | Function Declarations     | Explicit `extern` prototypes for foreign functions only | Standard C prototypes allowed     |
 | Vendor attributes         | Rejected                                             | Ignored (`__attribute__`, `__declspec`, `__asm` / Darwin aliases, calling conventions, …) |
-| C23 attributes            | `[[fallthrough]]` / `[[maybe_unused]]` / `[[nodiscard]]` / `[[retains]]` / `[[releases]]` / `[[provides]]` / `[[region]]` / `[[deprecated]]` / `[[format(printf\|scanf, N)]]` honored; `[[unsequenced]]` / `[[reproducible]]` ignored | Parsed; same semantics when present; unknown ignored |
+| C23 attributes            | `[[fallthrough]]` / `[[maybe_unused]]` / `[[nodiscard]]` / `[[retains]]` / `[[releases]]` / `[[releases?]]` / `[[provides]]` / `[[deprecated]]` / `[[format(printf\|scanf, N)]]` honored; `[[unsequenced]]` / `[[reproducible]]` ignored; unknown unscoped names rejected; scoped (`gnu::…`) ignored | Parsed; same semantics when present; unknown ignored |
 | C23 `enum : type`         | Fixed underlying integer type; anon enumerators are that type (flags); tagged enums stay distinct | Same |
 | Tag / ordinary names      | Unified: no tag↔func/var clash                       | Homonyms allowed (POSIX `if_nameindex`, …); bare name prefers the function/var |
 

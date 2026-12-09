@@ -10,14 +10,14 @@ static char json_hex_digit(unsigned int value) {
 	return (char)(value < 10 ? ('0' + value) : ('a' + (value - 10)));
 }
 
-static bool json_append_bytes([[region]] Pool* p, char[..]* buffer, const char[..] bytes) {
+static bool json_append_bytes(Pool* p, char[..]* buffer, const char[..] bytes) {
 	if (len(bytes) == 0) {
 		return true;
 	}
 	return p.append(buffer, bytes);
 }
 
-static bool json_append_escaped([[region]] Pool* p, char[..]* buffer, const char[..] value) {
+static bool json_append_escaped(Pool* p, char[..]* buffer, const char[..] value) {
 	size_t i = 0;
 	size_t nbytes = len(value);
 
@@ -110,7 +110,7 @@ static bool json_append_escaped([[region]] Pool* p, char[..]* buffer, const char
 	return json_append_bytes(p, buffer, "\"");
 }
 
-static bool json_stringify_value([[region]] Pool* p, char[..]* buffer, const JsonValue* value) {
+static bool json_stringify_value(Pool* p, char[..]* buffer, const JsonValue* value) {
 	size_t i = 0;
 
 	if (p == NULL || buffer == NULL || value == NULL) {
@@ -165,7 +165,7 @@ static bool json_stringify_value([[region]] Pool* p, char[..]* buffer, const Jso
 }
 
 // Compact JSON text for value. Empty slice on failure.
-(char[..], JsonError) (const JsonValue* value).stringify([[region]] Pool* p) {
+(char[..], JsonError) (const JsonValue* value).stringify(Pool* p) {
 	char[..] empty = {
 		0
 	};

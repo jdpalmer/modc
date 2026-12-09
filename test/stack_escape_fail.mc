@@ -1,8 +1,3 @@
-// fail: F:address of local 'x' escapes this function
-// fail: F:address of local array 'a' escapes this function
-// fail: F:address of parameter 's' escapes this function
-// fail: F:stack address held in 'p' escapes this function
-// fail: F:stack address held in 'h' escapes this function
 // fail: F:passing stack address to [[retains]] parameter
 
 #include <stddef.h>
@@ -53,7 +48,7 @@ void bad_out_store(int** out) {
 	*out = &x;
 }
 
-Box* bad_param_struct([[borrows]] Box s) {
+Box* bad_param_struct(Box s) {
 	return &s;
 }
 
@@ -79,7 +74,7 @@ void bad_retains_call() {
 	stash(&x);
 }
 
-int* id_returns([[borrows]] int* p) {
+int* id_returns(int* p) {
 	return p;
 }
 

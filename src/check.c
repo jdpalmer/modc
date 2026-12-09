@@ -1613,2778 +1613,436 @@ check_method_receiver_func(Compiler* c, Node* fn) {
 	check_method_recv_expr(c, fn->a, recv);
 }
 
-/*
- * Stack escape + [[provides]] / [[releases]] / [[retains]] / [[region]].
- *
- * Cut (do not deepen without a new bug class):
- * - Whole-object taint on locals (one stack/owned/dead bit per name).
- *   Field stores into pointer-carrying aggregates are weak updates.
- * - No path correlation: outer owners on early-return arms are not reported.
- * - Loops: exactly two passes (silent, then reported), not a fixpoint.
- * - [[retains]]/[[borrows]] come from attributes (no inference).
- * Non-goals: per-field ownership, attribute inference, points-to.
- */
-/* ---- stack escape + ownership (asymmetric: prove .mc) ---- */
+/* Ownership contract checks. */
 
-enum {
-	MaxRegionDeps = 4,
-	MaxDeferKills = 32,
-	MaxDeferOwned = 32
+typedef struct ContractEntry ContractEntry;
+struct ContractEntry {
+	Symbol* symbol;
+	int owned;
+	int obligation;
+	int released;
+	int active;
+	int deferred_depth;
 };
 
-typedef struct EscapeState EscapeState;
-struct EscapeState {
-	Compiler* c; /* for fail-closed limit diagnostics */
-	Symbol** syms;
-	unsigned char* stack_taint;
-	unsigned char* dead_taint; /* may hold a value a defer will release */
-	unsigned char* owned_taint; /* still owes release / retain / provides-return */
-	int* alias_gid; /* Name→Name pointer/T[..] copy groups; 0 = unset */
-	int alias_gen; /* next fresh group id */
-	Symbol** region_deps; /* n * MaxRegionDeps: views into [[region]] objects */
-	unsigned char* region_dep_n;
-	unsigned char* region_dep_overflow; /* deps truncated; treat conservatively */
-	uint64_t* param_bits;
-	unsigned char* leak_reported; /* owned-leak diagnostic already issued */
+typedef struct ContractState ContractState;
+struct ContractState {
+	ContractEntry* entries;
 	int n;
 	int cap;
-	Symbol* params[MaxParams];
-	int nparams;
-	Type* fnty;
-	Symbol* fnsym;
-	int fn_provides;
-	int diag;
-	/* Defers in nested blocks: kill[i] invalidated at exit of scope i. */
-	Symbol* kill[MaxDeferDepth][MaxDeferKills];
-	int kill_n[MaxDeferDepth];
-	int scope_depth;
-	/* Innermost break target (loop/switch) and continue target (loop). */
-	struct EscEdge* brk;
-	struct EscEdge* cont;
-	struct EscSwitch* sw; /* innermost switch whose body block is being walked */
+	int report_leaks;
+	int depth;
 };
 
-/* Switch body walk: each case label restarts from the scrutinee state. */
-typedef struct EscSwitch EscSwitch;
-struct EscSwitch {
-	Node* body;
-	unsigned char* dead;
-	unsigned char* owned;
-	int dn, on;
-	int exits; /* current case path already left (break/return/…) */
-	int has_default;
-};
+static ContractEntry*
+contract_find(ContractState* st, Symbol* s) {
+	int i;
 
-/* Union of dead/owned bits over every break or continue edge to one target. */
-typedef struct EscEdge EscEdge;
-struct EscEdge {
-	unsigned char* dead;
-	unsigned char* owned;
-	int n;
-	int hit;
-};
-
-static int
-sym_is_stack_object(Symbol* s) {
-	if (s == NULL || s->kind != SkVar)
-		return 0;
-	return s->storage == StLocal || s->storage == StParam;
-}
-
-static int
-type_may_carry_ptr(Type* t) {
-	Field* f;
-
-	if (t == NULL)
-		return 0;
-	if (is_ptr(t) || is_ranged(t))
-		return 1;
-	if (is_array(t))
-		return type_may_carry_ptr(t->base);
-	if (is_aggr(t) || is_tuple(t)) {
-		for (f = t->fields; f; f = f->next) {
-			if (type_may_carry_ptr(f->type))
-				return 1;
-		}
-	}
-	return 0;
-}
-
-static Symbol*
-lvalue_stack_object(Node* n) {
-	Type* bt;
-
-	if (n == NULL)
-		return NULL;
-	if (n->kind == NdName && sym_is_stack_object(n->symbol))
-		return n->symbol;
-	if (n->kind == NdDot || n->kind == NdArrow) {
-		bt = n->a ? n->a->type : NULL;
-		if (bt && is_ptr(bt))
-			return NULL;
-		return lvalue_stack_object(n->a);
-	}
-	if (n->kind == NdIndex) {
-		bt = n->a ? n->a->type : NULL;
-		if (bt && is_ptr(bt))
-			return NULL;
-		return lvalue_stack_object(n->a);
-	}
-	return NULL;
-}
-
-/* Syntactic stack root in this frame (no taint). */
-static Symbol*
-expr_stack_addr_root(Node* n) {
-	Symbol* s;
-	Node* arg;
-	const char* bn;
-
-	if (n == NULL)
-		return NULL;
-	if (n->kind == NdAddr)
-		return lvalue_stack_object(n->a);
-	if (n->kind == NdCast)
-		return expr_stack_addr_root(n->a);
-	if (n->kind == NdComma)
-		return expr_stack_addr_root(n->b);
-	if (n->kind == NdCond) {
-		s = expr_stack_addr_root(n->b);
-		if (s)
-			return s;
-		return expr_stack_addr_root(n->c);
-	}
-	if (n->kind == NdName && sym_is_stack_object(n->symbol) && is_array(n->type))
-		return n->symbol;
-	if (n->kind == NdSubrange) {
-		if (n->a && is_array(n->a->type))
-			return lvalue_stack_object(n->a);
-		return NULL;
-	}
-	if (n->kind == NdCall && n->a && n->a->kind == NdName && n->a->s && !n->a->symbol) {
-		bn = n->a->s;
-		if ((strcmp(bn, "ranged") == 0 || strcmp(bn, "ptr") == 0) &&
-		    n->children_len >= 1) {
-			arg = n->children[0];
-			if (arg && arg->kind == NdName && sym_is_stack_object(arg->symbol) &&
-			    is_array(arg->type))
-				return arg->symbol;
-			if (arg && is_array(arg->type)) {
-				s = lvalue_stack_object(arg);
-				if (s)
-					return s;
-			}
-			return expr_stack_addr_root(arg);
-		}
-	}
-	if (n->kind == NdDot && n->is_synth && n->s && strcmp(n->s, "ptr") == 0)
-		return expr_stack_addr_root(n->a);
-	if (n->kind == NdBin && (n->op == PnPlus || n->op == PnMinus)) {
-		s = expr_stack_addr_root(n->a);
-		if (s)
-			return s;
-		if (n->op == PnPlus)
-			return expr_stack_addr_root(n->b);
-	}
+	for (i = 0; i < st->n; i++)
+		if (st->entries[i].symbol == s)
+			return &st->entries[i];
 	return NULL;
 }
 
 static void
-esc_release(EscapeState* st) {
-	free(st->syms);
-	free(st->stack_taint);
-	free(st->dead_taint);
-	free(st->owned_taint);
-	free(st->alias_gid);
-	free(st->region_deps);
-	free(st->region_dep_n);
-	free(st->region_dep_overflow);
-	free(st->param_bits);
-	free(st->leak_reported);
-	st->leak_reported = NULL;
-	st->syms = NULL;
-	st->stack_taint = NULL;
-	st->dead_taint = NULL;
-	st->owned_taint = NULL;
-	st->alias_gid = NULL;
-	st->region_deps = NULL;
-	st->region_dep_n = NULL;
-	st->region_dep_overflow = NULL;
-	st->param_bits = NULL;
-	st->n = 0;
-	st->cap = 0;
-	st->alias_gen = 0;
-}
+contract_bind(ContractState* st, Symbol* s, int owned, int obligation) {
+	ContractEntry* e;
 
-static void
-esc_grow(EscapeState* st, int need) {
-	int ncap, i, j;
-
-	if (need <= st->cap)
+	if (s == NULL)
 		return;
-	ncap = st->cap ? st->cap * 2 : 32;
-	while (ncap < need)
-		ncap *= 2;
-	st->syms = xrealloc(st->syms, (size_t)ncap * sizeof(Symbol*));
-	st->stack_taint = xrealloc(st->stack_taint, (size_t)ncap);
-	st->dead_taint = xrealloc(st->dead_taint, (size_t)ncap);
-	st->owned_taint = xrealloc(st->owned_taint, (size_t)ncap);
-	st->alias_gid = xrealloc(st->alias_gid, (size_t)ncap * sizeof(int));
-	st->region_deps =
-		xrealloc(st->region_deps, (size_t)ncap * MaxRegionDeps * sizeof(Symbol*));
-	st->region_dep_n = xrealloc(st->region_dep_n, (size_t)ncap);
-	st->region_dep_overflow = xrealloc(st->region_dep_overflow, (size_t)ncap);
-	st->param_bits = xrealloc(st->param_bits, (size_t)ncap * sizeof(uint64_t));
-	st->leak_reported = xrealloc(st->leak_reported, (size_t)ncap);
-	for (i = st->cap; i < ncap; i++) {
-		st->leak_reported[i] = 0;
-		st->dead_taint[i] = 0;
-		st->owned_taint[i] = 0;
-		st->alias_gid[i] = 0;
-		st->region_dep_n[i] = 0;
-		st->region_dep_overflow[i] = 0;
-		for (j = 0; j < MaxRegionDeps; j++)
-			st->region_deps[i * MaxRegionDeps + j] = NULL;
-	}
-	st->cap = ncap;
-}
-
-static int
-esc_find(EscapeState* st, Symbol* s) {
-	int i;
-
-	for (i = 0; i < st->n; i++) {
-		if (st->syms[i] == s)
-			return i;
-	}
-	return -1;
-}
-
-static int
-esc_index(EscapeState* st, Symbol* s) {
-	int i;
-
-	if (s == NULL || s->kind != SkVar)
-		return -1;
-	if (s->storage != StLocal && s->storage != StParam)
-		return -1;
-	i = esc_find(st, s);
-	if (i >= 0)
-		return i;
-	esc_grow(st, st->n + 1);
-	i = st->n++;
-	st->syms[i] = s;
-	st->stack_taint[i] = 0;
-	st->dead_taint[i] = 0;
-	st->owned_taint[i] = 0;
-	st->alias_gid[i] = ++st->alias_gen;
-	st->region_dep_n[i] = 0;
-	st->region_dep_overflow[i] = 0;
-	st->param_bits[i] = 0;
-	return i;
-}
-
-static void
-esc_clear_region_deps(EscapeState* st, int i) {
-	int j;
-
-	if (i < 0)
-		return;
-	st->region_dep_n[i] = 0;
-	st->region_dep_overflow[i] = 0;
-	for (j = 0; j < MaxRegionDeps; j++)
-		st->region_deps[i * MaxRegionDeps + j] = NULL;
-}
-
-static void
-esc_add_region_dep(EscapeState* st, Symbol* dst, Symbol* region) {
-	int i, j, n;
-
-	if (dst == NULL || region == NULL)
-		return;
-	i = esc_index(st, dst);
-	if (i < 0)
-		return;
-	if (st->region_dep_overflow[i])
-		return;
-	n = st->region_dep_n[i];
-	for (j = 0; j < n; j++) {
-		if (st->region_deps[i * MaxRegionDeps + j] == region)
-			return;
-	}
-	if (n >= MaxRegionDeps) {
-		st->region_dep_overflow[i] = 1;
-		if (st->diag && st->c)
-			error_at(st->c, dst->span,
-				 "too many region dependencies on '%s' (limit %d); "
-				 "split the local or reduce merges across pools",
-				 dst->name ? dst->name : "", MaxRegionDeps);
-		return;
-	}
-	st->region_deps[i * MaxRegionDeps + n] = region;
-	st->region_dep_n[i] = (unsigned char)(n + 1);
-}
-
-static int
-type_is_aliasable(Type* t) {
-	return t != NULL && (is_ptr(t) || is_ranged(t));
-}
-
-/* Local/param that can share an alias group (ptr/T[..] or aggregate with pointers). */
-static int
-sym_can_alias(Symbol* s) {
-	return s && sym_is_stack_object(s) &&
-	       (type_is_aliasable(s->type) || type_may_carry_ptr(s->type));
-}
-
-/* Local/param Name (through cast/comma) or local.aggr.ptr field used as copy source. */
-static Symbol*
-alias_copy_src(Node* n) {
-	Type* bt;
-
-	if (n == NULL)
-		return NULL;
-	if (n->kind == NdCast)
-		return alias_copy_src(n->a);
-	if (n->kind == NdComma)
-		return alias_copy_src(n->b);
-	/* ranged(p, …) / ptr(s) view the same storage as p / s. */
-	if (n->kind == NdCall && n->a && n->a->kind == NdName && n->a->s && !n->a->symbol &&
-	    (strcmp(n->a->s, "ranged") == 0 || strcmp(n->a->s, "ptr") == 0) &&
-	    n->children_len >= 1)
-		return alias_copy_src(n->children[0]);
-	if (n->kind == NdName && n->symbol && sym_can_alias(n->symbol) &&
-	    type_is_aliasable(n->symbol->type))
-		return n->symbol;
-	/* b.p / b->p: alias with the local aggregate root when field is ptr/T[..]. */
-	if ((n->kind == NdDot || n->kind == NdArrow) && n->a &&
-	    type_is_aliasable(n->type)) {
-		bt = n->a->type;
-		if (n->a->kind == NdName && n->a->symbol && sym_can_alias(n->a->symbol) &&
-		    bt && !is_ptr(bt) && type_may_carry_ptr(bt))
-			return n->a->symbol;
-	}
-	return NULL;
-}
-
-/* Merge two symbols into one alias group; union dead bits (UAF). Owned bits
- * stay per-symbol — esc_mark_owned / propagate set them; do not paint borrows. */
-static void
-esc_alias_merge_syms(EscapeState* st, Symbol* a, Symbol* b) {
-	int ia, ib, ga, gb, j;
-	unsigned char dead;
-
-	if (a == NULL || b == NULL || a == b)
-		return;
-	ia = esc_index(st, a);
-	ib = esc_index(st, b);
-	if (ia < 0 || ib < 0)
-		return;
-	ga = st->alias_gid[ia];
-	gb = st->alias_gid[ib];
-	if (ga == 0)
-		st->alias_gid[ia] = ga = ++st->alias_gen;
-	if (gb == 0)
-		st->alias_gid[ib] = gb = ++st->alias_gen;
-	if (ga == gb)
-		return;
-	dead = 0;
-	for (j = 0; j < st->n; j++) {
-		if ((st->alias_gid[j] == ga || st->alias_gid[j] == gb) && st->dead_taint[j])
-			dead = 1;
-	}
-	for (j = 0; j < st->n; j++) {
-		if (st->alias_gid[j] == gb)
-			st->alias_gid[j] = ga;
-		if (dead && st->alias_gid[j] == ga)
-			st->dead_taint[j] = 1;
-	}
-}
-
-static void
-esc_alias_join(EscapeState* st, Symbol* dst, Node* src) {
-	Symbol *from, *tarm, *earm;
-	int di;
-
-	if (dst == NULL || !sym_can_alias(dst))
-		return;
-	di = esc_index(st, dst);
-	if (di < 0)
-		return;
-	/* Ptr/T[..] strong update leaves the old group before joining the new one. */
-	if (type_is_aliasable(dst->type))
-		st->alias_gid[di] = ++st->alias_gen;
-	/* q = cond ? a : b — merge both arms, then join q. */
-	if (src && src->kind == NdCond) {
-		tarm = alias_copy_src(src->b);
-		earm = alias_copy_src(src->c);
-		if (tarm && earm)
-			esc_alias_merge_syms(st, tarm, earm);
-		from = tarm ? tarm : earm;
-		if (from == NULL || from == dst) {
-			st->alias_gid[di] = ++st->alias_gen;
-			return;
+	e = contract_find(st, s);
+	if (e == NULL) {
+		if (st->n == st->cap) {
+			st->cap = st->cap ? st->cap * 2 : 32;
+			st->entries = xrealloc(st->entries, (size_t)st->cap * sizeof(*st->entries));
 		}
-		esc_alias_merge_syms(st, dst, from);
-		return;
+		e = &st->entries[st->n++];
 	}
-	/* Aggregates keep the group joined via field stores. */
-	from = alias_copy_src(src);
-	if (from != NULL && from != dst)
-		esc_alias_merge_syms(st, dst, from);
+	e->symbol = s;
+	e->owned = owned;
+	e->obligation = obligation;
+	e->released = 0;
+	e->active = 1;
+	e->deferred_depth = 0;
+}
+
+static ContractState
+contract_copy(ContractState* st) {
+	ContractState copy = { 0 };
+
+	if (st->n) {
+		copy.entries = xmalloc((size_t)st->n * sizeof(*copy.entries));
+		memcpy(copy.entries, st->entries, (size_t)st->n * sizeof(*copy.entries));
+		copy.n = copy.cap = st->n;
+	}
+	copy.report_leaks = 0;
+	copy.depth = st->depth;
+	return copy;
 }
 
 static void
-esc_clear_owned(EscapeState* st, Symbol* s) {
-	int i, j, g;
-
-	i = esc_find(st, s);
-	if (i < 0)
-		return;
-	g = st->alias_gid[i];
-	st->owned_taint[i] = 0;
-	if (g == 0)
-		return;
-	for (j = 0; j < st->n; j++) {
-		if (st->alias_gid[j] == g)
-			st->owned_taint[j] = 0;
-	}
-}
-
-static void
-esc_mark_owned(EscapeState* st, Symbol* s) {
+contract_report_leaks(Compiler* c, ContractState* st) {
 	int i;
 
-	i = esc_index(st, s);
-	if (i < 0)
-		return;
-	st->owned_taint[i] = 1;
-}
-
-static int
-esc_owned_tainted(EscapeState* st, Symbol* s) {
-	int i, j, g;
-
-	i = esc_find(st, s);
-	if (i < 0)
-		return 0;
-	g = st->alias_gid[i];
-	for (j = 0; j < st->n; j++) {
-		if (g != 0 && st->alias_gid[j] != g)
-			continue;
-		if (g == 0 && j != i)
-			continue;
-		if (st->owned_taint[j])
-			return 1;
-	}
-	return 0;
-}
-
-static void
-esc_mark_dead(EscapeState* st, Symbol* s) {
-	int i, j, g;
-
-	i = esc_index(st, s);
-	if (i < 0)
-		return;
-	g = st->alias_gid[i];
-	st->dead_taint[i] = 1;
-	st->owned_taint[i] = 0; /* release discharges ownership */
-	if (g == 0)
-		return;
-	for (j = 0; j < st->n; j++) {
-		if (st->alias_gid[j] == g) {
-			st->dead_taint[j] = 1;
-			st->owned_taint[j] = 0;
-		}
-	}
-}
-
-/* Kill views minted from region R (pool/arena). Does not mark R itself dead. */
-static void
-esc_invalidate_region_views(EscapeState* st, Symbol* region) {
-	int i, j, n;
-
-	if (region == NULL)
+	if (!st->report_leaks)
 		return;
 	for (i = 0; i < st->n; i++) {
-		/* Incomplete dep set: any region kill may apply — fail closed. */
-		if (st->region_dep_overflow[i]) {
-			esc_mark_dead(st, st->syms[i]);
-			continue;
+		ContractEntry* e = &st->entries[i];
+
+		if (e->active && e->obligation && !e->released) {
+			error_at(c, e->symbol->span, "owned value '%s' never released or retained",
+				 e->symbol->name ? e->symbol->name : "");
+			e->obligation = 0;
 		}
-		n = st->region_dep_n[i];
-		for (j = 0; j < n; j++) {
-			if (st->region_deps[i * MaxRegionDeps + j] == region) {
-				esc_mark_dead(st, st->syms[i]);
-				break;
-			}
-		}
-	}
-}
-
-/* After free/releases of region R: R and views minted from R are dead. */
-static void
-esc_invalidate_region(EscapeState* st, Symbol* region) {
-	if (region == NULL)
-		return;
-	esc_mark_dead(st, region);
-	esc_invalidate_region_views(st, region);
-}
-
-static void
-esc_add_param_bits(EscapeState* st, Symbol* s, uint64_t bits) {
-	int i;
-
-	if (bits == 0)
-		return;
-	i = esc_index(st, s);
-	if (i < 0)
-		return;
-	st->param_bits[i] |= bits;
-}
-
-static int
-esc_stack_tainted(EscapeState* st, Symbol* s) {
-	int i;
-
-	i = esc_find(st, s);
-	return i >= 0 && st->stack_taint[i];
-}
-
-static int
-esc_dead_tainted(EscapeState* st, Symbol* s) {
-	int i;
-
-	i = esc_find(st, s);
-	return i >= 0 && st->dead_taint[i];
-}
-
-static uint64_t
-esc_param_bits(EscapeState* st, Symbol* s) {
-	int i;
-
-	i = esc_find(st, s);
-	return i >= 0 ? st->param_bits[i] : 0;
-}
-
-static int
-sym_in_defer_kill(EscapeState* st, Symbol* s) {
-	int d, j;
-
-	if (s == NULL)
-		return 0;
-	for (d = 0; d < st->scope_depth; d++) {
-		for (j = 0; j < st->kill_n[d]; j++) {
-			if (st->kill[d][j] == s)
-				return 1;
-		}
-	}
-	return 0;
-}
-
-static void
-esc_add_kill(EscapeState* st, Symbol* s) {
-	int d, j;
-
-	if (s == NULL || st->scope_depth <= 0)
-		return;
-	d = st->scope_depth - 1;
-	for (j = 0; j < st->kill_n[d]; j++) {
-		if (st->kill[d][j] == s)
-			return;
-	}
-	if (st->kill_n[d] >= MaxDeferKills) {
-		/* Fail closed: still mark dead so uses/escapes are rejected. */
-		esc_mark_dead(st, s);
-		esc_clear_owned(st, s);
-		if (st->diag && st->c)
-			error_at(st->c, s->span,
-				 "too many deferred releases in one scope (limit %d)",
-				 MaxDeferKills);
-		return;
-	}
-	st->kill[d][st->kill_n[d]++] = s;
-	esc_clear_owned(st, s); /* defer release discharges ownership */
-}
-
-/* Region R is scheduled for free/reset by a defer — views must not escape. */
-static int
-sym_region_killed(EscapeState* st, Symbol* s) {
-	int i, j, n;
-	Symbol* r;
-
-	i = esc_find(st, s);
-	if (i < 0)
-		return 0;
-	if (st->region_dep_overflow[i])
-		return 1;
-	n = st->region_dep_n[i];
-	for (j = 0; j < n; j++) {
-		r = st->region_deps[i * MaxRegionDeps + j];
-		if (r && (sym_in_defer_kill(st, r) || esc_dead_tainted(st, r)))
-			return 1;
-	}
-	return 0;
-}
-
-/* Region already freed/reset (not merely deferred) — local uses are invalid. */
-static int
-sym_region_already_dead(EscapeState* st, Symbol* s) {
-	int i, j, n;
-	Symbol* r;
-
-	i = esc_find(st, s);
-	if (i < 0)
-		return 0;
-	if (st->region_dep_overflow[i])
-		return 1;
-	n = st->region_dep_n[i];
-	for (j = 0; j < n; j++) {
-		r = st->region_deps[i * MaxRegionDeps + j];
-		if (r && esc_dead_tainted(st, r))
-			return 1;
-	}
-	return 0;
-}
-
-static Type* call_func_type(Node* call);
-static int param_is_region(Type* ft, int i);
-static int call_provides_result(Node* call);
-static int expr_carries_owned(EscapeState* st, Node* n);
-static void esc_clear_owned_in_expr(EscapeState* st, Node* n);
-static Symbol* alias_copy_src(Node* n);
-static Symbol* owned_slice_from_ptr_expr(EscapeState* st, Node* n);
-
-static int
-param_is_releases(Type* ft, int i) {
-	if (ft == NULL || ft->param_releases == NULL || i < 0 || i >= ft->params_len)
-		return 0;
-	return ft->param_releases[i] != 0;
-}
-
-static int
-param_is_region(Type* ft, int i) {
-	if (ft == NULL || ft->param_region == NULL || i < 0 || i >= ft->params_len)
-		return 0;
-	return ft->param_region[i] != 0;
-}
-
-static int
-call_name_is(Node* call, const char* want) {
-	if (call == NULL || call->a == NULL || call->a->kind != NdName || call->a->s == NULL)
-		return 0;
-	return strcmp(call->a->s, want) == 0;
-}
-
-/*
- * Unbound runtime release names (no Symbol / header attr). Libc free/fclose/…
- * use [[releases]] on hermetic prototypes instead.
- */
-static int
-builtin_arg_releases(Symbol* callee, int i) {
-	const char* n;
-
-	if (i != 0)
-		return 0;
-	n = callee && callee->name ? callee->name : NULL;
-	if (n && strcmp(n, "__modc_release") == 0)
-		return 1;
-	return 0;
-}
-
-static int
-call_is_builtin_release(Node* call) {
-	return call_name_is(call, "__modc_release");
-}
-
-static int
-call_provides_result(Node* call) {
-	Symbol* callee;
-	Type* ft;
-
-	if (call == NULL || call->kind != NdCall)
-		return 0;
-	/* Unbound builtins / alloc lowering — no header Symbol. */
-	if (call_name_is(call, "__modc_alloc") || call_name_is(call, "__modc_alloc_slice") ||
-	    call_name_is(call, "alloc") || call_name_is(call, "__modc_cstr"))
-		return 1;
-	callee = (call->a && call->a->kind == NdName) ? call->a->symbol : NULL;
-	if (callee && callee->provides)
-		return 1;
-	ft = call_func_type(call);
-	return ft && is_func(ft) && ft->provides;
-}
-
-static int
-call_is_pool_free(Node* call) {
-	return call_name_is(call, "__modc_pool_free");
-}
-
-static int
-call_is_pool_reset(Node* call) {
-	return call_name_is(call, "__modc_pool_reset");
-}
-
-/* free ends the pool; reset only kills minted views (slab reused). */
-static int
-call_is_pool_consume(Node* call) {
-	return call_is_pool_free(call) || call_is_pool_reset(call);
-}
-
-static int
-call_is_pool_region_mint(Node* call) {
-	const char* n;
-
-	if (call == NULL || call->a == NULL || call->a->kind != NdName || call->a->s == NULL)
-		return 0;
-	n = call->a->s;
-	return strcmp(n, "__modc_pool_copy") == 0 || strcmp(n, "__modc_pool_append") == 0 ||
-	       strcmp(n, "__modc_pool_push") == 0 || strcmp(n, "__modc_pool_join") == 0 ||
-	       strcmp(n, "__modc_pool_replace") == 0 || strcmp(n, "__modc_pool_cstr") == 0 ||
-	       strcmp(n, "__modc_pool_alloc_ptr") == 0 ||
-	       strcmp(n, "__modc_pool_alloc_slice") == 0;
-}
-
-/* Local/param object whose lifetime a consuming call ends. */
-static Symbol*
-consume_target_sym(Node* arg) {
-	Symbol* s;
-	const char* bn;
-
-	if (arg == NULL)
-		return NULL;
-	if (arg->kind == NdCast)
-		return consume_target_sym(arg->a);
-	if (arg->kind == NdComma)
-		return consume_target_sym(arg->b);
-	/*
-	 * Embed upcast may rewrite Label*→Widget* as
-	 * (Widget*)((char*)l + off). Still the same owned local.
-	 */
-	if (arg->kind == NdBin && (arg->op == PnPlus || arg->op == PnMinus))
-		return consume_target_sym(arg->a);
-	if (arg->kind == NdAddr)
-		return lvalue_stack_object(arg->a);
-	if (arg->kind == NdCall && arg->a && arg->a->kind == NdName && arg->a->s &&
-	    !arg->a->symbol && arg->children_len >= 1) {
-		bn = arg->a->s;
-		if (strcmp(bn, "ptr") == 0 || strcmp(bn, "ranged") == 0)
-			return consume_target_sym(arg->children[0]);
-	}
-	if (arg->kind == NdName && arg->symbol &&
-	    (arg->symbol->storage == StLocal || arg->symbol->storage == StParam))
-		return arg->symbol;
-	s = lvalue_stack_object(arg);
-	return s;
-}
-
-static int
-call_arg_releases(Node* call, int i) {
-	Type* ft;
-	Symbol* callee;
-
-	ft = call_func_type(call);
-	callee = (call->a && call->a->kind == NdName) ? call->a->symbol : NULL;
-	if (ft && param_is_releases(ft, i))
-		return 1;
-	if (builtin_arg_releases(callee, i))
-		return 1;
-	if (i == 0 && call_is_builtin_release(call))
-		return 1;
-	if (i == 0 && call_is_pool_consume(call))
-		return 1;
-	return 0;
-}
-
-static void
-defer_register_releases(EscapeState* st, Node* n) {
-	int i;
-
-	if (n == NULL)
-		return;
-	if (n->kind == NdBlock) {
-		for (i = 0; i < n->children_len; i++)
-			defer_register_releases(st, n->children[i]);
-		return;
-	}
-	if (n->kind == NdCall) {
-		for (i = 0; i < n->children_len; i++) {
-			if (!call_arg_releases(n, i))
-				continue;
-			esc_add_kill(st, consume_target_sym(n->children[i]));
-		}
-		return;
-	}
-	/* Comma / cast wrappers around a call. */
-	if (n->kind == NdCast || n->kind == NdComma)
-		defer_register_releases(st, n->kind == NdComma ? n->b : n->a);
-}
-
-/* Collect owned locals/params mentioned as call args in a defer body.
- * Returns 1 if the MaxDeferOwned table filled (analysis truncated). */
-static int
-defer_collect_owned_args(EscapeState* st, Node* n, Symbol** out, int* nout, Node** spans) {
-	int i;
-	Symbol* s;
-
-	if (n == NULL)
-		return 0;
-	if (*nout >= MaxDeferOwned)
-		return 1;
-	if (n->kind == NdBlock) {
-		for (i = 0; i < n->children_len; i++) {
-			if (defer_collect_owned_args(st, n->children[i], out, nout, spans))
-				return 1;
-		}
-		return 0;
-	}
-	if (n->kind == NdCall) {
-		for (i = 0; i < n->children_len; i++) {
-			int j, dup;
-
-			if (*nout >= MaxDeferOwned)
-				return 1;
-			s = consume_target_sym(n->children[i]);
-			if (s == NULL || !esc_owned_tainted(st, s))
-				continue;
-			dup = 0;
-			for (j = 0; j < *nout; j++) {
-				if (out[j] == s) {
-					dup = 1;
-					break;
-				}
-			}
-			if (dup)
-				continue;
-			out[*nout] = s;
-			spans[*nout] = n->children[i];
-			(*nout)++;
-		}
-		return *nout >= MaxDeferOwned;
-	}
-	if (n->kind == NdCast || n->kind == NdComma)
-		return defer_collect_owned_args(st, n->kind == NdComma ? n->b : n->a, out, nout,
-						spans);
-	return 0;
-}
-
-/* Symbols that a recognized release in this defer body will kill.
- * Returns 1 if the MaxDeferOwned table filled (analysis truncated). */
-static int
-defer_collect_released(Node* n, Symbol** out, int* nout) {
-	int i;
-	Symbol* s;
-
-	if (n == NULL)
-		return 0;
-	if (*nout >= MaxDeferOwned)
-		return 1;
-	if (n->kind == NdBlock) {
-		for (i = 0; i < n->children_len; i++) {
-			if (defer_collect_released(n->children[i], out, nout))
-				return 1;
-		}
-		return 0;
-	}
-	if (n->kind == NdCall) {
-		for (i = 0; i < n->children_len; i++) {
-			if (*nout >= MaxDeferOwned)
-				return 1;
-			if (!call_arg_releases(n, i))
-				continue;
-			s = consume_target_sym(n->children[i]);
-			if (s == NULL)
-				continue;
-			out[*nout] = s;
-			(*nout)++;
-		}
-		return *nout >= MaxDeferOwned;
-	}
-	if (n->kind == NdCast || n->kind == NdComma)
-		return defer_collect_released(n->kind == NdComma ? n->b : n->a, out, nout);
-	return 0;
-}
-
-static int
-defer_sym_in(Symbol** list, int n, Symbol* s) {
-	int i;
-
-	for (i = 0; i < n; i++) {
-		if (list[i] == s)
-			return 1;
-	}
-	return 0;
-}
-
-/*
- * Owned value used in a defer body must also be released in that same body
- * (flush(f); fclose(f); is OK). Otherwise the kill set is missed and escapes
- * of that value are not diagnosed.
- */
-static void
-esc_check_defer_owned_released(Compiler* c, EscapeState* st, Node* body) {
-	Symbol* owned[MaxDeferOwned];
-	Symbol* released[MaxDeferOwned];
-	Node* spans[MaxDeferOwned];
-	int nowned = 0, nrel = 0, i;
-
-	if (!st->diag || body == NULL)
-		return;
-	if (defer_collect_owned_args(st, body, owned, &nowned, spans) ||
-	    defer_collect_released(body, released, &nrel)) {
-		error_at(c, body->span,
-			 "defer body exceeds ownership analysis limit of %d values",
-			 MaxDeferOwned);
-		return;
-	}
-	for (i = 0; i < nowned; i++) {
-		if (defer_sym_in(released, nrel, owned[i]))
-			continue;
-		error_at(c, spans[i]->span,
-			 "deferred call uses owned '%s' without releasing it; mark a cleanup [[releases]] or use free/fclose/release in this defer",
-			 owned[i]->name ? owned[i]->name : "");
 	}
 }
 
 static void
-esc_check_defer(Compiler* c, EscapeState* st, Node* n) {
-	Node* body;
-
-	body = n ? n->a : NULL;
-	esc_check_defer_owned_released(c, st, body);
-	defer_register_releases(st, body);
-}
-
-static uint64_t
-expr_param_bits(EscapeState* st, Node* n);
-
-static int
-sym_is_released(EscapeState* st, Symbol* s) {
-	int i, j, g;
-
-	if (s == NULL)
-		return 0;
-	i = esc_find(st, s);
-	if (i < 0)
-		return sym_in_defer_kill(st, s) || sym_region_killed(st, s);
-	g = st->alias_gid[i];
-	for (j = 0; j < st->n; j++) {
-		if (g != 0 && st->alias_gid[j] != g)
-			continue;
-		if (g == 0 && j != i)
-			continue;
-		if (st->dead_taint[j])
-			return 1;
-		if (sym_in_defer_kill(st, st->syms[j]))
-			return 1;
-		if (sym_region_killed(st, st->syms[j]))
-			return 1;
-	}
-	return 0;
-}
-
-static int
-expr_may_dead(EscapeState* st, Node* n) {
-	Symbol* s;
-	Type* bt;
-	int i, j, lim;
-	Type* ft;
-
-	if (n == NULL)
-		return 0;
-	if (n->kind == NdTupleLit) {
-		for (i = 0; i < n->children_len; i++) {
-			if (expr_may_dead(st, n->children[i]))
-				return 1;
-		}
-		return 0;
-	}
-	if (n->kind == NdCast || n->kind == NdComma)
-		return expr_may_dead(st, n->kind == NdComma ? n->b : n->a);
-	if (n->kind == NdAddr)
-		return expr_may_dead(st, n->a);
-	if (n->kind == NdCond)
-		return expr_may_dead(st, n->b) || expr_may_dead(st, n->c);
-	if (n->kind == NdName && n->symbol)
-		return sym_is_released(st, n->symbol);
-	if (n->kind == NdDeref)
-		return expr_may_dead(st, n->a);
-	if ((n->kind == NdDot || n->kind == NdArrow || n->kind == NdIndex) && n->a) {
-		/* Any access through a released pointer is a use (including p[0] / p.x). */
-		bt = n->a->type;
-		if (bt && is_ptr(bt) && expr_may_dead(st, n->a))
-			return 1;
-		if (!type_may_carry_ptr(n->type) && !is_array(n->type))
-			return 0;
-		s = lvalue_stack_object(n->a);
-		if (sym_is_released(st, s))
-			return 1;
-		if (n->a->kind == NdName && sym_is_released(st, n->a->symbol))
-			return 1;
-	}
-	if (n->kind == NdBin && (n->op == PnPlus || n->op == PnMinus)) {
-		if (expr_may_dead(st, n->a))
-			return 1;
-		if (n->op == PnPlus && expr_may_dead(st, n->b))
-			return 1;
-		return 0;
-	}
-	if (n->kind == NdCall) {
-		ft = call_func_type(n);
-		if (ft) {
-			lim = n->children_len;
-			if (lim > ft->params_len)
-				lim = ft->params_len;
-			for (j = 0; j < lim; j++) {
-				if (param_is_region(ft, j)) {
-					s = consume_target_sym(n->children[j]);
-					if (sym_is_released(st, s))
-						return 1;
-				}
-				if (ft->param_borrows && ft->param_borrows[j] &&
-				    expr_may_dead(st, n->children[j]))
-					return 1;
-			}
-		}
-	}
-	if (n->kind == NdDot && n->is_synth && n->s && strcmp(n->s, "ptr") == 0)
-		return expr_may_dead(st, n->a);
-	if (n->kind == NdCall && n->a && n->a->kind == NdName && n->a->s && !n->a->symbol &&
-	    n->children_len >= 1 &&
-	    (strcmp(n->a->s, "ptr") == 0 || strcmp(n->a->s, "ranged") == 0))
-		return expr_may_dead(st, n->children[0]);
-	return 0;
-}
-
-static Symbol*
-expr_released_sym(EscapeState* st, Node* n) {
-	Symbol* s;
-
-	if (n == NULL)
-		return NULL;
-	if (n->kind == NdCast || n->kind == NdComma)
-		return expr_released_sym(st, n->kind == NdComma ? n->b : n->a);
-	if (n->kind == NdAddr)
-		return expr_released_sym(st, n->a);
-	if (n->kind == NdName && n->symbol &&
-	    (sym_is_released(st, n->symbol) || esc_dead_tainted(st, n->symbol) ||
-	     sym_region_killed(st, n->symbol)))
-		return n->symbol;
-	if (n->kind == NdDeref || n->kind == NdUn || n->kind == NdPost)
-		return expr_released_sym(st, n->a);
-	if ((n->kind == NdDot || n->kind == NdArrow || n->kind == NdIndex) && n->a) {
-		s = expr_released_sym(st, n->a);
-		if (s)
-			return s;
-	}
-	if (n->kind == NdBin) {
-		s = expr_released_sym(st, n->a);
-		if (s)
-			return s;
-		return expr_released_sym(st, n->b);
-	}
-	return NULL;
-}
-
-static Symbol*
-prefer_user_sym(EscapeState* st, Symbol* s) {
-	int i, j, g;
-
-	if (s == NULL || s->name == NULL || !is_compiler_temp_name(s->name))
-		return s;
-	i = esc_find(st, s);
-	if (i < 0)
-		return s;
-	g = st->alias_gid[i];
-	if (g == 0)
-		return s;
-	for (j = 0; j < st->n; j++) {
-		if (st->alias_gid[j] == g && st->syms[j] && st->syms[j]->name &&
-		    !is_compiler_temp_name(st->syms[j]->name))
-			return st->syms[j];
-	}
-	return s;
-}
-
-static void
-report_released_use(Compiler* c, EscapeState* st, Node* n) {
-	Symbol* s;
-	int region;
-
-	if (n == NULL)
-		return;
-	s = expr_released_sym(st, n);
-	if (s == NULL && n->kind == NdName)
-		s = n->symbol;
-	s = prefer_user_sym(st, s);
-	region = s && sym_region_already_dead(st, s) && !esc_dead_tainted(st, s);
-	if (s && s->name && !is_compiler_temp_name(s->name))
-		error_at(c, n->span, "use of released value '%s'", s->name);
-	else
-		error_at(c, n->span, "use of released value");
-	help_topic(c, region ? "pool" : "provides");
-}
-
-static int
-sym_defer_kill_alias(EscapeState* st, Symbol* s) {
-	int i, j, g;
-
-	if (s == NULL)
-		return 0;
-	if (sym_in_defer_kill(st, s))
-		return 1;
-	i = esc_find(st, s);
-	if (i < 0)
-		return 0;
-	g = st->alias_gid[i];
-	if (g == 0)
-		return 0;
-	for (j = 0; j < st->n; j++) {
-		if (st->alias_gid[j] == g && sym_in_defer_kill(st, st->syms[j]))
-			return 1;
-	}
-	return 0;
-}
-
-static void
-report_defer_escape(Compiler* c, EscapeState* st, Node* n) {
-	Symbol* s;
-	int defer_kill, region;
-
-	if (n == NULL)
-		return;
-	s = expr_released_sym(st, n);
-	if (s == NULL && n->kind == NdName)
-		s = n->symbol;
-	defer_kill = s && sym_defer_kill_alias(st, s);
-	region = s && (sym_region_killed(st, s) || sym_region_already_dead(st, s));
-	if (s && s->name && defer_kill)
-		error_at(c, n->span,
-			 "'%s' is invalidated by a defer in this block and cannot escape",
-			 s->name);
-	else if (s && s->name && region)
-		error_at(c, n->span, "pool view '%s' cannot escape", s->name);
-	else if (s && s->name)
-		error_at(c, n->span, "released value '%s' cannot escape", s->name);
-	else if (defer_kill)
-		error_at(c, n->span,
-			 "value invalidated by a defer in this block cannot escape");
-	else if (region)
-		error_at(c, n->span, "pool view cannot escape");
-	else
-		error_at(c, n->span, "released value cannot escape");
-	/* Pool lifetime bites are "pool"; plain defer-kill stays "defer". */
-	help_topic(c, region ? "pool" : "defer");
-}
-
-/* Already released (free/[[releases]]), not merely scheduled by defer. */
-static int
-expr_may_already_released(EscapeState* st, Node* n) {
-	Symbol* s;
-	Type* bt;
+contract_forget_all(ContractState* st) {
 	int i;
 
-	if (n == NULL)
-		return 0;
-	if (n->kind == NdTupleLit) {
-		for (i = 0; i < n->children_len; i++) {
-			if (expr_may_already_released(st, n->children[i]))
-				return 1;
-		}
-		return 0;
-	}
-	if (n->kind == NdCast || n->kind == NdComma)
-		return expr_may_already_released(st, n->kind == NdComma ? n->b : n->a);
-	if (n->kind == NdAddr) {
-		/* &header for T[..] out-params (pool.copy dst) overwrites the local;
-		 * not a read of the old view. Pointer locals still count (&p after free). */
-		if (n->a && is_ranged(n->a->type))
-			return 0;
-		return expr_may_already_released(st, n->a);
-	}
-	if (n->kind == NdCond)
-		return expr_may_already_released(st, n->b) ||
-		       expr_may_already_released(st, n->c);
-	if (n->kind == NdName && n->symbol)
-		return esc_dead_tainted(st, n->symbol) ||
-		       sym_region_already_dead(st, n->symbol);
-	if (n->kind == NdDeref)
-		return expr_may_already_released(st, n->a);
-	if ((n->kind == NdDot || n->kind == NdArrow || n->kind == NdIndex) && n->a) {
-		bt = n->a->type;
-		if (bt && is_ptr(bt) && expr_may_already_released(st, n->a))
-			return 1;
-		s = lvalue_stack_object(n->a);
-		if (s && (esc_dead_tainted(st, s) || sym_region_already_dead(st, s)))
-			return 1;
-		if (n->a->kind == NdName && n->a->symbol &&
-		    (esc_dead_tainted(st, n->a->symbol) ||
-		     sym_region_already_dead(st, n->a->symbol)))
-			return 1;
-	}
-	if (n->kind == NdBin)
-		return expr_may_already_released(st, n->a) ||
-		       expr_may_already_released(st, n->b);
-	if (n->kind == NdUn || n->kind == NdPost)
-		return expr_may_already_released(st, n->a);
-	if (n->kind == NdDot && n->is_synth && n->s && strcmp(n->s, "ptr") == 0)
-		return expr_may_already_released(st, n->a);
-	if (n->kind == NdCall && n->a && n->a->kind == NdName && n->a->s && !n->a->symbol &&
-	    n->children_len >= 1 &&
-	    (strcmp(n->a->s, "ptr") == 0 || strcmp(n->a->s, "ranged") == 0))
-		return expr_may_already_released(st, n->children[0]);
-	return 0;
+	for (i = 0; i < st->n; i++)
+		st->entries[i].active = 0;
 }
 
-static void esc_check_expr_use(Compiler* c, EscapeState* st, Node* n);
-
-static void
-esc_check_init_use(Compiler* c, EscapeState* st, Initializer* in) {
-	int i;
-
-	if (in == NULL)
-		return;
-	if (in->expr)
-		esc_check_expr_use(c, st, in->expr);
-	for (i = 0; i < in->items_len; i++)
-		esc_check_init_use(c, st, &in->items[i]);
-}
-
-static void
-esc_check_expr_use(Compiler* c, EscapeState* st, Node* n) {
-	int i;
-
-	if (n == NULL || !st->diag)
-		return;
-	if (n->kind == NdTupleLit) {
-		for (i = 0; i < n->children_len; i++)
-			esc_check_expr_use(c, st, n->children[i]);
-		return;
-	}
-	if (n->kind == NdInit) {
-		esc_check_init_use(c, st, n->init);
-		return;
-	}
-	if (expr_may_already_released(st, n))
-		report_released_use(c, st, n);
-}
-
-static int
-expr_may_stack(EscapeState* st, Node* n) {
-	Symbol* s;
-	int i;
-
-	if (n == NULL)
-		return 0;
-	if (expr_stack_addr_root(n))
-		return 1;
-	if (n->kind == NdTupleLit) {
-		for (i = 0; i < n->children_len; i++) {
-			if (expr_may_stack(st, n->children[i]))
-				return 1;
-		}
-		return 0;
-	}
-	if (n->kind == NdCast || n->kind == NdComma)
-		return expr_may_stack(st, n->kind == NdComma ? n->b : n->a);
-	if (n->kind == NdCond)
-		return expr_may_stack(st, n->b) || expr_may_stack(st, n->c);
-	if (n->kind == NdName && n->symbol && esc_stack_tainted(st, n->symbol))
-		return 1;
-	if ((n->kind == NdDot || n->kind == NdArrow || n->kind == NdIndex) && n->a) {
-		/* Only pointer-carrying field/element reads propagate stack taint. */
-		if (!type_may_carry_ptr(n->type) && !is_array(n->type))
-			return 0;
-		s = lvalue_stack_object(n->a);
-		if (s && esc_stack_tainted(st, s))
-			return 1;
-		if (n->a->kind == NdName && esc_stack_tainted(st, n->a->symbol))
-			return 1;
-	}
-	if (n->kind == NdCall) {
-		Type* ft;
-		int j, lim;
-
-		ft = call_func_type(n);
-		if (ft && ft->param_borrows) {
-			lim = n->children_len;
-			if (lim > ft->params_len)
-				lim = ft->params_len;
-			for (j = 0; j < lim; j++) {
-				if (ft->param_borrows[j] &&
-				    expr_may_stack(st, n->children[j]))
-					return 1;
-			}
-		}
-	}
-	if (n->kind == NdBin && (n->op == PnPlus || n->op == PnMinus))
-		return expr_may_stack(st, n->a) ||
-		       (n->op == PnPlus && expr_may_stack(st, n->b));
-	if (n->kind == NdDot && n->is_synth && n->s && strcmp(n->s, "ptr") == 0)
-		return expr_may_stack(st, n->a);
-	return 0;
-}
-
-static uint64_t
-expr_param_bits(EscapeState* st, Node* n) {
-	uint64_t bits;
-	int i;
-	Symbol* s;
-
-	if (n == NULL)
-		return 0;
-	if (n->kind == NdName && n->symbol)
-		return esc_param_bits(st, n->symbol);
-	if (n->kind == NdCast)
-		return expr_param_bits(st, n->a);
-	if (n->kind == NdComma)
-		return expr_param_bits(st, n->b);
-	if (n->kind == NdCond)
-		return expr_param_bits(st, n->b) | expr_param_bits(st, n->c);
-	if (n->kind == NdTupleLit) {
-		bits = 0;
-		for (i = 0; i < n->children_len; i++)
-			bits |= expr_param_bits(st, n->children[i]);
-		return bits;
-	}
-	if (n->kind == NdAddr) {
-		s = lvalue_stack_object(n->a);
-		if (s && s->storage == StParam) {
-			for (i = 0; i < st->nparams; i++) {
-				if (st->params[i] == s)
-					return (uint64_t)1 << i;
-			}
-		}
-		return expr_param_bits(st, n->a);
-	}
-	if (n->kind == NdDot || n->kind == NdArrow || n->kind == NdIndex) {
-		if (!type_may_carry_ptr(n->type) && !is_array(n->type))
-			return 0;
-		return expr_param_bits(st, n->a);
-	}
-	if (n->kind == NdBin && (n->op == PnPlus || n->op == PnMinus)) {
-		bits = expr_param_bits(st, n->a);
-		if (n->op == PnPlus)
-			bits |= expr_param_bits(st, n->b);
-		return bits;
-	}
-	if (n->kind == NdDot && n->is_synth && n->s && strcmp(n->s, "ptr") == 0)
-		return expr_param_bits(st, n->a);
-	if (n->kind == NdCall && n->a && n->a->kind == NdName && n->a->s && !n->a->symbol &&
-	    n->children_len >= 1 &&
-	    (strcmp(n->a->s, "ranged") == 0 || strcmp(n->a->s, "ptr") == 0))
-		return expr_param_bits(st, n->children[0]);
-	if (n->kind == NdSubrange)
-		return expr_param_bits(st, n->a);
-	return 0;
-}
-
-static void
-report_stack_escape(Compiler* c, Span sp, Symbol* s) {
-	if (s == NULL) {
-		error_at(c, sp, "stack address escapes this function");
-		help_topic(c, "escape");
-		return;
-	}
-	if (s->storage == StParam)
-		error_at(c, sp, "address of parameter '%s' escapes this function",
-			 s->name ? s->name : "");
-	else if (s->type && is_array(s->type))
-		error_at(c, sp, "address of local array '%s' escapes this function",
-			 s->name ? s->name : "");
-	else
-		error_at(c, sp, "address of local '%s' escapes this function",
-			 s->name ? s->name : "");
-	help_topic(c, "escape");
-}
-
-static void
-report_may_stack_escape(Compiler* c, EscapeState* st, Node* n) {
-	Symbol* s;
-
-	if (n == NULL || !expr_may_stack(st, n))
-		return;
-	s = expr_stack_addr_root(n);
-	if (s) {
-		report_stack_escape(c, n->span, s);
-		return;
-	}
-	if (n->kind == NdName && n->symbol)
-		error_at(c, n->span,
-			 "stack address held in '%s' escapes this function",
-			 n->symbol->name ? n->symbol->name : "");
-	else
-		error_at(c, n->span, "stack address escapes this function");
-	help_topic(c, "escape");
-}
-
-static int
-lhs_is_escape_dest(Node* lhs) {
-	Type* bt;
-
-	if (lhs == NULL)
-		return 0;
-	if (lhs->kind == NdName && lhs->symbol && lhs->symbol->kind == SkVar) {
-		if (lhs->symbol->storage == StLocal || lhs->symbol->storage == StParam)
-			return 0;
-		return 1;
-	}
-	if (lhs->kind == NdDeref)
-		return 1;
-	if (lhs->kind == NdIndex) {
-		bt = lhs->a ? lhs->a->type : NULL;
-		if (bt && is_ptr(bt))
-			return 1;
-		return lhs_is_escape_dest(lhs->a);
-	}
-	if (lhs->kind == NdDot || lhs->kind == NdArrow) {
-		bt = lhs->a ? lhs->a->type : NULL;
-		if (bt && is_ptr(bt))
-			return 1;
-		return lhs_is_escape_dest(lhs->a);
-	}
-	return 0;
-}
-
-/* Pointer expression a store writes through (*p, p.field, p[i]), or NULL. */
 static Node*
-lhs_store_through(Node* lhs) {
-	Type* bt;
-
-	if (lhs == NULL)
-		return NULL;
-	if (lhs->kind == NdDeref)
-		return lhs->a;
-	if (lhs->kind == NdIndex) {
-		bt = lhs->a ? lhs->a->type : NULL;
-		if (bt && is_ptr(bt))
-			return lhs->a;
-		return lhs_store_through(lhs->a);
-	}
-	if (lhs->kind == NdDot || lhs->kind == NdArrow) {
-		bt = lhs->a ? lhs->a->type : NULL;
-		if (bt && is_ptr(bt))
-			return lhs->a;
-		return lhs_store_through(lhs->a);
-	}
-	return NULL;
+contract_uncast(Node* n) {
+	while (n && n->kind == NdCast)
+		n = n->a;
+	return n;
 }
 
-/* Local/param aggregate or scalar that can be stack-tainted by an assignment. */
 static Symbol*
-lhs_taint_target(Node* lhs) {
-	Type* bt;
-
-	if (lhs == NULL)
-		return NULL;
-	if (lhs->kind == NdName && lhs->symbol &&
-	    (lhs->symbol->storage == StLocal || lhs->symbol->storage == StParam))
-		return lhs->symbol;
-	if (lhs->kind == NdDot || lhs->kind == NdArrow) {
-		bt = lhs->a ? lhs->a->type : NULL;
-		if (bt && is_ptr(bt))
-			return NULL;
-		return lhs_taint_target(lhs->a);
-	}
-	if (lhs->kind == NdIndex) {
-		bt = lhs->a ? lhs->a->type : NULL;
-		if (bt && is_ptr(bt))
-			return NULL;
-		return lhs_taint_target(lhs->a);
-	}
-	return NULL;
+contract_name(Node* n) {
+	n = contract_uncast(n);
+	return n && n->kind == NdName ? n->symbol : NULL;
 }
 
-static int
-param_is_retains(Type* ft, int i) {
-	if (ft == NULL || ft->param_retains == NULL || i < 0 || i >= ft->params_len)
-		return 0;
-	return ft->param_retains[i] != 0;
+static void
+contract_forget_expr(ContractState* st, Node* n) {
+	ContractEntry* e;
+	int i;
+
+	if (n == NULL)
+		return;
+	n = contract_uncast(n);
+	if (n->kind == NdName) {
+		e = contract_find(st, n->symbol);
+		if (e)
+			e->active = 0;
+	} else if (n->kind == NdCond) {
+		contract_forget_expr(st, n->b);
+		contract_forget_expr(st, n->c);
+	} else if (n->kind == NdComma)
+		contract_forget_expr(st, n->b);
+	else if (n->kind == NdAddr || n->kind == NdSubrange ||
+		 (n->kind == NdDot && n->is_synth && n->s && strcmp(n->s, "ptr") == 0))
+		contract_forget_expr(st, n->a);
+	else if (n->kind == NdTupleLit)
+		for (i = 0; i < n->children_len; i++)
+			contract_forget_expr(st, n->children[i]);
 }
 
 static Type*
-call_func_type(Node* call) {
+contract_call_type(Node* call) {
 	Type* t;
 
 	if (call == NULL || call->kind != NdCall || call->a == NULL)
 		return NULL;
-	if (call->a->kind == NdName && call->a->symbol && call->a->symbol->type &&
-	    is_func(call->a->symbol->type))
-		return call->a->symbol->type;
-	t = call->a->type;
+	t = call->a->symbol ? call->a->symbol->type : call->a->type;
 	if (t && is_ptr(t))
 		t = t->base;
-	if (t && is_func(t))
-		return t;
-	return NULL;
-}
-
-static void
-esc_add_region_deps_from_expr(EscapeState* st, Symbol* dst, Node* src) {
-	int i, j, lim, si, n;
-	Type* ft;
-	Symbol* r;
-
-	if (dst == NULL || src == NULL)
-		return;
-	if (src->kind == NdCast || src->kind == NdComma) {
-		esc_add_region_deps_from_expr(st, dst,
-					      src->kind == NdComma ? src->b : src->a);
-		return;
-	}
-	if (src->kind == NdCond) {
-		esc_add_region_deps_from_expr(st, dst, src->b);
-		esc_add_region_deps_from_expr(st, dst, src->c);
-		return;
-	}
-	if (src->kind == NdTupleLit) {
-		for (i = 0; i < src->children_len; i++)
-			esc_add_region_deps_from_expr(st, dst, src->children[i]);
-		return;
-	}
-	if (src->kind == NdName && src->symbol) {
-		si = esc_find(st, src->symbol);
-		if (si < 0)
-			return;
-		if (st->region_dep_overflow[si]) {
-			i = esc_index(st, dst);
-			if (i >= 0) {
-				st->region_dep_overflow[i] = 1;
-				if (st->diag && st->c)
-					error_at(st->c, dst->span,
-						 "too many region dependencies on '%s' (limit %d); "
-						 "split the local or reduce merges across pools",
-						 dst->name ? dst->name : "", MaxRegionDeps);
-			}
-			return;
-		}
-		n = st->region_dep_n[si];
-		for (j = 0; j < n; j++)
-			esc_add_region_dep(st, dst, st->region_deps[si * MaxRegionDeps + j]);
-		return;
-	}
-	if ((src->kind == NdDot || src->kind == NdArrow || src->kind == NdIndex) &&
-	    src->a) {
-		if (!type_may_carry_ptr(src->type) && !is_array(src->type))
-			return;
-		esc_add_region_deps_from_expr(st, dst, src->a);
-		return;
-	}
-	if (src->kind == NdDot && src->is_synth && src->s && strcmp(src->s, "ptr") == 0) {
-		esc_add_region_deps_from_expr(st, dst, src->a);
-		return;
-	}
-	if (src->kind == NdSubrange) {
-		esc_add_region_deps_from_expr(st, dst, src->a);
-		return;
-	}
-	if (src->kind == NdCall) {
-		if (src->a && src->a->kind == NdName && src->a->s && !src->a->symbol &&
-		    src->children_len >= 1 &&
-		    (strcmp(src->a->s, "ptr") == 0 || strcmp(src->a->s, "ranged") == 0)) {
-			esc_add_region_deps_from_expr(st, dst, src->children[0]);
-			return;
-		}
-		if ((call_name_is(src, "__modc_pool_cstr") ||
-		     call_name_is(src, "__modc_pool_alloc_ptr") ||
-		     call_name_is(src, "__modc_pool_alloc_slice")) &&
-		    src->children_len >= 1) {
-			esc_add_region_dep(st, dst, consume_target_sym(src->children[0]));
-			return;
-		}
-		ft = call_func_type(src);
-		if (ft == NULL)
-			return;
-		lim = src->children_len;
-		if (lim > ft->params_len)
-			lim = ft->params_len;
-		for (j = 0; j < lim; j++) {
-			if (param_is_region(ft, j)) {
-				r = consume_target_sym(src->children[j]);
-				esc_add_region_dep(st, dst, r);
-			}
-			if (ft->param_borrows && ft->param_borrows[j])
-				esc_add_region_deps_from_expr(st, dst, src->children[j]);
-		}
-	}
-}
-
-/* ranged(p, …) takes ownership of owned pointer p into the T[..] value. */
-static Symbol*
-ranged_owned_ptr_sym(EscapeState* st, Node* n) {
-	Node* a;
-
-	if (n == NULL || n->kind != NdCall || !call_name_is(n, "ranged") ||
-	    n->children_len < 1)
-		return NULL;
-	a = n->children[0];
-	if (a && a->kind == NdCast)
-		a = a->a;
-	if (a && a->kind == NdName && a->symbol && esc_owned_tainted(st, a->symbol))
-		return a->symbol;
-	return NULL;
+	return t && is_func(t) ? t : NULL;
 }
 
 static int
-expr_carries_owned(EscapeState* st, Node* n) {
-	int i;
-
-	if (n == NULL || st == NULL)
-		return 0;
-	if (n->kind == NdCall) {
-		if (call_provides_result(n))
-			return 1;
-		if (ranged_owned_ptr_sym(st, n))
-			return 1;
-		return 0;
-	}
-	if (n->kind == NdName && n->symbol)
-		return esc_owned_tainted(st, n->symbol);
-	if (n->kind == NdDot || n->kind == NdArrow) {
-		/* Owned aggregate → ptr/T[..]/owning-struct field (destructure). */
-		if (n->a && n->a->kind == NdName && n->a->symbol &&
-		    esc_owned_tainted(st, n->a->symbol) && n->type &&
-		    (is_ptr(n->type) || is_ranged(n->type) || is_aggr(n->type)))
-			return 1;
-		return 0;
-	}
-	if (n->kind == NdCast || n->kind == NdComma)
-		return expr_carries_owned(st, n->kind == NdComma ? n->b : n->a);
-	if (n->kind == NdBin && (n->op == PnPlus || n->op == PnMinus))
-		return expr_carries_owned(st, n->a);
-	if (n->kind == NdCond)
-		return expr_carries_owned(st, n->b) || expr_carries_owned(st, n->c);
-	if (n->kind == NdTupleLit) {
-		for (i = 0; i < n->children_len; i++) {
-			if (expr_carries_owned(st, n->children[i]))
-				return 1;
-		}
-	}
-	return 0;
-}
-
-static void
-esc_propagate_to(EscapeState* st, Symbol* dst, Node* src, int weak_stack) {
-	int i;
-
-	if (dst == NULL || src == NULL)
-		return;
-	if (!type_may_carry_ptr(dst->type) && !is_array(dst->type))
-		return;
-	i = esc_index(st, dst);
-	if (i < 0)
-		return;
-	if (expr_may_stack(st, src))
-		st->stack_taint[i] = 1;
-	else if (!weak_stack)
-		st->stack_taint[i] = 0; /* whole-object assign clears; field stores do not */
-	/*
-	 * Only already-released (free/reset), not defer-scheduled. Defer still
-	 * blocks escapes; copying ptr(s) into a local must remain usable until
-	 * the deferred release runs (or the region is invalidated).
-	 */
-	if (expr_may_already_released(st, src))
-		st->dead_taint[i] = 1;
-	else
-		st->dead_taint[i] = 0;
-	esc_alias_join(st, dst, src);
-	if (ranged_owned_ptr_sym(st, src)) {
-		/* ranged(p, …) view: p stays the owner; the shared alias group carries it. */
-	} else if (expr_carries_owned(st, src)) {
-		Symbol* slice = owned_slice_from_ptr_expr(st, src);
-
-		/* Clear the source before marking dst: they may now share an alias group. */
-		if (slice)
-			esc_clear_owned(st, slice);
-		/* Destructure: move ownership out of the temporary aggregate. */
-		else if ((src->kind == NdDot || src->kind == NdArrow) && src->a &&
-			 src->a->kind == NdName && src->a->symbol && src->a->symbol != dst)
-			esc_clear_owned(st, src->a->symbol);
-		/* Owning aggregate move (File f = opened), not ptr field store. */
-		else if (src->kind == NdName && src->symbol && src->symbol != dst &&
-			 dst->type && !is_ptr(dst->type) && !is_ranged(dst->type) &&
-			 src->symbol->type && !is_ptr(src->symbol->type) &&
-			 !is_ranged(src->symbol->type))
-			esc_clear_owned(st, src->symbol);
-		esc_mark_owned(st, dst);
-	} else if (type_is_aliasable(dst->type)) {
-		/* Ptr/T[..] rebind clears ownership; aggregate field stores do not. */
-		st->owned_taint[i] = 0;
-	}
-	esc_clear_region_deps(st, i);
-	esc_add_region_deps_from_expr(st, dst, src);
-	esc_add_param_bits(st, dst, expr_param_bits(st, src));
-}
-
-static void
-esc_apply_releases(EscapeState* st, Node* call) {
-	int i;
-	Symbol *pool, *slice;
-
-	if (call == NULL || call->kind != NdCall)
-		return;
-	for (i = 0; i < call->children_len; i++) {
-		Node* arg = call->children[i];
-
-		if (!call_arg_releases(call, i))
-			continue;
-		while (arg && arg->kind == NdCast)
-			arg = arg->a;
-		/* Releasing one element (free(a[i])) discharges ownership but leaves the container live. */
-		if (arg && arg->kind == NdIndex) {
-			esc_clear_owned(st, consume_target_sym(arg));
-			continue;
-		}
-		/* reset: invalidate views only; pool stays reusable. */
-		if (i == 0 && call_is_pool_reset(call))
-			esc_invalidate_region_views(st, consume_target_sym(call->children[i]));
-		else
-			esc_invalidate_region(st, consume_target_sym(call->children[i]));
-	}
-	/* Mutating pool ops: destination slice header is tied to the pool.
-	 * Returning mints (alloc_ptr / alloc_slice / z) attach deps via assign. */
-	if (call_is_pool_region_mint(call) && call->children_len >= 2 &&
-	    !call_name_is(call, "__modc_pool_cstr") &&
-	    !call_name_is(call, "__modc_pool_alloc_ptr") &&
-	    !call_name_is(call, "__modc_pool_alloc_slice")) {
-		pool = consume_target_sym(call->children[0]);
-		slice = consume_target_sym(call->children[1]);
-		esc_add_region_dep(st, slice, pool);
-		/* In-place rewrite of *dst: header is live again. */
-		if (slice) {
-			i = esc_find(st, slice);
-			if (i >= 0)
-				st->dead_taint[i] = 0;
-		}
-	}
+contract_call_named(Node* call, const char* name) {
+	return call && call->kind == NdCall && call->a && call->a->kind == NdName &&
+	       call->a->s && strcmp(call->a->s, name) == 0;
 }
 
 static int
-call_is_modc_push(Node* call) {
-	return call_name_is(call, "__modc_push") || call_name_is(call, "__modc_pool_push");
-}
-
-/* Rewritten push/pool_push: element bytes pointer is the last arg. */
-static Node*
-push_elem_arg(Node* call) {
-	if (call == NULL || !call_is_modc_push(call) || call->children_len < 1)
-		return NULL;
-	return call->children[call->children_len - 1];
-}
-
-/* T in T[..]* destination of a rewritten push, or NULL. */
-static Type*
-push_slice_elem_type(Node* call) {
-	Node* sarg;
-	Type* t;
-
-	if (call == NULL || !call_is_modc_push(call) || call->children_len < 1)
-		return NULL;
-	/* __modc_push(s, esz, elem) / __modc_pool_push(pool, s, esz, elem) */
-	sarg = call_name_is(call, "__modc_pool_push") && call->children_len >= 2
-		       ? call->children[1]
-		       : call->children[0];
-	t = sarg ? sarg->type : NULL;
-	if (t && is_ptr(t))
-		t = t->base;
-	if (t && is_ranged(t))
-		return t->base;
-	return NULL;
-}
-
-/* Owned pointer expression that push copies into a T*[..] (peels &p). */
-static Node*
-push_owned_ptr_expr(EscapeState* st, Node* call) {
-	Node* elem;
-	Type* et;
-
-	et = push_slice_elem_type(call);
-	if (et == NULL || !is_ptr(et))
-		return NULL;
-	elem = push_elem_arg(call);
-	if (elem == NULL)
-		return NULL;
-	if (elem->kind == NdAddr)
-		elem = elem->a;
-	if (!expr_carries_owned(st, elem))
-		return NULL;
-	return elem;
-}
-
-/*
- * Successful push of an owned pointer element retains it (like a store into
- * the slice). Scalar pushes and non-owned pointer values are unchanged.
- */
-static void
-esc_apply_push_retain(Compiler* c, EscapeState* st, Node* call) {
-	Node* elem;
-
-	elem = push_owned_ptr_expr(st, call);
-	if (elem == NULL)
-		return;
-	if (st->diag && expr_may_stack(st, elem))
-		error_at(c, elem->span,
-			 "passing stack address to push into a pointer slice");
-	esc_clear_owned_in_expr(st, elem);
-}
-
-/* if (push(…)) / if (!push(…)) → the call, and whether the if tests failure. */
-static Node*
-cond_push_call(Node* cond, int* fail_then) {
-	if (fail_then)
-		*fail_then = 0;
-	if (cond == NULL)
-		return NULL;
-	if (cond->kind == NdCast)
-		return cond_push_call(cond->a, fail_then);
-	if (cond->kind == NdUn && cond->op == PnBang) {
-		Node* call;
-
-		call = cond_push_call(cond->a, fail_then);
-		if (call && fail_then)
-			*fail_then = !*fail_then;
-		return call;
-	}
-	if (cond->kind == NdCall && call_is_modc_push(cond))
-		return cond;
-	return NULL;
-}
-
-/*
- * Apply [[retains]] at the call site from the callee's type — including
- * annotated hermetic headers. Bodies of header functions stay unanalyzed;
- * only the attribute on the prototype matters.
- */
-static void
-esc_check_call(Compiler* c, EscapeState* st, Node* call) {
+contract_provided(Node* n) {
 	Type* ft;
-	Symbol* callee;
+
+	n = contract_uncast(n);
+	if (n == NULL || n->kind != NdCall)
+		return 0;
+	if (contract_call_named(n, "__modc_alloc") ||
+	    contract_call_named(n, "__modc_alloc_slice") ||
+	    contract_call_named(n, "alloc") || contract_call_named(n, "__modc_cstr"))
+		return 1;
+	if (n->a && n->a->symbol && n->a->symbol->provides)
+		return 1;
+	ft = contract_call_type(n);
+	return ft && ft->provides;
+}
+
+static int
+contract_stack_address(Node* n) {
+	n = contract_uncast(n);
+	if (n == NULL)
+		return 0;
+	if (n->kind == NdAddr)
+		n = n->a;
+	else if (!n->type || !is_array(n->type))
+		return 0;
+	while (n && (n->kind == NdDot || n->kind == NdIndex))
+		n = n->a;
+	return n && n->kind == NdName && n->symbol &&
+	       (n->symbol->storage == StLocal || n->symbol->storage == StParam);
+}
+
+static void contract_walk(Compiler* c, ContractState* st, Node* n);
+
+static void
+contract_walk_init(Compiler* c, ContractState* st, Initializer* init) {
+	int i;
+
+	if (init == NULL)
+		return;
+	contract_walk(c, st, init->expr);
+	for (i = 0; i < init->items_len; i++)
+		contract_walk_init(c, st, &init->items[i]);
+}
+
+static void
+contract_forget_init(ContractState* st, Initializer* init) {
+	int i;
+
+	if (init == NULL)
+		return;
+	contract_forget_expr(st, init->expr);
+	for (i = 0; i < init->items_len; i++)
+		contract_forget_init(st, &init->items[i]);
+}
+
+static void
+contract_walk_call(Compiler* c, ContractState* st, Node* n) {
+	ContractEntry* e;
+	Type* ft;
 	Node* arg;
-	int i, n;
-	const char* pname;
-	const char* fname;
+	int i, release, retains;
 
-	ft = call_func_type(call);
-	if (ft == NULL || !is_func(ft))
-		return;
-	callee = (call->a && call->a->kind == NdName) ? call->a->symbol : NULL;
-	n = call->children_len;
-	if (n > ft->params_len)
-		n = ft->params_len;
-	for (i = 0; i < n; i++) {
-		arg = call->children[i];
-		if (!param_is_retains(ft, i))
-			continue;
-		esc_clear_owned(st, consume_target_sym(arg));
-		if (st->diag && expr_may_stack(st, arg)) {
-			pname = (ft->param_names && ft->param_names[i]) ? ft->param_names[i]
-								       : "";
-			fname = (callee && callee->name) ? callee->name
-							: (call->a && call->a->s ? call->a->s : "");
+	ft = contract_call_type(n);
+	for (i = 0; i < n->children_len; i++) {
+		arg = n->children[i];
+		contract_walk(c, st, arg);
+	}
+	for (i = 0; i < n->children_len; i++) {
+		arg = n->children[i];
+		e = contract_find(st, contract_name(arg));
+		if (!e && i == 0 && contract_call_named(n, "__modc_release") &&
+		    arg && arg->kind == NdAddr)
+			e = contract_find(st, contract_name(arg->a));
+		release = ft && i < ft->params_len && ft->param_releases ?
+				  ft->param_releases[i] : ReleaseNone;
+		retains = ft && i < ft->params_len && ft->param_retains &&
+			  ft->param_retains[i];
+		if (i == 0 && contract_call_named(n, "__modc_release"))
+			release = ReleaseAlways;
+		if (release == ReleaseMaybe) {
+			if ((e && e->active && e->owned) || contract_provided(arg))
+				error_at(c, arg->span,
+					 "cannot pass an owned value to [[releases?]]; it may not be released");
+			if (contract_stack_address(arg))
+				error_at(c, arg->span,
+					 "cannot pass a stack address to [[releases?]]");
+		}
+		if (release != ReleaseNone && e && e->active && e->deferred_depth)
+			error_at(c, arg->span,
+				 "cannot release a value scheduled for release by defer");
+		if (retains && contract_stack_address(arg)) {
+			const char* pname = ft->param_names && ft->param_names[i] ?
+						    ft->param_names[i] : "";
+			const char* fname = n->a && n->a->symbol && n->a->symbol->name ?
+						    n->a->symbol->name : "";
+
 			if (pname[0])
 				error_at(c, arg->span,
 					 "passing stack address to [[retains]] parameter '%s' of '%s'",
 					 pname, fname);
 			else
 				error_at(c, arg->span,
-					 "passing stack address to [[retains]] parameter of '%s'",
-					 fname);
+					 "passing stack address to [[retains]] parameter of '%s'", fname);
+		}
+		if (release != ReleaseNone) {
+			if (e && e->active)
+				e->released = 1;
+		} else {
+			/* Retained or unannotated destinations leave local checking. */
+			contract_forget_expr(st, arg);
 		}
 	}
 }
 
-static void esc_walk_stmt(Compiler* c, EscapeState* st, Node* n);
-
-/* True if every path through n leaves straight-line flow (return/goto/break/continue). */
-static int
-stmt_always_exits(Node* n) {
-	int i;
-
-	if (n == NULL)
-		return 0;
-	if (n->kind == NdReturn || n->kind == NdGoto || n->kind == NdBreak ||
-	    n->kind == NdContinue)
-		return 1;
-	if (n->kind == NdBlock) {
-		for (i = 0; i < n->children_len; i++) {
-			if (stmt_always_exits(n->children[i]))
-				return 1;
-		}
-		return 0;
-	}
-	if (n->kind == NdIf) {
-		if (n->c == NULL)
-			return 0;
-		return stmt_always_exits(n->b) && stmt_always_exits(n->c);
-	}
-	return 0;
-}
-
-static unsigned char*
-esc_snapshot_bits(unsigned char* src, int n, int* out_n) {
-	unsigned char* copy;
-
-	*out_n = n;
-	if (n <= 0 || src == NULL)
-		return NULL;
-	copy = xmalloc((size_t)n);
-	memcpy(copy, src, (size_t)n);
-	return copy;
-}
-
-static unsigned char*
-esc_snapshot_dead(EscapeState* st, int* out_n) {
-	return esc_snapshot_bits(st->dead_taint, st->n, out_n);
-}
-
-static unsigned char*
-esc_snapshot_owned(EscapeState* st, int* out_n) {
-	return esc_snapshot_bits(st->owned_taint, st->n, out_n);
-}
-
 static void
-esc_restore_bits(unsigned char* dst, int dst_n, unsigned char* snap, int snap_n) {
-	int i;
-
-	if (snap_n > 0 && snap != NULL && dst != NULL)
-		memcpy(dst, snap, (size_t)snap_n);
-	for (i = snap_n; i < dst_n; i++)
-		dst[i] = 0;
-}
-
-static void
-esc_restore_dead(EscapeState* st, unsigned char* snap, int snap_n) {
-	esc_restore_bits(st->dead_taint, st->n, snap, snap_n);
-}
-
-static void
-esc_restore_owned(EscapeState* st, unsigned char* snap, int snap_n) {
-	esc_restore_bits(st->owned_taint, st->n, snap, snap_n);
-}
-
-static void
-esc_union_bits(unsigned char* dst, int n, unsigned char* a, int an, unsigned char* b, int bn) {
-	int i;
-
-	for (i = 0; i < n; i++) {
-		unsigned char av = (i < an && a) ? a[i] : 0;
-		unsigned char bv = (i < bn && b) ? b[i] : 0;
-		dst[i] = (unsigned char)(av | bv);
-	}
-}
-
-static void
-esc_union_dead(EscapeState* st, unsigned char* a, int an, unsigned char* b, int bn) {
-	esc_union_bits(st->dead_taint, st->n, a, an, b, bn);
-}
-
-static void
-esc_union_owned(EscapeState* st, unsigned char* a, int an, unsigned char* b, int bn) {
-	esc_union_bits(st->owned_taint, st->n, a, an, b, bn);
-}
-
-/* Record the current state on a break/continue edge. */
-static void
-esc_edge_add(EscapeState* st, EscEdge* e) {
-	int i;
-
-	if (e == NULL)
-		return;
-	if (e->n < st->n) {
-		e->dead = xrealloc(e->dead, (size_t)st->n);
-		e->owned = xrealloc(e->owned, (size_t)st->n);
-		memset(e->dead + e->n, 0, (size_t)(st->n - e->n));
-		memset(e->owned + e->n, 0, (size_t)(st->n - e->n));
-		e->n = st->n;
-	}
-	for (i = 0; i < st->n; i++) {
-		e->dead[i] |= st->dead_taint[i];
-		e->owned[i] |= st->owned_taint[i];
-	}
-	e->hit = 1;
-}
-
-static void
-esc_edge_merge(EscapeState* st, EscEdge* e) {
-	int i;
-
-	for (i = 0; i < e->n && i < st->n; i++) {
-		st->dead_taint[i] |= e->dead[i];
-		st->owned_taint[i] |= e->owned[i];
-	}
-}
-
-static void
-esc_edge_free(EscEdge* e) {
-	free(e->dead);
-	free(e->owned);
-	memset(e, 0, sizeof(*e));
-}
-
-static int
-expr_is_null_const(Node* n) {
-	if (n == NULL)
-		return 0;
-	if (n->kind == NdCast)
-		return expr_is_null_const(n->a);
-	if (n->kind == NdLit && n->int_val == 0)
-		return 1;
-	return 0;
-}
-
-/* p / (T*)p / ptr(p) / synthetic p.ptr → owned local, else NULL. */
-static Symbol*
-cond_null_checked_operand_sym(Node* n) {
-	if (n == NULL)
-		return NULL;
-	if (n->kind == NdCast)
-		return cond_null_checked_operand_sym(n->a);
-	if (n->kind == NdName && n->symbol)
-		return n->symbol;
-	/* ptr(s) builtin call before/without synth rewrite. */
-	if (n->kind == NdCall && n->a && n->a->kind == NdName && n->a->s &&
-	    !n->a->symbol && strcmp(n->a->s, "ptr") == 0 && n->children_len >= 1)
-		return cond_null_checked_operand_sym(n->children[0]);
-	/* Typed ptr(s) → synthetic s.ptr field. */
-	if (n->kind == NdDot && n->is_synth && n->s && strcmp(n->s, "ptr") == 0)
-		return cond_null_checked_operand_sym(n->a);
-	return NULL;
-}
-
-/* if (!p) / if (p == NULL) / if (ptr(p) == NULL) / … → owned local */
-static Symbol*
-cond_null_checked_sym(Node* cond) {
-	Node *a, *b;
-	Symbol* s;
-
-	if (cond == NULL)
-		return NULL;
-	if (cond->kind == NdUn && cond->op == PnBang)
-		return cond_null_checked_operand_sym(cond->a);
-	if (cond->kind == NdBin && cond->op == PnEqEq) {
-		a = cond->a;
-		b = cond->b;
-		if (expr_is_null_const(b)) {
-			s = cond_null_checked_operand_sym(a);
-			if (s)
-				return s;
-		}
-		if (expr_is_null_const(a)) {
-			s = cond_null_checked_operand_sym(b);
-			if (s)
-				return s;
-		}
-	}
-	return NULL;
-}
-
-/* if (p != NULL) / if (ptr(p) != NULL) / … → owned local (null path is else) */
-static Symbol*
-cond_nonnull_checked_sym(Node* cond) {
-	Node *a, *b;
-	Symbol* s;
-
-	if (cond == NULL)
-		return NULL;
-	if (cond->kind != NdBin || cond->op != PnBangEq)
-		return NULL;
-	a = cond->a;
-	b = cond->b;
-	if (expr_is_null_const(b)) {
-		s = cond_null_checked_operand_sym(a);
-		if (s)
-			return s;
-	}
-	if (expr_is_null_const(a)) {
-		s = cond_null_checked_operand_sym(b);
-		if (s)
-			return s;
-	}
-	return NULL;
-}
-
-/* ptr(owned_slice) / synth slice.ptr → the owned T[..] header, else NULL. */
-static Symbol*
-owned_slice_from_ptr_expr(EscapeState* st, Node* n) {
-	Node* a;
-
-	if (n == NULL || st == NULL)
-		return NULL;
-	if (n->kind == NdCast || n->kind == NdComma)
-		return owned_slice_from_ptr_expr(st, n->kind == NdComma ? n->b : n->a);
-	if (n->kind == NdDot && n->is_synth && n->s && strcmp(n->s, "ptr") == 0)
-		a = n->a;
-	else if (n->kind == NdCall && n->a && n->a->kind == NdName && n->a->s &&
-		 !n->a->symbol && strcmp(n->a->s, "ptr") == 0 && n->children_len >= 1)
-		a = n->children[0];
-	else
-		return NULL;
-	if (a && a->kind == NdCast)
-		a = a->a;
-	if (a && a->kind == NdName && a->symbol && is_ranged(a->symbol->type) &&
-	    esc_owned_tainted(st, a->symbol))
-		return a->symbol;
-	return NULL;
-}
-
-static void
-esc_clear_owned_in_expr(EscapeState* st, Node* n) {
-	Symbol* rs;
+contract_walk(Compiler* c, ContractState* st, Node* n) {
+	ContractState branch;
+	ContractEntry* e;
 	int i;
 
 	if (n == NULL)
 		return;
-	if (n->kind == NdName && n->symbol) {
-		esc_clear_owned(st, n->symbol);
+	if (n->kind == NdSizeof || n->kind == NdSizeofT)
+		return;
+	if (n->kind == NdName) {
+		e = contract_find(st, n->symbol);
+		if (e && e->active && e->released)
+			error_at(c, n->span, "use of released value '%s'",
+				 n->symbol && n->symbol->name ? n->symbol->name : "");
 		return;
 	}
-	if (n->kind == NdAddr) {
-		esc_clear_owned_in_expr(st, n->a);
-		return;
-	}
-	if (n->kind == NdTupleLit) {
-		for (i = 0; i < n->children_len; i++)
-			esc_clear_owned_in_expr(st, n->children[i]);
-		return;
-	}
-	if (n->kind == NdCast || n->kind == NdComma)
-		esc_clear_owned_in_expr(st, n->kind == NdComma ? n->b : n->a);
-	else if (n->kind == NdBin && (n->op == PnPlus || n->op == PnMinus))
-		esc_clear_owned_in_expr(st, n->a);
-	else if (n->kind == NdCond) {
-		esc_clear_owned_in_expr(st, n->b);
-		esc_clear_owned_in_expr(st, n->c);
-	} else if ((rs = owned_slice_from_ptr_expr(st, n)) != NULL) {
-		/* return ptr(buf) / retain(ptr(buf)): hand off the owned header. */
-		esc_clear_owned(st, rs);
-	} else if (n->kind == NdCall) {
-		rs = ranged_owned_ptr_sym(st, n);
-		if (rs)
-			esc_clear_owned(st, rs);
-		/* Fresh provide call transfers ownership out — no local to clear. */
-	} else if (n->kind == NdDot || n->kind == NdArrow) {
-		/* Owned aggregate field peel (same as expr_carries_owned). */
-		if (n->a && n->a->kind == NdName && n->a->symbol &&
-		    esc_owned_tainted(st, n->a->symbol))
-			esc_clear_owned(st, n->a->symbol);
-	}
-}
-
-static void
-esc_on_escape_value(Compiler* c, EscapeState* st, Node* n, int via_return) {
-	int i;
-
-	if (n == NULL)
-		return;
-	if (n->kind == NdTupleLit) {
-		for (i = 0; i < n->children_len; i++)
-			esc_on_escape_value(c, st, n->children[i], via_return);
-		return;
-	}
-	if (via_return) {
-		if (expr_carries_owned(st, n)) {
-			if (!st->fn_provides) {
-				if (st->diag)
-					error_at(c, n->span,
-						 "returning owned value requires [[provides]] on the function");
-			} else
-				esc_clear_owned_in_expr(st, n);
-		}
-	} else {
-		if (expr_carries_owned(st, n))
-			esc_clear_owned_in_expr(st, n);
-	}
-	if (st->diag) {
-		report_may_stack_escape(c, st, n);
-		if (expr_may_dead(st, n))
-			report_defer_escape(c, st, n);
-	}
-}
-
-static void esc_walk_init(Compiler* c, EscapeState* st, Initializer* in, Symbol* dest);
-
-/* Calls in any rvalue position: same arg use-check + consume apply as stmt calls. */
-static void
-esc_walk_rvalue(Compiler* c, EscapeState* st, Node* n) {
-	int i;
-
-	if (n == NULL)
-		return;
 	if (n->kind == NdCall) {
-		esc_check_call(c, st, n);
-		for (i = 0; i < n->children_len; i++) {
-			esc_check_expr_use(c, st, n->children[i]);
-			esc_walk_rvalue(c, st, n->children[i]);
-		}
-		esc_walk_rvalue(c, st, n->a);
-		esc_apply_releases(st, n);
-		/* Optimistic retain; if (!push) restores owned on the failure arm. */
-		esc_apply_push_retain(c, st, n);
-		return;
-	}
-	if (n->kind == NdTupleLit) {
-		for (i = 0; i < n->children_len; i++)
-			esc_walk_rvalue(c, st, n->children[i]);
-		return;
-	}
-	if (n->kind == NdInit) {
-		esc_walk_init(c, st, n->init, NULL);
-		return;
-	}
-	if (n->kind == NdCast || n->kind == NdDeref || n->kind == NdAddr ||
-	    n->kind == NdUn || n->kind == NdPost) {
-		esc_walk_rvalue(c, st, n->a);
-		return;
-	}
-	if (n->kind == NdComma) {
-		esc_walk_rvalue(c, st, n->a);
-		esc_walk_rvalue(c, st, n->b);
-		return;
-	}
-	if (n->kind == NdCond) {
-		esc_walk_rvalue(c, st, n->a);
-		esc_walk_rvalue(c, st, n->b);
-		esc_walk_rvalue(c, st, n->c);
-		return;
-	}
-	if (n->kind == NdBin || n->kind == NdDot || n->kind == NdArrow ||
-	    n->kind == NdIndex) {
-		esc_walk_rvalue(c, st, n->a);
-		esc_walk_rvalue(c, st, n->b);
-		return;
-	}
-	if (n->kind == NdAssign) {
-		esc_walk_rvalue(c, st, n->b);
-		esc_walk_rvalue(c, st, n->a);
-		return;
-	}
-	for (i = 0; i < n->children_len; i++)
-		esc_walk_rvalue(c, st, n->children[i]);
-}
-
-static void
-esc_walk_init(Compiler* c, EscapeState* st, Initializer* in, Symbol* dest) {
-	int i;
-
-	if (in == NULL)
-		return;
-	if (in->expr) {
-		esc_walk_rvalue(c, st, in->expr);
-		esc_check_expr_use(c, st, in->expr);
-		if (dest && (dest->storage == StLocal || dest->storage == StParam))
-			esc_propagate_to(st, dest, in->expr, 0);
-		else if (dest && dest->storage != StLocal && dest->storage != StParam)
-			esc_on_escape_value(c, st, in->expr, 0);
-	}
-	for (i = 0; i < in->items_len; i++)
-		esc_walk_init(c, st, &in->items[i], dest);
-}
-
-/* Owned locals (index >= from) still held where control leaves are leaked; once per local. */
-static void
-esc_report_leaks(Compiler* c, EscapeState* st, int from) {
-	Symbol* s;
-	int i;
-
-	if (!st->diag)
-		return;
-	for (i = from; i < st->n; i++) {
-		s = st->syms[i];
-		if (s == NULL || s->storage != StLocal || !st->owned_taint[i] ||
-		    st->leak_reported[i])
-			continue;
-		st->leak_reported[i] = 1;
-		error_at(c, s->span, "owned value '%s' never released or retained",
-			 s->name ? s->name : "");
-	}
-}
-
-/* Apply a defer body's releases, as when it runs at scope exit. */
-static void
-esc_apply_deferred(EscapeState* st, Node* n) {
-	int i;
-
-	if (n == NULL)
-		return;
-	if (n->kind == NdBlock) {
-		for (i = n->children_len - 1; i >= 0; i--)
-			esc_apply_deferred(st, n->children[i]);
-	} else if (n->kind == NdCall)
-		esc_apply_releases(st, n);
-	else if (n->kind == NdCast || n->kind == NdComma)
-		esc_apply_deferred(st, n->kind == NdComma ? n->b : n->a);
-}
-
-static void
-esc_walk_block_children(Compiler* c, EscapeState* st, Node* n) {
-	EscSwitch* sw = st->sw && st->sw->body == n ? st->sw : NULL;
-	Node* k;
-	int i;
-
-	for (i = 0; i < n->children_len; i++) {
-		k = n->children[i];
-		if (sw && (k->kind == NdCase || k->kind == NdDefault)) {
-			/* Reached by the switch jump, plus fallthrough if the last case did not leave. */
-			if (sw->exits) {
-				esc_restore_dead(st, sw->dead, sw->dn);
-				esc_restore_owned(st, sw->owned, sw->on);
-			} else {
-				esc_union_dead(st, sw->dead, sw->dn, st->dead_taint, st->n);
-				esc_union_owned(st, sw->owned, sw->on, st->owned_taint, st->n);
-			}
-			sw->exits = 0;
-			if (k->kind == NdDefault)
-				sw->has_default = 1;
-			continue;
-		}
-		esc_walk_stmt(c, st, k);
-		if (sw && stmt_always_exits(k))
-			sw->exits = 1;
-	}
-	/* Falling off the block runs its defers, last registered first. */
-	for (i = n->children_len - 1; i >= 0; i--) {
-		if (n->children[i]->kind == NdDefer)
-			esc_apply_deferred(st, n->children[i]->a);
-	}
-}
-
-/* One loop iteration from the head: cond/body/step in execution order. */
-static void
-esc_walk_loop_iter(Compiler* c, EscapeState* st, Node* n, EscEdge* cont) {
-	Node* body;
-	int i, exits;
-
-	if (n->kind == NdDo) {
-		esc_walk_stmt(c, st, n->a);
-		body = n->a;
-	} else if (n->kind == NdWhile) {
-		esc_check_expr_use(c, st, n->a);
-		esc_walk_stmt(c, st, n->a);
-		esc_walk_stmt(c, st, n->b);
-		body = n->b;
-	} else {
-		esc_check_expr_use(c, st, n->b);
-		esc_walk_stmt(c, st, n->b);
-		for (i = 0; i < n->children_len; i++)
-			esc_walk_stmt(c, st, n->children[i]);
-		body = n->children_len > 0 ? n->children[0] : NULL;
-	}
-	exits = stmt_always_exits(body);
-	if (exits)
-		esc_restore_dead(st, NULL, 0);
-	/* Keep owned bits for leak reporting, including locals on exiting paths. */
-	esc_edge_merge(st, cont);
-	if (exits && !cont->hit)
-		return;
-	if (n->kind == NdDo) {
-		esc_check_expr_use(c, st, n->b);
-		esc_walk_stmt(c, st, n->b);
-	} else if (n->kind == NdFor) {
-		esc_check_expr_use(c, st, n->c);
-		esc_walk_stmt(c, st, n->c);
-	}
-}
-
-/*
- * Walk a loop: a silent pass finds the back-edge state, then the reported
- * pass starts from entry ∪ back edge so second-iteration uses are seen.
- * ponytail: two passes, not a fixpoint; taint needing 3+ trips around is missed.
- */
-static void
-esc_walk_loop(Compiler* c, EscapeState* st, Node* n) {
-	EscEdge brk = { 0 }, cont = { 0 };
-	EscEdge *obrk = st->brk, *ocont = st->cont;
-	unsigned char *head_d = NULL, *head_o = NULL;
-	int head_dn = 0, head_on = 0, diag = st->diag, forever;
-
-	if (n->kind == NdFor) {
-		esc_check_expr_use(c, st, n->a);
-		esc_walk_stmt(c, st, n->a);
-		forever = n->b == NULL || is_const_nonzero(c, n->b);
-	} else
-		forever = is_const_nonzero(c, n->kind == NdWhile ? n->a : n->b);
-	st->brk = &brk;
-	st->cont = &cont;
-	head_d = esc_snapshot_dead(st, &head_dn);
-	head_o = esc_snapshot_owned(st, &head_on);
-	st->diag = 0;
-	esc_walk_loop_iter(c, st, n, &cont);
-	st->diag = diag;
-	esc_union_dead(st, head_d, head_dn, st->dead_taint, st->n);
-	esc_union_owned(st, head_o, head_on, st->owned_taint, st->n);
-	esc_edge_free(&brk);
-	esc_edge_free(&cont);
-	free(head_d);
-	free(head_o);
-	head_d = esc_snapshot_dead(st, &head_dn);
-	head_o = esc_snapshot_owned(st, &head_on);
-	esc_walk_loop_iter(c, st, n, &cont);
-	/* Exit: a false cond at the head (while/for) or after the body (do), or a break. */
-	if (forever) {
-		/* No break: nothing after the loop is reachable, so carry no state. */
-		esc_restore_dead(st, brk.dead, brk.n);
-		esc_restore_owned(st, brk.owned, brk.n);
-	} else {
-		Symbol* nonsym = cond_nonnull_checked_sym(n->kind == NdWhile ? n->a : n->b);
-
-		if (n->kind != NdDo) {
-			esc_union_dead(st, head_d, head_dn, st->dead_taint, st->n);
-			esc_union_owned(st, head_o, head_on, st->owned_taint, st->n);
-		}
-		/* while (p) / while (p != NULL) exits with p null. */
-		if (nonsym)
-			esc_clear_owned(st, nonsym);
-		esc_edge_merge(st, &brk);
-	}
-	free(head_d);
-	free(head_o);
-	esc_edge_free(&brk);
-	esc_edge_free(&cont);
-	st->brk = obrk;
-	st->cont = ocont;
-}
-
-static void
-esc_walk_stmt(Compiler* c, EscapeState* st, Node* n) {
-	Symbol* dst;
-	int i;
-
-	if (n == NULL)
-		return;
-	if (n->kind == NdReturn) {
-		esc_walk_rvalue(c, st, n->a);
-		esc_on_escape_value(c, st, n->a, 1);
-		return;
-	}
-	if (n->kind == NdAssign) {
-		/* Plain reassignment of a local/param is not a use; compound assignment is. */
-		if (n->op != PnEq || !(n->a->kind == NdName && lhs_taint_target(n->a)))
-			esc_check_expr_use(c, st, n->a);
-		/* Rvalue first so release apply lands before propagate. */
-		esc_walk_rvalue(c, st, n->b);
-		esc_check_expr_use(c, st, n->b);
-		if (lhs_is_escape_dest(n->a)) {
-			/* Write-back into the object reached through param P is not
-			 * retaining P; only bits that escape into foreign storage count. */
-			uint64_t rhs_bits, through_bits;
-
-			rhs_bits = expr_param_bits(st, n->b);
-			through_bits = expr_param_bits(st, lhs_store_through(n->a));
-			if (expr_carries_owned(st, n->b))
-				esc_clear_owned_in_expr(st, n->b);
-			if (st->diag) {
-				report_may_stack_escape(c, st, n->b);
-				if (expr_may_dead(st, n->b))
-					report_defer_escape(c, st, n->b);
-			}
-		}
-		dst = lhs_taint_target(n->a);
-		if (dst && n->a->kind != NdName && type_is_aliasable(dst->type)) {
-			/* Element store into a T[..]: the slice is not rebound, so only add taint. */
-			int di = esc_index(st, dst);
-
-			if (di >= 0 && expr_may_stack(st, n->b))
-				st->stack_taint[di] = 1;
-			if (expr_carries_owned(st, n->b)) {
-				esc_clear_owned_in_expr(st, n->b);
-				esc_mark_owned(st, dst);
-			}
-			esc_add_region_deps_from_expr(st, dst, n->b);
-			esc_add_param_bits(st, dst, expr_param_bits(st, n->b));
-		} else if (dst) {
-			if (st->diag && esc_owned_tainted(st, dst) &&
-			    expr_carries_owned(st, n->b)) {
-				Symbol* from = alias_copy_src(n->b);
-				int di = esc_find(st, dst);
-				int si = from ? esc_find(st, from) : -1;
-				int same = (di >= 0 && si >= 0 &&
-					    st->alias_gid[di] == st->alias_gid[si]);
-				int others = 0;
-				int j, g;
-
-				if (di >= 0 && !same) {
-					g = st->alias_gid[di];
-					for (j = 0; j < st->n; j++) {
-						if (j != di && g != 0 && st->alias_gid[j] == g &&
-						    st->owned_taint[j])
-							others = 1;
-					}
-				}
-				/* Peeling an aliased owner (q = p; p = alloc()) keeps
-				 * ownership on the remaining aliases — not a leak. */
-				if (!same && !others)
-					error_at(c, n->span,
-						 "owned value '%s' overwritten without release",
-						 dst->name ? dst->name : "");
-			}
-			/* Field store into a pointer-carrying aggregate is a weak update. */
-			esc_propagate_to(st, dst, n->b,
-					 (n->a->kind == NdDot || n->a->kind == NdArrow) &&
-					 dst->type && !is_ptr(dst->type) &&
-					 type_may_carry_ptr(dst->type));
-			/* Local aggregate.field = ptr: join alias groups (b.p = z). */
-			if ((n->a->kind == NdDot || n->a->kind == NdArrow) &&
-			    dst->type && !is_ptr(dst->type) && type_may_carry_ptr(dst->type)) {
-				Symbol* from = alias_copy_src(n->b);
-
-				if (from == NULL)
-					from = consume_target_sym(n->b);
-				if (from && from != dst)
-					esc_alias_merge_syms(st, dst, from);
-			}
-		}
-		esc_walk_rvalue(c, st, n->a);
+		contract_walk_call(c, st, n);
 		return;
 	}
 	if (n->kind == NdDecl) {
-		/* A (re)declaration, e.g. on a later loop trip, starts a fresh object. */
-		i = n->symbol ? esc_find(st, n->symbol) : -1;
-		if (i >= 0) {
-			st->stack_taint[i] = 0;
-			st->dead_taint[i] = 0;
-			st->owned_taint[i] = 0;
-			st->alias_gid[i] = ++st->alias_gen;
-			st->param_bits[i] = 0;
-			esc_clear_region_deps(st, i);
-		}
-		if (n->init && n->init->expr) {
-			esc_walk_rvalue(c, st, n->init->expr);
-			esc_check_expr_use(c, st, n->init->expr);
-			if (n->symbol)
-				esc_propagate_to(st, n->symbol, n->init->expr, 0);
-		} else if (n->init)
-			esc_walk_init(c, st, n->init, n->symbol);
-		esc_walk_stmt(c, st, n->a);
+		contract_walk_init(c, st, n->init);
+		if (n->symbol && n->init && n->init->expr &&
+		    n->symbol->type && (is_ptr(n->symbol->type) || is_ranged(n->symbol->type)) &&
+		    contract_provided(n->init->expr))
+			contract_bind(st, n->symbol, 1, 1);
+		else
+			contract_forget_init(st, n->init);
+		contract_walk(c, st, n->a);
+		return;
+	}
+	if (n->kind == NdAssign) {
+		contract_walk(c, st, n->b);
+		if (n->a && (n->a->kind != NdName || n->op != PnEq))
+			contract_walk(c, st, n->a);
+		contract_forget_expr(st, n->b);
+		e = contract_find(st, contract_name(n->a));
+		if (e)
+			e->active = 0;
+		return;
+	}
+	if (n->kind == NdReturn) {
+		contract_walk(c, st, n->a);
+		e = contract_find(st, contract_name(n->a));
+		if (e && e->active && e->deferred_depth)
+			error_at(c, n->a->span,
+				 "value '%s' is invalidated by a defer in this block and cannot escape",
+				 e->symbol->name);
+		contract_forget_expr(st, n->a);
+		contract_report_leaks(c, st);
+		contract_forget_all(st);
 		return;
 	}
 	if (n->kind == NdDefer) {
-		esc_check_defer(c, st, n);
-		return;
-	}
-	if (n->kind == NdCall) {
-		esc_walk_rvalue(c, st, n);
-		return;
-	}
-	if (n->kind == NdBreak) {
-		esc_edge_add(st, st->brk);
-		return;
-	}
-	if (n->kind == NdContinue) {
-		esc_edge_add(st, st->cont);
-		return;
-	}
-	switch (n->kind) {
-	case NdBlock:
-		if (st->scope_depth < MaxDeferDepth) {
-			st->kill_n[st->scope_depth] = 0;
-			st->scope_depth++;
-			esc_walk_block_children(c, st, n);
-			st->scope_depth--;
-			st->kill_n[st->scope_depth] = 0;
-		} else
-			esc_walk_block_children(c, st, n);
-		break;
-	case NdIf: {
-		/* Path-sensitive dead/owned: free/releases in a returning branch
-		 * must not poison the fall-through path (common fail/return ladders). */
-		unsigned char *pre_d = NULL, *after_d = NULL;
-		unsigned char *then_dead = NULL, *else_dead = NULL;
-		unsigned char *pre_o = NULL, *after_o = NULL;
-		unsigned char *then_o = NULL, *else_o = NULL;
-		int pre_dn = 0, after_dn = 0, then_n = 0, else_n = 0;
-		int pre_on = 0, after_on = 0, then_on = 0, else_on = 0;
-		int then_exits, else_exits;
-		int push_fail_then = 0;
-		Symbol *nullsym, *nonsym;
-		Node* pushcall;
-
-		pushcall = cond_push_call(n->a, &push_fail_then);
-		nullsym = cond_null_checked_sym(n->a);
-		nonsym = cond_nonnull_checked_sym(n->a);
-		/* pre: before cond (push failure must not keep an optimistic retain). */
-		pre_d = esc_snapshot_dead(st, &pre_dn);
-		pre_o = esc_snapshot_owned(st, &pre_on);
-		esc_check_expr_use(c, st, n->a);
-		esc_walk_stmt(c, st, n->a);
-		/* after: cond side effects ([[retains]], push retain, releases) stick. */
-		after_d = esc_snapshot_dead(st, &after_dn);
-		after_o = esc_snapshot_owned(st, &after_on);
-		/* Null path drops ownership: then for == NULL / !p, else for != NULL. */
-		if (nullsym)
-			esc_clear_owned(st, nullsym);
-		/*
-		 * Push: cond retained optimistically. Failure arm restores pre-cond
-		 * owned; success arm keeps after-cond.
-		 */
-		if (pushcall && push_fail_then)
-			esc_restore_owned(st, pre_o, pre_on);
-		else if (pushcall && !push_fail_then)
-			esc_apply_push_retain(c, st, pushcall);
-		esc_walk_stmt(c, st, n->b);
-		then_exits = stmt_always_exits(n->b);
-		/* Locals first bound in an exiting branch die with it; their state is not joined. */
-		if (then_exits)
-			esc_report_leaks(c, st, after_on);
-		then_dead = esc_snapshot_dead(st, &then_n);
-		then_o = esc_snapshot_owned(st, &then_on);
-		esc_restore_dead(st, after_d, after_dn);
-		esc_restore_owned(st, after_o, after_on);
-		if (nonsym)
-			esc_clear_owned(st, nonsym);
-		/* if (push(…)) else: failure — restore pre. if (!push) else: already after. */
-		if (pushcall && !push_fail_then)
-			esc_restore_owned(st, pre_o, pre_on);
-		esc_walk_stmt(c, st, n->c);
-		else_exits = stmt_always_exits(n->c);
-		if (else_exits)
-			esc_report_leaks(c, st, after_on);
-		else_dead = esc_snapshot_dead(st, &else_n);
-		else_o = esc_snapshot_owned(st, &else_on);
-		if (then_exits && (else_exits || n->c == NULL)) {
-			/*
-			 * Fall-through after then-exits: keep cond retains
-			 * (if (!take(p)) return; must leave p retained).
-			 * if (!push) return; — after already retained in cond.
-			 */
-			esc_restore_dead(st, after_d, after_dn);
-			esc_restore_owned(st, after_o, after_on);
-			if (pushcall && !push_fail_then && n->c == NULL && !else_exits)
-				/* if (push) { exit… }; fall-through is failure */
-				esc_restore_owned(st, pre_o, pre_on);
-		} else if (then_exits) {
-			esc_restore_dead(st, else_dead, else_n);
-			esc_restore_owned(st, else_o, else_on);
-		} else if (else_exits) {
-			esc_restore_dead(st, then_dead, then_n);
-			esc_restore_owned(st, then_o, then_on);
-		} else if (n->c == NULL) {
-			/*
-			 * Implicit else is the false branch (= after-cond, with
-			 * nonsym / push adjustments already applied above).
-			 */
-			esc_union_dead(st, after_d, after_dn, then_dead, then_n);
-			if (nonsym || pushcall)
-				esc_union_owned(st, else_o, else_on, then_o, then_on);
-			else
-				esc_union_owned(st, after_o, after_on, then_o, then_on);
-		} else {
-			esc_union_dead(st, then_dead, then_n, else_dead, else_n);
-			esc_union_owned(st, then_o, then_on, else_o, else_on);
+		branch = contract_copy(st);
+		contract_walk(c, &branch, n->a);
+		for (i = 0; i < st->n && i < branch.n; i++) {
+			if (!branch.entries[i].active)
+				st->entries[i].active = 0;
+			else if (branch.entries[i].released && !st->entries[i].released) {
+				st->entries[i].obligation = 0;
+				st->entries[i].deferred_depth = st->depth;
+			}
 		}
-		free(pre_d);
-		free(after_d);
-		free(then_dead);
-		free(else_dead);
-		free(pre_o);
-		free(after_o);
-		free(then_o);
-		free(else_o);
-		break;
+		free(branch.entries);
+		return;
 	}
-	case NdWhile:
-	case NdDo:
-	case NdFor:
-		esc_walk_loop(c, st, n);
-		break;
-	case NdSwitch: {
-		EscEdge brk = { 0 };
-		EscEdge* obrk = st->brk;
-		EscSwitch sw = { 0 };
-		EscSwitch* osw = st->sw;
-
-		esc_check_expr_use(c, st, n->a);
-		esc_walk_stmt(c, st, n->a);
-		sw.body = n->b;
-		sw.dead = esc_snapshot_dead(st, &sw.dn);
-		sw.owned = esc_snapshot_owned(st, &sw.on);
-		st->brk = &brk;
-		st->sw = &sw;
-		esc_walk_stmt(c, st, n->b);
-		st->sw = osw;
-		st->brk = obrk;
-		/* Exit: fall off the last case, any break, or no case matched. */
-		if (sw.exits) {
-			esc_restore_dead(st, NULL, 0);
-			esc_restore_owned(st, NULL, 0);
-		}
-		if (!sw.has_default) {
-			esc_union_dead(st, sw.dead, sw.dn, st->dead_taint, st->n);
-			esc_union_owned(st, sw.owned, sw.on, st->owned_taint, st->n);
-		}
-		esc_edge_merge(st, &brk);
-		esc_edge_free(&brk);
-		free(sw.dead);
-		free(sw.owned);
-		break;
-	}
-	case NdCase:
-	case NdDefault:
-	case NdLabel:
-		esc_check_expr_use(c, st, n->a);
-		esc_walk_stmt(c, st, n->a);
-		esc_walk_stmt(c, st, n->b);
-		esc_walk_stmt(c, st, n->c);
+	if (n->kind == NdBlock) {
+		st->depth++;
 		for (i = 0; i < n->children_len; i++)
-			esc_walk_stmt(c, st, n->children[i]);
-		break;
-	default:
-		esc_walk_stmt(c, st, n->a);
-		esc_walk_stmt(c, st, n->b);
-		esc_walk_stmt(c, st, n->c);
-		for (i = 0; i < n->children_len; i++)
-			esc_walk_stmt(c, st, n->children[i]);
-		if (n->init)
-			esc_walk_init(c, st, n->init, NULL);
-		break;
+			contract_walk(c, st, n->children[i]);
+		for (i = 0; i < st->n; i++) {
+			e = &st->entries[i];
+			if (e->active && e->deferred_depth == st->depth) {
+				e->deferred_depth = 0;
+				e->released = 1;
+			}
+		}
+		st->depth--;
+		return;
 	}
+	if (n->kind == NdIf) {
+		contract_walk(c, st, n->a);
+		branch = contract_copy(st);
+		contract_walk(c, &branch, n->b);
+		free(branch.entries);
+		branch = contract_copy(st);
+		contract_walk(c, &branch, n->c);
+		free(branch.entries);
+		contract_forget_all(st);
+		return;
+	}
+	if (n->kind == NdCond ||
+	    (n->kind == NdBin && (n->op == PnAmpAmp || n->op == PnPipePipe))) {
+		contract_walk(c, st, n->a);
+		branch = contract_copy(st);
+		contract_walk(c, &branch, n->b);
+		free(branch.entries);
+		if (n->kind == NdCond) {
+			branch = contract_copy(st);
+			contract_walk(c, &branch, n->c);
+			free(branch.entries);
+		}
+		contract_forget_all(st);
+		return;
+	}
+	if (n->kind == NdWhile || n->kind == NdDo ||
+	    n->kind == NdFor || n->kind == NdSwitch) {
+		branch = contract_copy(st);
+		contract_walk(c, &branch, n->a);
+		contract_walk(c, &branch, n->b);
+		contract_walk(c, &branch, n->c);
+		for (i = 0; i < n->children_len; i++)
+			contract_walk(c, &branch, n->children[i]);
+		free(branch.entries);
+		contract_forget_all(st);
+		return;
+	}
+	if (n->kind == NdBreak || n->kind == NdContinue || n->kind == NdGoto) {
+		contract_forget_all(st);
+		return;
+	}
+	contract_walk(c, st, n->a);
+	contract_walk(c, st, n->b);
+	contract_walk(c, st, n->c);
+	for (i = 0; i < n->children_len; i++)
+		contract_walk(c, st, n->children[i]);
+	contract_walk_init(c, st, n->init);
 }
 
 static void
-escape_analyze_func(Compiler* c, Node* fn, int diag) {
-	EscapeState st = { 0 };
-	Symbol *owner, *s;
-	Type* ty;
-	int i;
+check_contracts(Compiler* c) {
+	ContractState st;
+	Node* fn;
+	Symbol* s;
+	Type* ft;
+	int i, j;
 
-	if (fn == NULL || fn->kind != NdFunc || fn->a == NULL || fn->symbol == NULL)
-		return;
-	if (!user_source(c, fn->span))
-		return;
-	owner = fn->symbol;
-	ty = owner->type;
-	st.c = c;
-	st.fnty = ty;
-	st.fnsym = owner;
-	st.fn_provides = owner->provides || (ty && is_func(ty) && ty->provides);
-	st.diag = diag;
-	st.nparams = 0;
-	if (ty && is_func(ty)) {
-		for (s = owner->params; s; s = s->param_next) {
-			for (i = 0; i < ty->params_len && i < MaxParams; i++) {
-				if (ty->param_names && ty->param_names[i] && s->name &&
-				    strcmp(ty->param_names[i], s->name) == 0) {
-					st.params[i] = s;
-					if (i + 1 > st.nparams)
-						st.nparams = i + 1;
-					if (type_may_carry_ptr(s->type))
-						esc_add_param_bits(&st, s, (uint64_t)1 << i);
+	for (i = 0; i < c->unit.funcs_len; i++) {
+		fn = c->unit.funcs[i];
+		if (!fn || fn->kind != NdFunc || !fn->a || !fn->symbol ||
+		    !user_source(c, fn->span))
+			continue;
+		memset(&st, 0, sizeof(st));
+		st.report_leaks = 1;
+		ft = fn->symbol->type;
+		if (ft && is_func(ft)) {
+			for (s = fn->symbol->params; s; s = s->param_next) {
+				for (j = 0; j < ft->params_len; j++) {
+					if (!ft->param_names || !ft->param_names[j] || !s->name ||
+					    strcmp(ft->param_names[j], s->name) != 0)
+						continue;
+					if ((ft->param_releases && ft->param_releases[j]) ||
+					    (ft->param_retains && ft->param_retains[j]))
+						contract_bind(&st, s,
+							(ft->param_releases &&
+							 ft->param_releases[j] == ReleaseAlways) ||
+							(ft->param_retains && ft->param_retains[j]), 0);
 					break;
 				}
 			}
 		}
+		contract_walk(c, &st, fn->a);
+		contract_report_leaks(c, &st);
+		free(st.entries);
 	}
-	esc_walk_stmt(c, &st, fn->a);
-	esc_report_leaks(c, &st, 0);
-	esc_release(&st);
-}
-
-static void
-check_stack_escape_unit(Compiler* c) {
-	int i;
-
-	for (i = 0; i < c->unit.funcs_len; i++)
-		escape_analyze_func(c, c->unit.funcs[i], 1);
 }
 
 static int global_pointer_constant(Compiler* c, Node* n);
@@ -4658,5 +2316,5 @@ void type_check_unit(Compiler* c) {
 		check_method_receiver_func(c, c->unit.funcs[i]);
 		check_unused_func(c, c->unit.funcs[i]);
 	}
-	check_stack_escape_unit(c);
+	check_contracts(c);
 }

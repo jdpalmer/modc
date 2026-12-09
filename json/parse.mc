@@ -515,7 +515,7 @@ static JsonValue* json_parse_value(JsonParser* parser) {
 }
 
 // Parse one JSON value. On failure value is NULL and error describes the first fault.
-(JsonValue*, JsonError) json_parse([[region]] [[borrows]] Pool* p, [[borrows]] const char[..] text) {
+(JsonValue*, JsonError) json_parse(Pool* p, const char[..] text) {
 	JsonParser parser = {
 		0
 	};
