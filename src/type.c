@@ -321,6 +321,51 @@ Type* type_ptr(Compiler* c, Type* base) {
 	return t;
 }
 
+/*
+ * Apply object-level const / const? to a non-pointer type. Arrays are exclusive
+ * (mutate in place). Shared primitives get a fresh copy so type_int stays clean.
+ * Struct/union/enum/func are unchanged (caller must clear pending quals).
+ */
+Type* type_with_object_const(Compiler* c, Type* t, int readonly, int poly) {
+	Type* q;
+
+	if (t == NULL || (!readonly && !poly))
+		return t;
+	if (is_array(t)) {
+		if (readonly)
+			t->is_readonly = 1;
+		if (poly)
+			t->is_poly = 1;
+		return t;
+	}
+	switch (t->kind) {
+	case TyChar:
+	case TyUChar:
+	case TyShort:
+	case TyUShort:
+	case TyInt:
+	case TyUInt:
+	case TyLong:
+	case TyULong:
+	case TyLLong:
+	case TyULLong:
+	case TyFloat:
+	case TyDouble:
+	case TyBool:
+		q = type_new(c, t->kind);
+		q->size = t->size;
+		q->align = t->align;
+		q->is_unsigned = t->is_unsigned;
+		q->complete = 1;
+		q->laid_out = 1;
+		q->is_readonly = readonly;
+		q->is_poly = poly;
+		return q;
+	default:
+		return t;
+	}
+}
+
 // Fixed-length array; size is known when len and the element layout are complete.
 Type* type_array(Compiler* c, Type* base, int64_t len) {
 	Type* t;
@@ -3902,13 +3947,28 @@ type_expr_bin(Compiler* c, Node* n) {
 	return n;
 }
 
-// True when an lvalue is reached through a readonly pointer or const ranged view.
+/*
+ * Object-level const (const int x / const field), not pointee/element const.
+ * T* / T[..] is_readonly means the pointee/elements are const; the variable
+ * itself may still be reassigned (p = q, v = other).
+ */
+static int
+object_const(Type* t) {
+	if (t == NULL || is_ptr(t) || is_ranged(t))
+		return 0;
+	return t->is_readonly;
+}
+
+// True when an lvalue is reached through a readonly pointer, const ranged view,
+// or a const-qualified object / field.
 static int
 readonly_lvalue(Node* n) {
 	Type* t;
 
 	if (n == NULL)
 		return 0;
+	if (object_const(n->type))
+		return 1;
 	if (n->kind == NdDeref) {
 		t = n->a ? n->a->type : NULL;
 		return t && is_ptr(t) && (t->is_readonly || t->is_poly);
@@ -4137,8 +4197,12 @@ Node* type_expr(Compiler* c, Node* n) {
 		if (nk && n->a && !n->a->is_lvalue &&
 		    (!n->a->type || n->a->type->kind != TyFunc))
 			error_at(c, n->span, "address-of requires an lvalue or function");
-		if (n->a && n->a->type)
+		if (n->a && n->a->type) {
 			n->type = type_ptr(c, n->a->type);
+			/* const object / field / *const T* → const T* (pointee const). */
+			if (readonly_lvalue(n->a))
+				n->type->is_readonly = 1;
+		}
 		if (n->a && (n->a->overload_pending ||
 			     (n->a->kind == NdName && n->a->s && symbol_has_overload(c, n->a->s) &&
 			      symbol_overload_candidates(c, n->a->s) > 1)))

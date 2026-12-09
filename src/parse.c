@@ -1295,18 +1295,19 @@ parse_param_list(Compiler* c, Type* ret) {
 			if (is_ranged(ty)) {
 				/* ranged array parameter: pass by value */
 			} else if (is_array(ty)) {
+				int arr_ro = ty->is_readonly;
+				int arr_poly = ty->is_poly;
+
 				was_arr[n] = 1;
 				if (user_source(c, psp) && ty->len >= 0)
 					fixed_len[n] = ty->len;
 				ty = type_ptr(c, ty->base);
-				if (pending_pointee_const || pending_poly) {
-					if (pending_pointee_const)
-						ty->is_readonly = 1;
-					if (pending_poly)
-						ty->is_poly = 1;
-					pending_pointee_const = 0;
-					pending_poly = 0;
-				}
+				if (arr_ro || pending_pointee_const)
+					ty->is_readonly = 1;
+				if (arr_poly || pending_poly)
+					ty->is_poly = 1;
+				pending_pointee_const = 0;
+				pending_poly = 0;
 			} else if (is_func(ty))
 				ty = type_ptr(c, ty);
 			params[n] = ty;
@@ -1415,6 +1416,24 @@ parse_pointers(Compiler* c, Type* base) {
 	return base;
 }
 
+/*
+ * Leftover declspec const/const? after * / [..] were applied — object const on
+ * scalars/arrays. Always clears pending so it cannot leak to the next declarator.
+ */
+static Type*
+finish_decl_quals(Compiler* c, Type* ty) {
+	int ro = pending_pointee_const;
+	int poly = pending_poly;
+
+	pending_pointee_const = 0;
+	pending_poly = 0;
+	if (!ro && !poly)
+		return ty;
+	if (ty == NULL || is_ptr(ty) || is_ranged(ty))
+		return ty;
+	return type_with_object_const(c, ty, ro, poly);
+}
+
 // Parse a declarator after declspecs: *, name, nested (…), then [] / ().
 static Type*
 parse_declarator(Compiler* c, Type* base, char** name, int abstract) {
@@ -1455,7 +1474,7 @@ parse_declarator(Compiler* c, Type* base, char** name, int abstract) {
 			error_tok(c, peek(c), "expected identifier");
 		while (eat_vendor_attr(c) || eat_attr_specifier(c, NULL))
 			;
-		return parse_suffix(c, ty);
+		return finish_decl_quals(c, parse_suffix(c, ty));
 	}
 	if (peek(c)->kind == TkIdent) {
 		*name = take(c)->s;
@@ -1463,7 +1482,7 @@ parse_declarator(Compiler* c, Type* base, char** name, int abstract) {
 			;
 	} else if (!abstract)
 		error_tok(c, peek(c), "expected identifier");
-	return parse_suffix(c, base);
+	return finish_decl_quals(c, parse_suffix(c, base));
 }
 
 // Parse a typename for casts and sizeof (abstract declarator).

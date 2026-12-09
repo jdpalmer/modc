@@ -276,7 +276,7 @@ struct Type {
 	int is_ranged;
 	// Multi-return anonymous struct (tuple).
 	int is_tuple;
-	// TyPtr: pointee read-only; ranged/array: element string-const.
+	// TyPtr: pointee read-only; ranged/array: element const; other: object const (const int x).
 	int is_readonly;
 	// const? — call-site binds with arg constness; body treats as const.
 	int is_poly;
@@ -888,6 +888,8 @@ void type_init(Compiler* c);
 Type* type_new(Compiler* c, int kind);
 Type* type_ptr(Compiler* c, Type* base);
 Type* type_array(Compiler* c, Type* base, int64_t len);
+/* Object-level const/const? on a non-pointer type (fresh copy for shared primitives). */
+Type* type_with_object_const(Compiler* c, Type* t, int readonly, int poly);
 Type* type_func(Compiler* c, Type* ret, Type** params, int n, int va);
 Type* type_struct(Compiler* c, int kind, char* tag, Span sp, int storage);
 Type* type_ranged_full(Compiler* c, Type* elem, int readonly, int poly);

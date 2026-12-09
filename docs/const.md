@@ -3,11 +3,11 @@
 Short rule page for agents: `modc doc const` (canonical text in
 [`src/langdoc.c`](../src/langdoc.c)).
 
-%C spells C-style **pointee `const`** in user source and headers. String
-literals are **const** (limited C++ rule): they bind to `const char*` /
-`const char[..]` / `const?` sinks, not to mutable `char*` or `char[..]`.
-Read-only APIs take `const` so call sites stay cast-free; stores through
-read-only views are diagnosed.
+%C spells C-style **pointee `const`** and **object `const`** in user source
+and headers. String literals are **const** (limited C++ rule): they bind to
+`const char*` / `const char[..]` / `const?` sinks, not to mutable `char*` or
+`char[..]`. Read-only APIs take `const` so call sites stay cast-free; stores
+through read-only views or into `const` objects/fields are diagnosed.
 
 ## Spelling
 
@@ -20,8 +20,10 @@ const char[..] v = "ab";
 ```
 
 - `const T *`: cannot store through the pointer; the pointer variable may be reassigned.
+- `const T x` / `const` fields: not a modifiable lvalue; `&x` has type `const T *`.
 - `const char[..]`: **element/string const** (like `const char[]`), not a frozen header. Rebind (`v = other`) is allowed; `v[i] =` is not.
 - Discarding const requires an explicit cast: `char* q = (char*)p`.
+- `T * const` (const pointer) is rejected in `.mc` (allowed in headers).
 
 Mutable → const is implicit. Const → mutable is not.
 
