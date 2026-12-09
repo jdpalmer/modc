@@ -761,7 +761,7 @@ rm_rf(const char* path) {
 	return host_rmtree(path);
 }
 
-// Copy a single file's contents from src to dst.
+/* Copy one file via a full in-memory buffer (source packages, not huge assets). */
 static int
 copy_file(const char* src, const char* dst) {
 	char* text;
