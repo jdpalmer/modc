@@ -986,6 +986,8 @@ do_define(Compiler* c, Tok* src, int src_files_len, int* i, int skipping) {
 					(*i)++;
 					break;
 				}
+				if (!skipping)
+					error_tok(c, *i < src_files_len ? &src[*i] : name, "bad macro parameter list");
 				break;
 			}
 		}
