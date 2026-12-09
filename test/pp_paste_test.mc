@@ -42,6 +42,18 @@ int va_comma_paste() {
 	return VA_TAIL(1) == 1;
 }
 
+/* Nested same-macro calls must expand during arg pre-expand (hide after subst). */
+#define NEST_ID(x) x
+#define NEST_ADD1(x) ((x) + 1)
+
+int nested_id() {
+	return NEST_ID(NEST_ID(7));
+}
+
+int nested_add1() {
+	return NEST_ADD1(NEST_ADD1(5));
+}
+
 int main() {
 	assert(stringify_ident());
 	assert(stringify_no_expand());
@@ -49,5 +61,7 @@ int main() {
 	assert_eq(arg_expand(), 42);
 	assert_eq(empty_paste(), 7);
 	assert(va_comma_paste());
+	assert_eq(nested_id(), 7);
+	assert_eq(nested_add1(), 7);
 	return 0;
 }

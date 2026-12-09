@@ -38,3 +38,15 @@ int va_comma_paste() {
 	/* Empty __VA_ARGS__: comma before ## dropped */
 	return VA_TAIL(1) == 1;
 }
+
+/* Nested same-macro calls must expand during arg pre-expand (hide after subst). */
+#define NEST_ID(x) x
+#define NEST_ADD1(x) ((x) + 1)
+
+int nested_id() {
+	return NEST_ID(NEST_ID(7));
+}
+
+int nested_add1() {
+	return NEST_ADD1(NEST_ADD1(5));
+}

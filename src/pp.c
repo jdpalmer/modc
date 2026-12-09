@@ -2052,8 +2052,8 @@ expand_into_buf(Compiler* c, Tok* src, int src_files_len, int i, int* ni, Tok** 
 		collect_args(src, src_files_len, &i, &args, &argn, &args_len);
 	}
 	*ni = i;
-	m->hide = 1;
 	subst_body(c, m, args, argn, args_len, &repl, &nrepl);
+	m->hide = 1;
 	fully = NULL;
 	nfully = 0;
 	expand_list_into(c, repl, nrepl, &fully, &nfully);
