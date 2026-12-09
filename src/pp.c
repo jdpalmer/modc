@@ -2231,8 +2231,6 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 			dir = NULL;
 			if (src[i].kind == TkIdent || src[i].kind == TkKw)
 				dir = src[i].s;
-			else if (src[i].kind == TkKw)
-				dir = src[i].s;
 			if (dir == NULL) {
 				skip_nl(src, src_files_len, &i);
 				continue;
@@ -2240,8 +2238,7 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 			i++;
 			pp_n_dir++; /* count only; time is nested in include/if_eval */
 			if (strcmp(dir, "ifdef") == 0 || strcmp(dir, "ifndef") == 0) {
-				int want = dir[2] == 'd'; /* ifdef vs ifndef: ifdef has 'd' at [2] */
-				want = strcmp(dir, "ifdef") == 0;
+				int want = strcmp(dir, "ifdef") == 0;
 				name = (i < src_files_len && src[i].kind == TkIdent) ? src[i].s : NULL;
 				if (i < src_files_len && src[i].kind == TkIdent)
 					i++;
@@ -2250,12 +2247,16 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 					val = !val;
 				if (*nsp >= 64) {
 					error_tok(c, t, "too many nested #if");
+					skip_nl(src, src_files_len, &i);
 					continue;
 				}
 				if (skip)
 					st[(*nsp)++] = IfDone;
 				else
 					st[(*nsp)++] = val ? IfOn : IfWait;
+				if (i < src_files_len && src[i].kind != TkNewline && src[i].kind != TkEof)
+					error_tok(c, &src[i], "extra tokens after #%s", dir);
+				skip_nl(src, src_files_len, &i);
 				continue;
 			}
 			if (strcmp(dir, "if") == 0) {
@@ -2268,14 +2269,17 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 				val = if_eval(c, src, src_files_len, &i);
 				if (*nsp >= 64) {
 					error_tok(c, t, "too many nested #if");
+					skip_nl(src, src_files_len, &i);
 					continue;
 				}
 				st[(*nsp)++] = val ? IfOn : IfWait;
+				skip_nl(src, src_files_len, &i);
 				continue;
 			}
 			if (strcmp(dir, "elif") == 0) {
 				if (*nsp <= 0) {
 					error_tok(c, t, "#elif without #if");
+					skip_nl(src, src_files_len, &i);
 					continue;
 				}
 				if (st[*nsp - 1] == IfWait && !skipping_now(st, *nsp - 1)) {
@@ -2287,6 +2291,7 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 					skip_nl(src, src_files_len, &i);
 					continue;
 				}
+				skip_nl(src, src_files_len, &i);
 				continue;
 			}
 			if (strcmp(dir, "else") == 0) {
@@ -2296,6 +2301,9 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 					st[*nsp - 1] = IfDone;
 				else if (st[*nsp - 1] == IfWait)
 					st[*nsp - 1] = IfOn;
+				if (i < src_files_len && src[i].kind != TkNewline && src[i].kind != TkEof)
+					error_tok(c, &src[i], "extra tokens after #else");
+				skip_nl(src, src_files_len, &i);
 				continue;
 			}
 			if (strcmp(dir, "endif") == 0) {
@@ -2303,6 +2311,9 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 					error_tok(c, t, "#endif without #if");
 				else
 					(*nsp)--;
+				if (i < src_files_len && src[i].kind != TkNewline && src[i].kind != TkEof)
+					error_tok(c, &src[i], "extra tokens after #endif");
+				skip_nl(src, src_files_len, &i);
 				continue;
 			}
 			if (skip) {
