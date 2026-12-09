@@ -641,6 +641,8 @@ resolve_graph(VendorCtx* ctx, DepSpec* roots, int nroots, LockedPkg* out, int* o
 qfail:
 	for (i = qhead; i < qtail; i++)
 		dep_free(&queue[i]);
+	locked_free_all(pkgs, npkgs);
+	*out_len = 0;
 	return 1;
 }
 
