@@ -757,7 +757,7 @@ pp_header_name(Tok* src, int src_files_len, int* i, int* angled) {
 // Dedup relies on #pragma once (and once_files); classic ifndef guards are
 // processed normally on each include — no heuristic skip cache.
 static void
-do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
+do_include(Compiler* c, Tok* at, const char* name, int angled) {
 	char *path, *text;
 	Tok* itoks;
 	int tokens_len, cap, nsave, capsave;
@@ -766,8 +766,6 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 	Tok* saved;
 	double t0 = 0, t1;
 
-	if (skipping)
-		return;
 	if (pp_inc_depth >= MaxIncludeDepth) {
 		error_tok(c, at, "too many nested #includes");
 		return;
@@ -971,7 +969,7 @@ do_embed(Compiler* c, Tok* at, Tok* src, int src_files_len, int* i) {
 
 // Parse and register a #define (object-like or function-like macro).
 static void
-do_define(Compiler* c, Tok* src, int src_files_len, int* i, int skipping) {
+do_define(Compiler* c, Tok* src, int src_files_len, int* i) {
 	Macro* m;
 	Tok* name;
 	int n, cap, func, varargs;
@@ -979,8 +977,7 @@ do_define(Compiler* c, Tok* src, int src_files_len, int* i, int skipping) {
 	int params_len, j;
 
 	if (*i >= src_files_len || (src[*i].kind != TkIdent && src[*i].kind != TkKw)) {
-		if (!skipping)
-			error_tok(c, *i < src_files_len ? &src[*i] : NULL, "expected macro name");
+		error_tok(c, *i < src_files_len ? &src[*i] : NULL, "expected macro name");
 		skip_nl(src, src_files_len, i);
 		return;
 	}
@@ -1005,8 +1002,7 @@ do_define(Compiler* c, Tok* src, int src_files_len, int* i, int skipping) {
 					break;
 				}
 				if (*i >= src_files_len || src[*i].kind != TkIdent) {
-					if (!skipping)
-						error_tok(c, *i < src_files_len ? &src[*i] : name, "bad macro parameter");
+					error_tok(c, *i < src_files_len ? &src[*i] : name, "bad macro parameter");
 					break;
 				}
 				if (params_len % 4 == 0)
@@ -1021,8 +1017,7 @@ do_define(Compiler* c, Tok* src, int src_files_len, int* i, int skipping) {
 					(*i)++;
 					break;
 				}
-				if (!skipping)
-					error_tok(c, *i < src_files_len ? &src[*i] : name, "bad macro parameter list");
+				error_tok(c, *i < src_files_len ? &src[*i] : name, "bad macro parameter list");
 				break;
 			}
 		}
@@ -1045,8 +1040,6 @@ do_define(Compiler* c, Tok* src, int src_files_len, int* i, int skipping) {
 		(*i)++;
 	}
 	m->body_len = n;
-	if (skipping)
-		return;
 	/* Constraints on # / ## in the replacement list (ISO). */
 	for (j = 0; j < m->body_len; j++) {
 		if (m->body[j].kind == TkPunct && m->body[j].punct == PnHashHash) {
@@ -2387,7 +2380,7 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 				continue;
 			}
 			if (strcmp(dir, "define") == 0) {
-				do_define(c, src, src_files_len, &i, 0);
+				do_define(c, src, src_files_len, &i);
 				skip_nl(src, src_files_len, &i);
 				continue;
 			}
@@ -2425,7 +2418,7 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 				skip_nl(src, src_files_len, &i);
 				pp_arena_reset();
 				if (name) {
-					do_include(c, t, name, angled, 0);
+					do_include(c, t, name, angled);
 					free(name);
 				} else
 					error_tok(c, t, "bad #include");
@@ -2605,7 +2598,7 @@ void pp_define(Compiler* c, const char* def) {
 	}
 	src[ii].kind = TkNewline;
 	ii = 0;
-	do_define(c, src, 3, &ii, 0);
+	do_define(c, src, 3, &ii);
 }
 
 // Clear #pragma once and include-path caches between TUs.
