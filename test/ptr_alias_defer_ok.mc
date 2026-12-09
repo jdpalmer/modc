@@ -8,7 +8,7 @@ void use(char* p) {
 
 int heap_path() {
 	char[..] s = alloc(char, 8);
-	defer release(&s);
+	defer free(s);
 	s[0] = 'a';
 	s[1] = 0;
 	char* z = ptr(s);

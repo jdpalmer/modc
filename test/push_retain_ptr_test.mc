@@ -7,7 +7,7 @@ typedef struct TagEntry {
 int main() {
 	TagEntry*[..] items = { 0 };
 	TagEntry* p = alloc(TagEntry);
-	defer release(&items);
+	defer free(items);
 	*p = (TagEntry){ .x = 7 };
 	if (!push(&items, p)) {
 		return 1;

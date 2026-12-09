@@ -220,7 +220,7 @@ int test_heap_and_helper() {
 	if (!push(&a, 42) || len(a) != 1 || a[0] != 42) {
 		rc = 1;
 	}
-	release(&a);
+	free(a);
 	pool p {
 		char[..] s = { 0 };
 		if (!p.copy(&s, "x")) {
@@ -245,7 +245,7 @@ int test_typed_alloc() {
 			rc = 2;
 		}
 	}
-	release(&heap);
+	free(heap);
 	if (hp == NULL) {
 		if (rc == 0) {
 			rc = 3;

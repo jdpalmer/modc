@@ -471,6 +471,10 @@ static char* __modc_pool_bump(__modc_pool* a, size_t n) {
 	return malloc(elemsz);
 }
 
+void __modc_free([[releases]] void* p) {
+	free(p);
+}
+
 void __modc_alloc_slice(__modc_slice* out, size_t elemsz, size_t n) {
 	if (out == NULL) {
 		return;
@@ -589,6 +593,7 @@ bool __modc_copy(__modc_slice* dst, size_t elemsz, __modc_slice* src) {
 	return true;
 }
 
+/* Heap T[..] free: clears the caller's header. Builtin `free(s)` lowers here. */
 void __modc_release(__modc_slice* s) {
 	if (s == NULL) {
 		return;

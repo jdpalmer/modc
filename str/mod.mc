@@ -94,10 +94,10 @@ char[..] str_from_cstr(const char* p) {
 	return (ranged(p, n), true);
 }
 
-// release(*s). NULL s is a no-op.
+// free(*s). NULL s is a no-op.
 // Only for malloc-owned headers (str_dup / str_reserve growth / hand-owned).
 void str_free([[releases]] char[..]* s) {
-	release(s);
+	free(s);
 }
 
 // Grow capacity to at least need (realloc). Length unchanged. NULL s → false.

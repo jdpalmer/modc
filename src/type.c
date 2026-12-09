@@ -3308,6 +3308,61 @@ type_expr_call(Compiler* c, Node* n) {
 			n->type = c->types.type_int;
 		return n;
 	}
+	/*
+	 * Builtin free(x): T* → __modc_free; T[..] lvalue or T[..]* → __modc_release.
+	 * Slice forms win even if <stdlib.h> declared free (C free cannot clear a header).
+	 * Pointer forms defer to a user/header free when one is in scope (Go-style).
+	 */
+	if (bn && strcmp(bn, "free") == 0) {
+		Node *sarg, *nm, *call;
+		Type* st;
+
+		for (i = 0; i < n->children_len; i++)
+			if (n->children[i])
+				n->children[i] = type_expr(c, n->children[i]);
+		if (n->children_len != 1) {
+			error_at(c, n->span, "free() takes one argument");
+			n->type = c->types.type_void;
+			return n;
+		}
+		sarg = n->children[0];
+		st = sarg ? sarg->type : NULL;
+		if (st && is_ranged(st)) {
+			if (!sarg->is_lvalue) {
+				error_at(c, n->span, "free() on T[..] requires an lvalue");
+				n->type = c->types.type_void;
+				return n;
+			}
+			sarg = node1(NdAddr, n->span, sarg);
+			sarg = type_expr(c, sarg);
+			nm = mk_rt_name(n->span, "__modc_release");
+			call = node1(NdCall, n->span, nm);
+			node_add(call, sarg);
+			call->type = c->types.type_void;
+			return call;
+		}
+		if (st && is_ptr(st) && is_ranged(st->base)) {
+			nm = mk_rt_name(n->span, "__modc_release");
+			call = node1(NdCall, n->span, nm);
+			node_add(call, sarg);
+			call->type = c->types.type_void;
+			return call;
+		}
+		if (st && is_ptr(st) && !(n->a && n->a->symbol)) {
+			nm = mk_rt_name(n->span, "__modc_free");
+			call = node1(NdCall, n->span, nm);
+			node_add(call, sarg);
+			call->type = c->types.type_void;
+			return call;
+		}
+		if (st && is_ptr(st) && n->a && n->a->symbol)
+			; /* fall through to declared free (e.g. stdlib) */
+		else if (st && !is_error(st)) {
+			error_at(c, n->span, "free() requires a T* or T[..]");
+			n->type = c->types.type_void;
+			return n;
+		}
+	}
 	/* Heap alloc(T) / alloc(T, n) — user symbols named alloc win (Go-style). */
 	if (bn && strcmp(bn, "alloc") == 0 && !(n->a && n->a->symbol)) {
 		Node *targ, *narg, *esz, *nm, *call;
@@ -3351,8 +3406,7 @@ type_expr_call(Compiler* c, Node* n) {
 	/* Heap T[..] builtins — user symbols named the same win (Go-style). */
 	if (bn && !(n->a && n->a->symbol) &&
 	    (strcmp(bn, "reserve") == 0 || strcmp(bn, "push") == 0 ||
-	     strcmp(bn, "append") == 0 || strcmp(bn, "release") == 0 ||
-	     strcmp(bn, "copy") == 0)) {
+	     strcmp(bn, "append") == 0 || strcmp(bn, "copy") == 0)) {
 		Node *sarg, *a1, *esz, *nm, *call;
 		Type *st, *et;
 		const char* rt;
@@ -3360,21 +3414,6 @@ type_expr_call(Compiler* c, Node* n) {
 		for (i = 0; i < n->children_len; i++)
 			if (n->children[i])
 				n->children[i] = type_expr(c, n->children[i]);
-		if (strcmp(bn, "release") == 0) {
-			if (n->children_len != 1)
-				error_at(c, n->span, "release() takes one argument");
-			sarg = n->children_len > 0 ? n->children[0] : NULL;
-			st = sarg ? sarg->type : NULL;
-			if (st && is_ptr(st))
-				st = st->base;
-			if (sarg && st && !is_ranged(st) && !is_error(st))
-				error_at(c, n->span, "release() requires a T[..]*");
-			nm = mk_rt_name(n->span, "__modc_release");
-			call = node1(NdCall, n->span, nm);
-			node_add(call, sarg);
-			call->type = c->types.type_void;
-			return call;
-		}
 		if (strcmp(bn, "copy") == 0) {
 			if (n->children_len != 2)
 				error_at(c, n->span,

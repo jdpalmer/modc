@@ -2503,7 +2503,8 @@ emitexpr_call(Compiler* c, Node* n, Val v) {
 			emit_size_mul_check(c, need, args[2], n->span);
 		}
 		/* Prefer known runtime ABIs: AST type can be lost on re-typecheck. */
-		if (strcmp(bn, "__modc_release") == 0 || strcmp(bn, "__modc_pool_free") == 0 ||
+		if (strcmp(bn, "__modc_release") == 0 || strcmp(bn, "__modc_free") == 0 ||
+		    strcmp(bn, "__modc_pool_free") == 0 ||
 		    strcmp(bn, "__modc_pool_reset") == 0 ||
 		    strcmp(bn, "__modc_alloc_slice") == 0 ||
 		    strcmp(bn, "__modc_pool_alloc_slice") == 0) {

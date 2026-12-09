@@ -79,7 +79,7 @@ allocate or `free` through the header, same as `T*`.
 not an owning container. A `char[..]` (or `T[..]`) field or local may be:
 
 - the only handle to a `malloc` / `realloc` block (`str_free(&s)` /
-  `release(&s)` when done),
+  `free(s)` when done),
 - a window into stack storage, a pool region, or a caller buffer,
 - a subslice or string literal (must not free).
 
@@ -94,7 +94,7 @@ Do not invent a parallel `{ char* p; size_t len; size_t cap }` struct to â€œownâ
 what `char[..]` already is. Prefer storing `char[..]` in structs when you
 need length-aware text; keep `char*` for foreign NUL C boundaries, then
 convert once with `ranged` / `str_from_cstr`. Heap growth:
-`reserve` / `push` / `append` / `release` (or `str_reserve` / `str_append` /
+`reserve` / `push` / `append` / `free` (or `str_reserve` / `str_append` /
 `str_free` in `str`).
 Element copy into an existing window: `copy(dst, src)` (requires
 `len(src) <= len(dst)`; traps if not unless `--release`).
@@ -341,7 +341,7 @@ For string literals, prefer `const char[..]` rather than wrapping with `str_from
 | **C string integration (`strlen`/`printf`)** | `const char[..]` / `char[..]` (queries intercept; `cstr` / `pool.cstr` at NUL sinks)       |
 | **Literal text management**                  | `const char[..] = "..."` or `char buf[] = "..."`; `const?` for passthrough                 |
 | **Subrange slicing**                         | Syntax forms `s[lo..hi]`, `s[lo..]`, or `s[..hi]`                                          |
-| **Who frees the bytes**                      | Convention (like `char*`): `release` / pool / stack, not the type                         |
+| **Who frees the bytes**                      | Convention (like `char*`): `free` / pool / stack, not the type                            |
 
 ## Standard library packages
 

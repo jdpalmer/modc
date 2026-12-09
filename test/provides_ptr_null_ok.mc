@@ -9,6 +9,6 @@ int main() {
 	if (!ptr(data)) {
 		return 0;
 	}
-	release(&data);
+	free(data);
 	return 1;
 }

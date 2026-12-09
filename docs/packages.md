@@ -132,13 +132,14 @@ convention, not a language attribute. Prefer `char[..]` in structs and APIs
 when you need bounds; use `char*` at foreign NUL boundaries.
 
 **Heap builtins:** `alloc(T)` → `T*`, `alloc(T, n)` → `T[..]` (uninitialized;
-`NULL` / empty on OOM). Mutate in place: `reserve` / `push` / `append` /
-`release` on any `T[..]*`. Copy into an existing window with
+`NULL` / empty on OOM). Free with builtin `free(p)` / `free(s)` (no
+`<stdlib.h>`). Mutate in place: `reserve` / `push` / `append` on any
+`T[..]*`. Copy into an existing window with
 `copy(dst, src)` (`T[..]` / `T[N]`; requires `len(src) <= len(dst)`, traps if
 not unless `--release`). The `str` package adds null-tolerant heap wrappers
 (`str_reserve` / `str_append` / `str_append_byte` / `str_set` / `str_free`,
 plus factory `str_dup`) and **reader methods** on `char[..]` (`s.eq`,
-`s.find`, …). Only `release` / `str_free` headers these created (or that you
+`s.find`, …). Only `free` / `str_free` headers these created (or that you
 treat as malloc owners), not literals, subslices, or pool views.
 
 ```c
@@ -152,7 +153,7 @@ char[..] name = {0};
     name = n;
 }
 append(&name, "!");
-release(&name);
+free(name);
 ```
 
 **Ok-tuple order:** factories and I/O that mint a result use `(T, bool)`
@@ -191,7 +192,7 @@ For routine string reads/compares/search, use `char[..]` methods (`s.eq`,
 `char[..]` is expected (for example `a.eq("x")`). You do not need
 `str_from_cstr` for literals; that helper and `*_cstr` are for foreign
 NUL-terminated `char*`. Heap owners: `str_dup` / `str_append` / `str_free`
-(or bare `append` / `release`). Region builds: `pool p { … }` (`p.copy`,
+(or bare `append` / `free`). Region builds: `pool p { … }` (`p.copy`,
 `p.append`, `p.join`, `p.replace`). Export to C with `cstr_write(buf, s)`,
 `cstr(s)`, or `p.cstr(s)`. See [arrays.md](arrays.md) and [const.md](const.md).
 

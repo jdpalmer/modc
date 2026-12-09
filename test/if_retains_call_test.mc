@@ -13,7 +13,7 @@ int main() {
 	Box*[..] items = { 0 };
 	Box* p = alloc(Box);
 	Box* q = alloc(Box);
-	defer release(&items);
+	defer free(items);
 	*p = (Box){ .x = 1 };
 	*q = (Box){ .x = 2 };
 	if (!take_box(p)) {

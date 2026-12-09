@@ -26,7 +26,7 @@ int free_path() {
 int ptr_path() {
 	int[..] data = alloc(int, 4);
 	if (ptr(data) != NULL) {
-		release(&data);
+		free(data);
 	}
 	return 1;
 }

@@ -1838,7 +1838,8 @@ contract_walk_call(Compiler* c, ContractState* st, Node* n) {
 			  ft->param_releases[i];
 		retains = ft && i < ft->params_len && ft->param_retains &&
 			  ft->param_retains[i];
-		if (i == 0 && contract_call_named(n, "__modc_release"))
+		if (i == 0 && (contract_call_named(n, "__modc_release") ||
+			       contract_call_named(n, "__modc_free")))
 			release = 1;
 		if (release && e && e->active && e->deferred_depth)
 			error_at(c, arg->span,

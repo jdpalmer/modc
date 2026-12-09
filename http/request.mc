@@ -240,8 +240,8 @@ static HttpError http_mint_error(Pool* p, HttpError error) {
 		const char[..] current = first;
 		for (;;) {
 			HttpExchange exchange = { 0 };
-			defer release(&exchange.headers);
-			defer release(&exchange.body);
+			defer free(exchange.headers);
+			defer free(exchange.body);
 			HttpError error = http_backend_exchange(state, method, current, request.headers, body, forward_headers, drop_entity, &exchange);
 			if (error.code != HttpOk) {
 				return (empty, http_mint_error(p, error));

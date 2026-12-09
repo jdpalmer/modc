@@ -10,7 +10,7 @@ int main() {
 	assert(cap(heap) == 5);
 	heap[4] = 40;
 	assert(heap[4] == 40);
-	release(&heap);
+	free(heap);
 	pool p {
 		int[..] s = p.alloc(int, n);
 		assert(ptr(s) != NULL);

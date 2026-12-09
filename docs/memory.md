@@ -61,11 +61,11 @@ often using `defer`:
 Widget* w = alloc(Widget);
 uint8_t[..] buffer = alloc(uint8_t, 1024);
 defer free(w);
-defer release(&buffer);
+defer free(buffer);
 ```
 
-Grow a heap slice using `reserve`, `push`, and `append`, then release it with
-`release(&slice)`. A pointer element successfully inserted with `push` is
+Grow a heap slice using `reserve`, `push`, and `append`, then free it with
+`free(slice)`. A pointer element successfully inserted with `push` is
 retained; on failure ownership remains with the caller. This is a runtime
 contract, not a proof by the compiler.
 
@@ -164,7 +164,7 @@ string, or `p.cstr(s)` for a pool string.
 
 ```c
 int[..] s = alloc(int, 10);
-defer release(&s);
+defer free(s);
 write(fd, ptr(s), len(s));
 ```
 
