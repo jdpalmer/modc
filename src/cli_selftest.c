@@ -705,6 +705,84 @@ selftest_run_all(Compiler* c, CliOpts* o) {
 	return failed;
 }
 
+/* Hermetic modc vendor rejects (no network): bad ini / missing vendor tree. */
+static int
+selftest_vendor_case(const char* argv0, const char* label, const char* ini,
+		     int want_check, int want_fail) {
+	char dir[HOST_PATH_MAX], path[HOST_PATH_MAX], lockpath[HOST_PATH_MAX];
+	char exe[HOST_PATH_MAX];
+	const char* argv[8];
+	int st, narg;
+
+	if (host_mkdtemp(dir, sizeof(dir), "modc-vendor-st") != 0) {
+		fprintf(stderr, "FAIL: vendor selftest mkdtemp (%s)\n", label);
+		return 1;
+	}
+	if (snprintf(path, sizeof(path), "%s/modc.ini", dir) >= (int)sizeof(path) ||
+	    host_write_atomic(path, ini, strlen(ini)) != 0) {
+		fprintf(stderr, "FAIL: vendor selftest write ini (%s)\n", label);
+		(void)host_rmtree(dir);
+		return 1;
+	}
+	if (want_check) {
+		const char* lock =
+			"# modc lockfile v1\n\n[pkg.demo]\ngit = https://example.com/demo.git\n"
+			"rev = 0123456789abcdef0123456789abcdef01234567\n\n";
+		if (snprintf(lockpath, sizeof(lockpath), "%s/modc.lock", dir) >=
+			    (int)sizeof(lockpath) ||
+		    host_write_atomic(lockpath, lock, strlen(lock)) != 0) {
+			fprintf(stderr, "FAIL: vendor selftest write lock (%s)\n", label);
+			(void)host_rmtree(dir);
+			return 1;
+		}
+	}
+	if (host_exe_path(exe, sizeof(exe), argv0) != 0)
+		snprintf(exe, sizeof(exe), "%s", argv0);
+	narg = 0;
+	argv[narg++] = exe;
+	argv[narg++] = "vendor";
+	argv[narg++] = "-C";
+	argv[narg++] = dir;
+	if (want_check)
+		argv[narg++] = "--check";
+	argv[narg] = NULL;
+	st = host_spawn_wait(argv);
+	(void)host_rmtree(dir);
+	if (want_fail ? st == 0 : st != 0) {
+		fprintf(stderr, "FAIL: vendor selftest %s (exit %d)\n", label, st);
+		return 1;
+	}
+	printf("  ok    vendor/%s\n", label);
+	return 0;
+}
+
+static int
+selftest_vendor(const char* argv0) {
+	int failed = 0;
+
+	printf("== selftest: vendor ==\n");
+	if (selftest_vendor_case(argv0, "reject-flag-url",
+				 "[deps.demo]\ngit = -e\nrev = abcdef0\n", 0, 1))
+		failed = 1;
+	if (selftest_vendor_case(argv0, "reject-subdir",
+				 "[deps.demo]\ngit = https://example.com/x.git\n"
+				 "rev = abcdef0\nsubdir = ../escape\n",
+				 0, 1))
+		failed = 1;
+	if (selftest_vendor_case(argv0, "reject-name",
+				 "[deps.foo/bar]\ngit = https://example.com/x.git\n"
+				 "rev = abcdef0\n",
+				 0, 1))
+		failed = 1;
+	if (selftest_vendor_case(argv0, "check-missing",
+				 "[deps.demo]\ngit = https://example.com/demo.git\n"
+				 "rev = 0123456789abcdef0123456789abcdef01234567\n",
+				 1, 1))
+		failed = 1;
+	printf("== selftest: vendor done ==\n");
+	return failed;
+}
+
 // modc selftest: portable compiler corpus in-process.
 int
 cmd_selftest(Compiler* c, CliOpts* o, int argc, char** argv) {
@@ -732,6 +810,8 @@ cmd_selftest(Compiler* c, CliOpts* o, int argc, char** argv) {
 	if (selftest_check_ok_all(c, o))
 		failed = 1;
 	if (selftest_run_all(c, o))
+		failed = 1;
+	if (selftest_vendor(argv[0]))
 		failed = 1;
 	return failed ? 1 : 0;
 }
