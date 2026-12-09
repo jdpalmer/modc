@@ -1090,10 +1090,22 @@ ip_eatp(Ifp* p, int punct) {
 	return 0;
 }
 
-// Top-level #if constant expression entry.
+// Top-level #if constant expression entry (includes ?: ; right-associative).
 static int64_t
 iexpr(Ifp* p) {
-	return ior(p);
+	int64_t cnd, a, b;
+
+	cnd = ior(p);
+	if (ip_eatp(p, PnQuestion)) {
+		a = iexpr(p);
+		if (!ip_eatp(p, PnColon)) {
+			p->err = 1;
+			error_tok(p->c, ip_peek(p), "syntax in #if");
+		}
+		b = iexpr(p);
+		return cnd ? a : b;
+	}
+	return cnd;
 }
 
 // Parse || in #if expressions (short-circuit not modeled; both sides evaluated).
