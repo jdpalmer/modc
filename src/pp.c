@@ -819,6 +819,8 @@ do_include(Compiler* c, Tok* at, const char* name, int angled, int skipping) {
 			t1 = pp_now();
 			pp_t_proc += t1 - t0;
 		}
+		if (nsp != 0)
+			error_tok(c, at, "unterminated #if in include");
 		(void)cap;
 	}
 	pp_ninc_open++;
@@ -2638,6 +2640,8 @@ void pp_run(Compiler* c) {
 	c->lex.tokens = xmalloc_raw((size_t)c->lex.tokens_cap * sizeof(Tok));
 	nsp = 0;
 	process(c, src, src_files_len, skipstack, &nsp);
+	if (nsp != 0)
+		error_tok(c, src_files_len > 0 ? &src[src_files_len - 1] : NULL, "unterminated #if");
 	memset(&eof, 0, sizeof(eof));
 	eof.kind = TkEof;
 	eof.span.file = c->paths.infile;
