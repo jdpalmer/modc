@@ -2064,6 +2064,17 @@ expand_into_buf(Compiler* c, Tok* src, int src_files_len, int i, int* ni, Tok** 
 			return;
 		}
 		collect_args(src, src_files_len, &i, &args, &argn, &args_len);
+		/* () with one named parameter is one empty argument (EMPTY_PASTE() etc.). */
+		if (m->varargs) {
+			if (args_len < m->params_len)
+				error_tok(c, &src[start],
+					  "too few arguments provided to function-like macro invocation");
+		} else if (!(args_len == 0 && m->params_len == 1) && args_len != m->params_len) {
+			error_tok(c, &src[start],
+				  args_len < m->params_len
+					  ? "too few arguments provided to function-like macro invocation"
+					  : "too many arguments provided to function-like macro invocation");
+		}
 	}
 	*ni = i;
 	subst_body(c, m, args, argn, args_len, &repl, &nrepl);
