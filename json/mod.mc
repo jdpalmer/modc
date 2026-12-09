@@ -1,5 +1,8 @@
 // Pool-backed JSON values. Numbers keep their lexical form (lossless).
-// Values live in the caller's pool; there is no json_free.
+// All JsonValue* trees and stringify output live in the caller Pool*; they
+// die with that pool (or p.reset / p.free). There is no json_free. Do not
+// retain pointers past pool end. JsonError.message may be a literal or a
+// pool view — treat it as short-lived diagnostic text.
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>

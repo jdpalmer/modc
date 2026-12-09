@@ -1483,7 +1483,8 @@ static int fs_dotname(char* name, size_t n) {
 #endif
 }
 
-// Next entry name, skipping . and ..; empty with true is the end, with false an error.
+// Next entry name, skipping "." and "..". View into the Dir handle — valid
+// until the next next() or close(). Empty+true is end; empty+false is error.
 (char[..], bool) (Dir* d).next() {
 #ifdef _WIN32
 	char* name = NULL;

@@ -77,7 +77,9 @@ static int os_zcopy(const char[..] s, char* buf, size_t cap) {
 #include <poll.h>
 #endif
 
-// Look up key in the process environment; the view is valid until the next os_set_env of key.
+// Look up key in the process environment. The value is a view into process
+// storage: valid until the next os_set_env of that key (on Win32, until the
+// next os_env or os_set_env). Missing key → (false, empty).
 (bool, char[..]) os_env(const char[..] key) {
 #ifdef _WIN32
 	static char buf[OsCap] = { 0 };

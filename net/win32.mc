@@ -274,6 +274,7 @@ static HANDLE net_pipe_create(const char* path) {
 	}
 }
 
+// Bound address string (host:port, pipe path, …). Minted into p; dies with the pool.
 (char[..], bool) (Listener* ln).addr(Pool* p) {
 	char buf[NetAddrCap] = { 0 };
 	char host[NetHostCap] = { 0 };

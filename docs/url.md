@@ -22,21 +22,23 @@ pool p {
 ## Parse
 
 `url_parse` returns offsets into the caller's text plus `port` and `secure`.
-Host matching for `url_same_origin` is ASCII case-insensitive. Default ports
-are 80 and 443.
+`.scheme` / `.host` / `.path` / `.query` take that same text and return views
+into it — they must not outlive the string. Host matching for
+`url_same_origin` is ASCII case-insensitive. Default ports are 80 and 443.
 
 ## Resolve / normalize
 
 `url_normalize` removes `.` / `..` path segments without collapsing repeated
 slashes. `url_resolve` joins a base URL and a reference (RFC 3986 subset) and
-normalizes; `#fragment` is discarded.
+normalizes; `#fragment` is discarded. Both mint into the caller `Pool*`; the
+result dies with that pool (or `p.reset` / `p.free`).
 
 ## Query helpers
 
 `url_query_get(query, key)` reads the first `key=` value from a query string
-**without** a leading `?`. Values are not decoded—call `url_decode` if needed.
-`url_encode` / `url_decode` percent-code non-unreserved bytes (`+` is not
-special).
+**without** a leading `?`. The value is a view into `query`. Values are not
+decoded—call `url_decode` if needed. `url_encode` / `url_decode` percent-code
+non-unreserved bytes (`+` is not special) and mint into the caller pool.
 
 ## Errors
 

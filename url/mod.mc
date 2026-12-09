@@ -1,5 +1,10 @@
 // HTTP(S) URL parse, normalize, resolve, and percent helpers.
-// Offsets refer into the caller's text; no userinfo; fragment discarded on resolve.
+// Url holds offsets into the caller's text — not owned strings. Accessor
+// methods (.scheme/.host/.path/.query) and url_query_get return views into
+// that text (or into the query argument); they must not outlive it.
+// url_encode / url_decode / url_normalize / url_resolve mint into a caller
+// Pool*; results die with that pool (or p.reset / p.free). No userinfo;
+// fragment discarded on resolve.
 #include <str>
 #include <utf8>
 #include <stddef.h>
@@ -190,6 +195,7 @@ static bool url_host_char(char c) {
 	return (out, UrlOk);
 }
 
+// View into text; must not outlive it. text must be the string passed to url_parse.
 const char[..] (const Url* u).scheme(const char[..] text) {
 	if (u.secure) {
 		return text[0 .. 5];
@@ -197,10 +203,12 @@ const char[..] (const Url* u).scheme(const char[..] text) {
 	return text[0 .. 4];
 }
 
+// View into text; must not outlive it.
 const char[..] (const Url* u).host(const char[..] text) {
 	return text[u.host_start .. u.host_end];
 }
 
+// View into text, or literal "/"; must not outlive text when non-literal.
 const char[..] (const Url* u).path(const char[..] text) {
 	if (u.path_end == u.authority_end) {
 		return "/";
@@ -208,7 +216,7 @@ const char[..] (const Url* u).path(const char[..] text) {
 	return text[u.authority_end .. u.path_end];
 }
 
-// Query without leading '?'. Empty when absent.
+// Query without leading '?'. Empty when absent. View into text; must not outlive it.
 const char[..] (const Url* u).query(const char[..] text) {
 	if (u.path_end >= u.end || text[u.path_end] != '?') {
 		return "";
@@ -226,7 +234,7 @@ static bool url_unreserved(char c) {
 		c == '-' || c == '.' || c == '_' || c == '~';
 }
 
-// Percent-encode bytes that are not RFC 3986 unreserved.
+// Percent-encode bytes that are not RFC 3986 unreserved. Result is minted into p.
 (char[..], int) url_encode(Pool* p, const char[..] s) {
 	char[..] out = {
 		0
@@ -257,7 +265,7 @@ static bool url_unreserved(char c) {
 	return (out, UrlOk);
 }
 
-// Decode %XX sequences. '+' is left as '+'.
+// Decode %XX sequences. '+' is left as '+'. Result is minted into p.
 (char[..], int) url_decode(Pool* p, const char[..] s) {
 	char[..] out = {
 		0
@@ -291,6 +299,7 @@ static bool url_unreserved(char c) {
 }
 
 // First matching key in a query string (no leading '?'). Values are not decoded.
+// On success the value is a view into query; it must not outlive query.
 (const char[..], bool) url_query_get(const char[..] query, const char[..] key) {
 	size_t i = 0;
 	while (i < len(query)) {

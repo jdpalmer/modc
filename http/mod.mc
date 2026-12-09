@@ -1,4 +1,7 @@
-// Buffered HTTP client. Response data belongs to the caller's pool.
+// Buffered HTTP client. Response headers/body and error messages that are not
+// string literals are minted into the caller Pool* passed to the request APIs;
+// they die with that pool (or p.reset / p.free). Request fields are borrowed
+// only until the blocking call returns.
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
