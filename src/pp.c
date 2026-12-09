@@ -2334,8 +2334,32 @@ process(Compiler* c, Tok* src, int src_files_len, int* st, int* nsp) {
 				continue;
 			}
 			if (strcmp(dir, "include") == 0) {
-				name = pp_header_name(src, src_files_len, &i, &angled);
+				Tok *line, *exp;
+				int n, cap, end, nexp, j;
+
+				/* C: expand macros on the #include line, then parse "…" / <…>. */
+				n = 0;
+				cap = 0;
+				line = NULL;
+				end = i;
+				while (end < src_files_len && src[end].kind != TkNewline &&
+				       src[end].kind != TkEof) {
+					if (n >= cap) {
+						int ncap = cap ? cap * 2 : 8;
+						line = pp_bump_grow(line, (size_t)cap * sizeof(Tok),
+								    (size_t)ncap * sizeof(Tok));
+						cap = ncap;
+					}
+					line[n++] = src[end++];
+				}
+				exp = NULL;
+				nexp = 0;
+				expand_list_into(c, line, n, &exp, &nexp);
+				j = 0;
+				name = pp_header_name(exp, nexp, &j, &angled);
+				i = end;
 				skip_nl(src, src_files_len, &i);
+				pp_arena_reset();
 				if (name) {
 					do_include(c, t, name, angled, 0);
 					free(name);
