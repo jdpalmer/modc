@@ -193,6 +193,7 @@ Not yet: permissions, owner, atime, `lstat`, symlink kind, `fstat`, recursive wa
 - `(char[..], bool) os_cache_dir(Pool* p)`: `$XDG_CACHE_HOME` or `~/.cache`; `LOCALAPPDATA` on Win32.
 - `(char[..], bool) os_runtime_dir(Pool* p)`: `$XDG_RUNTIME_DIR` when absolute; else macOS `~/Library/Caches`, Win32 `LOCALAPPDATA`, or `/tmp`.
 - `(char[..], bool) os_hostname(Pool* p)`: host name (`gethostname` / `GetComputerName`).
+- `(char[..], bool) os_username(Pool* p)`: login name (`getpwuid(getuid())` / `GetUserNameA`; falls back to `$USER`/`$LOGNAME` or `%USERNAME%`).
 - `bool os_chdir(const char[..] path)`: `path` is logical; Win32 converts with `path_to_sys`.
 - `void os_sleep_ms(int64_t ms)`: `ms < 0` is treated as 0. On Win32, values
   above one billion milliseconds are clamped; on POSIX there is no upper clamp.

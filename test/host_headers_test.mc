@@ -12,6 +12,9 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <unistd.h>
+#ifndef _WIN32
+#include <pwd.h>
+#endif
 #include <assert.h>
 #include <math.h>
 
@@ -94,6 +97,8 @@ int host_headers() {
 		(void)execvp;
 		(void)execlp;
 		(void)gethostname;
+		(void)getuid;
+		(void)getpwuid;
 		(void)F_OK;
 		(void)R_OK;
 	}

@@ -136,6 +136,12 @@ int test_dirs_host() {
 				rc = 4;
 			}
 		}
+		if (rc == 0) {
+			auto (view, ok) = os_username(&p);
+			if (!ok || len(view) == 0) {
+				rc = 5;
+			}
+		}
 	}
 	return rc;
 }

@@ -69,6 +69,7 @@ static int os_zcopy(const char[..] s, char* buf, size_t cap) {
 #include <windows.h>
 #else
 #include <unistd.h>
+#include <pwd.h>
 #include <fcntl.h>
 #include <time.h>
 #include <stdlib.h>
@@ -423,6 +424,66 @@ static(char[..], bool) os_env_dir(Pool* p, const char* key) {
 		return (out, true);
 	}
 #endif
+}
+
+/* Login name minted into p (getpwuid / GetUserNameA; env fallback). */
+(char[..], bool) os_username(Pool* p) {
+	char[..] out = { 0 };
+	if (p == NULL) {
+		return (os_empty(), false);
+	}
+#ifdef _WIN32
+	{
+		char name[OsCap] = { 0 };
+		DWORD n = OsCap;
+		if (GetUserNameA(name, &n) && n > 1) {
+			/* n includes the trailing NUL. */
+			if (!p.copy(&out, ranged(name, n - 1))) {
+				return (os_empty(), false);
+			}
+			return (out, true);
+		}
+	}
+	{
+		auto (ok, v) = os_env("USERNAME");
+		if (ok && len(v) > 0) {
+			if (!p.copy(&out, v)) {
+				return (os_empty(), false);
+			}
+			return (out, true);
+		}
+	}
+#else
+	{
+		struct passwd* pw = getpwuid(getuid());
+		if (pw != NULL && pw.pw_name != NULL && *pw.pw_name != 0) {
+			size_t n = strlen(pw.pw_name);
+			if (!p.copy(&out, ranged(pw.pw_name, n))) {
+				return (os_empty(), false);
+			}
+			return (out, true);
+		}
+	}
+	{
+		auto (ok, v) = os_env("USER");
+		if (ok && len(v) > 0) {
+			if (!p.copy(&out, v)) {
+				return (os_empty(), false);
+			}
+			return (out, true);
+		}
+	}
+	{
+		auto (ok, v) = os_env("LOGNAME");
+		if (ok && len(v) > 0) {
+			if (!p.copy(&out, v)) {
+				return (os_empty(), false);
+			}
+			return (out, true);
+		}
+	}
+#endif
+	return (os_empty(), false);
 }
 
 // Change the current directory to a logical path.
