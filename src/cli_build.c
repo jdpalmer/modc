@@ -1208,9 +1208,10 @@ toolong:
 	return 1;
 }
 
-/* Relocatable link (ld -r) of nobjs into out. 0 ok. */
+/* Relocatable link (cc -r) of nobjs into out. 0 ok. */
 static int
-relocatable_link(CliOpts* o, const char* out, char objs[][512], int nobjs) {
+relocatable_link(Compiler* c, CliOpts* o, const char* out, char objs[][512],
+		 int nobjs) {
 	const char* argv[MaxCmdArgs];
 	int argc, i;
 
@@ -1219,14 +1220,14 @@ relocatable_link(CliOpts* o, const char* out, char objs[][512], int nobjs) {
 	if (nobjs == 1)
 		return cache_copy_file(objs[0], out);
 	argc = 0;
-	if (add_arg(argv, &argc, "ld") || add_arg(argv, &argc, "-r") ||
+	if (add_arg(argv, &argc, tool_cc(c)) || add_arg(argv, &argc, "-r") ||
 	    add_arg(argv, &argc, "-o") || add_arg(argv, &argc, out)) {
-		out_modc("error", "too many ld -r arguments");
+		out_modc("error", "too many cc -r arguments");
 		return 1;
 	}
 	for (i = 0; i < nobjs; i++)
 		if (add_arg(argv, &argc, objs[i])) {
-			out_modc("error", "too many ld -r arguments");
+			out_modc("error", "too many cc -r arguments");
 			return 1;
 		}
 	return run_argv(o->verbose, argv) != 0;
@@ -1235,7 +1236,7 @@ relocatable_link(CliOpts* o, const char* out, char objs[][512], int nobjs) {
 static void pkg_deps_path(char* out, size_t out_len, const char* metapath);
 
 /*
- * Compile this package's c_sources and ld -r them with qbe_obj into
+ * Compile this package's c_sources and cc -r them with qbe_obj into
  * pkg->objpath (single .pkg.o).
  */
 static int
@@ -1275,7 +1276,7 @@ fold_pkg_object(Compiler* c, CliOpts* o, BuildPkg* pkg, const char* qbe_obj,
 	for (fi = 0; fi < nforeign; fi++)
 		snprintf(parts[1 + fi], sizeof(parts[1 + fi]), "%s", foreign[fi]);
 	nparts = 1 + nforeign;
-	return relocatable_link(o, pkg->objpath, parts, nparts);
+	return relocatable_link(c, o, pkg->objpath, parts, nparts);
 }
 
 // Link package objs + foreign objs + libs into outpath.
