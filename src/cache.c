@@ -4,8 +4,7 @@
 //   foreign/<hex>.o[+ .deps]
 //   pkg/<id>/meta          (stamp + impl + last iface; id = basename-pathhash)
 //   pkg/<id>-<hex>/pkg.o + export + needs + deps
-//   prog/<hex>/linkmeta + stamp
-//   linkmeta (stable; seeds partial rebuilds when ghex changes)
+//   prog/<hex>/stamp
 //
 // Keys include QBE target and host OS; project-local paths are relative.
 //

@@ -2007,67 +2007,6 @@ graph_digest(BuildPkg* pkgs, int npkgs, uint64_t knobs) {
 	return h;
 }
 
-// Append snprintf into a growing heap buffer. Returns 0 ok.
-static int
-link_meta_printf(char** buf, size_t* off, size_t* cap, const char* fmt, ...) {
-	va_list ap;
-	int n;
-	size_t need;
-
-	for (;;) {
-		va_start(ap, fmt);
-		n = vsnprintf(*buf ? *buf + *off : NULL, *buf ? *cap - *off : 0, fmt, ap);
-		va_end(ap);
-		if (n < 0)
-			return 1;
-		need = *off + (size_t)n + 1;
-		if (*buf && need <= *cap) {
-			*off += (size_t)n;
-			return 0;
-		}
-		if (*cap == 0)
-			*cap = 256;
-		while (*cap < need)
-			*cap *= 2;
-		*buf = xrealloc(*buf, *cap);
-	}
-}
-
-// Persist c_libs/frameworks/csources for a later all-hit link (heap, no 64KiB cap).
-static int
-save_link_meta(Compiler* c, CliOpts* o, const char* path) {
-	char* buf;
-	size_t off, cap;
-	int i;
-
-	buf = NULL;
-	off = 0;
-	cap = 0;
-	for (i = 0; i < c->paths.c_libs_len; i++)
-		if (link_meta_printf(&buf, &off, &cap, "L %s\n", c->paths.c_libs[i]))
-			goto fail;
-	for (i = 0; i < c->paths.frameworks_len; i++)
-		if (link_meta_printf(&buf, &off, &cap, "F %s\n", c->paths.frameworks[i]))
-			goto fail;
-	for (i = 0; i < c->paths.csources_len; i++)
-		if (link_meta_printf(&buf, &off, &cap, "S %s\n", c->paths.csources[i]))
-			goto fail;
-	for (i = 0; i < o->linkargv_len; i++)
-		if (link_meta_printf(&buf, &off, &cap, "X %s\n", o->linkargv[i]))
-			goto fail;
-	if (cache_write_bytes(path, buf ? buf : "", off) != 0) {
-		out_modc("error", "cannot write linkmeta %s", path);
-		free(buf);
-		return 1;
-	}
-	free(buf);
-	return 0;
-fail:
-	out_modc("error", "linkmeta too large to format");
-	free(buf);
-	return 1;
-}
-
 /* Record an absolute c_sources path (meta reload). owner may be NULL. */
 static void
 add_csource_abs(Compiler* c, const char* path, const char* owner) {
@@ -2110,49 +2049,6 @@ add_csource_abs(Compiler* c, const char* path, const char* owner) {
 	c->paths.csource_pkgs[c->paths.csources_len] =
 		owner && owner[0] ? xstrdup(owner) : NULL;
 	c->paths.csources[c->paths.csources_len++] = xstrdup(abs);
-}
-
-// Append L/F/S lines from a prior linkmeta (does not clear existing lists).
-static int
-merge_link_meta(Compiler* c, const char* path) {
-	char* text;
-	size_t n, i, start;
-	char line[HOST_PATH_MAX + 4];
-
-	text = read_file(path, &n);
-	if (text == NULL)
-		return 1;
-	i = 0;
-	while (i < n) {
-		start = i;
-		while (i < n && text[i] != '\n' && text[i] != '\r')
-			i++;
-		if (i - start >= sizeof(line)) {
-			free(text);
-			return 1;
-		}
-		memcpy(line, text + start, i - start);
-		line[i - start] = 0;
-		while (i < n && (text[i] == '\n' || text[i] == '\r'))
-			i++;
-		if (line[0] == 'L' && line[1] == ' ')
-			pkg_add_clib(c, line + 2);
-		else if (line[0] == 'F' && line[1] == ' ')
-			pkg_add_framework(c, line + 2);
-		else if (line[0] == 'S' && line[1] == ' ')
-			add_csource_abs(c, line + 2, NULL);
-	}
-	free(text);
-	return 0;
-}
-
-// Replace link pragmas from a cached linkmeta file.
-static int
-load_link_meta(Compiler* c, const char* path) {
-	c->paths.c_libs_len = 0;
-	c->paths.frameworks_len = 0;
-	c->paths.csources_len = 0;
-	return merge_link_meta(c, path);
 }
 
 // Fingerprint of link inputs for the prog stamp (skip-link short-circuit).
