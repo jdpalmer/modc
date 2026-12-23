@@ -998,7 +998,20 @@ host_access_read(const char* path) {
 /* 0 if path is writable; -1 otherwise. */
 int
 host_access_write(const char* path) {
-	return access(path, W_OK) == 0 ? 0 : -1;
+	char tmp[HOST_PATH_MAX];
+	int fd;
+
+	if (access(path, W_OK) != 0)
+		return -1;
+	/* access() ignores sandbox denials (e.g. Homebrew builds); probe for real. */
+	if (snprintf(tmp, sizeof(tmp), "%s/.modc-probe-XXXXXX", path) >= (int)sizeof(tmp))
+		return -1;
+	fd = mkstemp(tmp);
+	if (fd < 0)
+		return -1;
+	close(fd);
+	unlink(tmp);
+	return 0;
 }
 
 // Create one directory (not parents); 0 if created or already exists.

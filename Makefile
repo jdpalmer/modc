@@ -823,6 +823,12 @@ check-special: $(MODC)
 	@grep -Eq '^compat = [0-9a-f]{16}$$' $(BUILD)/cache_rofreeze/pkg/lib/.pkg.meta
 	@cmp -s $(BUILD)/cache_rofreeze/pkg/lib/.pkg.o $(BUILD)/cache_rofreeze/lib.o.bak
 	$(BUILD)/cache_rofreeze/out
+	# --release may reuse the trapping read-only stdlib (Homebrew formula builds).
+	MODC_PKG=$(BUILD)/cache_rofreeze/pkg ./modc build -v --release \
+		$(BUILD)/cache_rofreeze/app/main.mc -o $(BUILD)/cache_rofreeze/out_rel \
+		2>&1 | tee $(BUILD)/cache_rofreeze/release.log
+	@grep -q 'cache hit pkg lib' $(BUILD)/cache_rofreeze/release.log
+	$(BUILD)/cache_rofreeze/out_rel
 	@chmod -R u+w $(BUILD)/cache_rofreeze/pkg/lib
 	# Bad knobs + bad compat must not take the read-only stdlib shortcut.
 	@cp $(BUILD)/cache_rofreeze/lib.meta.bak $(BUILD)/cache_rofreeze/pkg/lib/.pkg.meta

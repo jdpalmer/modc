@@ -1892,6 +1892,12 @@ pkg_stdlib_readonly_hit(Compiler* c, BuildPkg* pkg, int require_obj) {
 	    pkg_parse_hex(compat, &stored) == 0) {
 		want = hash_compat_env(c);
 		ok = stored == want;
+		/* A trapping stdlib is safe (just slower) in a --release link. */
+		if (!ok && !c->opt.runtime_check) {
+			c->opt.runtime_check = 1;
+			ok = stored == hash_compat_env(c);
+			c->opt.runtime_check = 0;
+		}
 	}
 	ini_free(&ini);
 	return ok;
